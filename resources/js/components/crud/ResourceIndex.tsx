@@ -1,13 +1,14 @@
 import { BulkActions } from '@/components/crud/BulkActions';
 import { ConfirmDialog } from '@/components/crud/ConfirmDialog';
+import { CopyButton } from '@/components/crud/CopyButton';
 import { DataTable, type DataTableColumn } from '@/components/crud/DataTable';
 import { ExportButton } from '@/components/crud/ExportButton';
 import { FileImport } from '@/components/crud/FileImport';
 import { FilterBar } from '@/components/crud/FilterBar';
-import { PageHeader } from '@/components/crud/PageHeader';
+import { PageHeader, type PageHeaderAction } from '@/components/crud/PageHeader';
 import ResourceForm from '@/components/crud/ResourceForm';
 import { StatCard } from '@/components/crud/StatCard';
-import { StatusBadge } from '@/components/crud/StatusBadge';
+import { StatusBadge, autoStatusVariant } from '@/components/crud/StatusBadge';
 import { resolveLucideIcon } from '@/components/crud/icon-map';
 import type {
     ColumnConfig,
@@ -16,7 +17,19 @@ import type {
     ImportProgressState,
     ResourceIndexProps,
     ResourceMeta,
+    RowPermissions,
 } from '@/components/crud/types';
+import {
+    formatDisplayDate,
+    formatDisplayDateTime,
+    getCsrfToken,
+    humanizeLabel,
+    resolveBooleanLabels,
+    resolveNestedValue,
+    resolveRecordLabel,
+    resolveStorageUrl,
+    sanitizeUrl,
+} from '@/components/crud/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -34,83 +47,40 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
-import { Head, router } from '@inertiajs/react';
-import { get } from 'lodash';
+import { cn } from '@/lib/utils';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowDown,
     ArrowUp,
     ArrowUpDown,
     Check,
     ChevronsUpDown,
-    Copy,
     Download,
     ExternalLink,
     Eye,
+    ImageOff,
+    Inbox,
     Loader2,
     Pencil,
+    Plus,
     RotateCcw,
+    SearchX,
     Trash2,
     X,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 
 export type { ColumnConfig, ResourceIndexProps, ResourceMeta };
 
-function resolveCellValue(item: any, key: string): any {
-    if (item && Object.prototype.hasOwnProperty.call(item, key)) {
-        return item[key];
-    }
-    return get(item, key);
-}
-
-function getCsrfToken(): string {
-    const metaTag = document.querySelector('meta[name="csrf-token"]');
-    if (metaTag) {
-        const token = metaTag.getAttribute('content');
-        if (token) return token;
-    }
-    const cookies = document.cookie.split(';');
-    for (const cookie of cookies) {
-        const [name, ...rest] = cookie.trim().split('=');
-        if (name === 'XSRF-TOKEN') {
-            return decodeURIComponent(rest.join('='));
-        }
-    }
-    return '';
-}
-
-function CopyableCell({ text }: { text: string }) {
-    const [copied, setCopied] = useState(false);
-
-    return (
-        <span className="inline-flex items-center gap-1 font-mono text-xs">
-            <span>{text}</span>
-            <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6"
-                title="Copy"
-                onClick={() => {
-                    if (navigator?.clipboard) {
-                        navigator.clipboard.writeText(text).then(() => {
-                            setCopied(true);
-                            setTimeout(() => setCopied(false), 1500);
-                        });
-                    }
-                }}
-            >
-                {copied ? (
-                    <Check className="h-3 w-3 text-emerald-500" />
-                ) : (
-                    <Copy className="text-muted-foreground h-3 w-3" />
-                )}
-            </Button>
-        </span>
-    );
-}
-
 const ROW_ACTIONS = ['show', 'edit', 'delete'] as const;
+
+const STATUS_DOT_MAP: Record<string, string> = {
+    success: 'bg-emerald-500',
+    warning: 'bg-amber-500',
+    danger: 'bg-red-500',
+    info: 'bg-sky-500',
+    default: 'bg-muted-foreground/50',
+};
 
 interface EmbeddedFormState {
     open: boolean;
@@ -121,10 +91,37 @@ interface EmbeddedFormState {
     meta?: ResourceMeta;
 }
 
+function ThumbnailImage({ src, alt }: { src: string; alt: string }) {
+    const [failed, setFailed] = useState(false);
+
+    if (failed) {
+        return (
+            <div
+                className="bg-muted/60 text-muted-foreground flex h-10 w-10 items-center justify-center rounded border"
+                title={alt || 'Image unavailable'}
+            >
+                <ImageOff className="h-4 w-4" aria-hidden="true" />
+            </div>
+        );
+    }
+
+    return (
+        <img
+            src={src}
+            alt={alt}
+            width={40}
+            height={40}
+            loading="lazy"
+            onError={() => setFailed(true)}
+            className="h-10 w-10 rounded border object-cover"
+        />
+    );
+}
+
 export default function ResourceIndex<T extends Record<string, any> = any>({
     data,
     meta,
-    filters: currentFilters,
+    filters: rawFilters,
     stats,
     title,
     description,
@@ -141,8 +138,13 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
     const [selectedIds, setSelectedIds] = useState<Set<string | number>>(
         new Set(),
     );
+    const [isNavigating, setIsNavigating] = useState(false);
+    const [mutatingCells, setMutatingCells] = useState<Set<string>>(
+        () => new Set(),
+    );
     const [isImportModalOpen, setIsImportModalOpen] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
+    const [importError, setImportError] = useState<string | null>(null);
     const [importProgress, setImportProgress] =
         useState<ImportProgressState | null>(null);
 
@@ -153,12 +155,27 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         fields: [],
         record: null,
     });
+    const drawerTitleId = useId();
+
+    // Guard against empty PHP arrays (`[]`) serialized as JSON arrays (where `[].sort` is `Array.prototype.sort`)
+    const currentFilters = useMemo<Record<string, string>>(() => {
+        if (!rawFilters || Array.isArray(rawFilters)) {
+            return {};
+        }
+        return rawFilters;
+    }, [rawFilters]);
 
     // ── Normalized defaults from meta (overridable via props) ─
     const actions = meta.actions ?? [];
     const customActions = meta.custom_actions ?? [];
-    const rowCustomActions = customActions.filter((a) => a.scope !== 'bulk');
-    const bulkCustomActions = customActions.filter((a) => a.scope === 'bulk');
+    const rowCustomActions = useMemo(
+        () => customActions.filter((a) => a.scope !== 'bulk'),
+        [customActions],
+    );
+    const bulkCustomActions = useMemo(
+        () => customActions.filter((a) => a.scope === 'bulk'),
+        [customActions],
+    );
 
     const resourceName =
         title ??
@@ -166,17 +183,22 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         meta.resource_plural ??
         meta.resource_name ??
         'Records';
+    const singularName = meta.resource_name ?? 'Record';
     const pageDescription = description ?? meta.description ?? undefined;
     const effectiveBaseRoute =
         baseRoute ?? meta.routes?.index ?? meta.base_route;
     const formMode = meta.form_mode ?? 'page';
     const isEmbeddedFormMode = formMode === 'modal' || formMode === 'drawer';
     const softDeletes = Boolean(meta.soft_deletes);
+    const isSearchable = meta.searchable !== false;
 
     const canCreate = actions.includes('create');
     const canShow = actions.includes('show');
     const canEdit = actions.includes('edit');
     const canDelete = actions.includes('delete');
+    const canRestore = meta.soft_delete_abilities?.restore ?? canDelete;
+    const canForceDelete =
+        meta.soft_delete_abilities?.force_delete ?? canDelete;
     const canExport = actions.includes('export');
     const canImport = actions.includes('import');
 
@@ -219,6 +241,58 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
     const effectiveImportMaxSizeMB =
         importMaxSizeMB ?? meta.import_max_size_mb ?? 100;
 
+    // Effective active sort (falls back to server default_sort / default_direction)
+    const effectiveSort =
+        typeof currentFilters.sort === 'string' && currentFilters.sort !== ''
+            ? currentFilters.sort
+            : meta.default_sort || undefined;
+    const effectiveDirection: 'asc' | 'desc' =
+        currentFilters.direction === 'asc' || currentFilters.direction === 'desc'
+            ? currentFilters.direction
+            : (meta.default_direction ?? 'desc');
+
+    const hasActiveFilters = useMemo(
+        () =>
+            (isSearchable && Boolean(currentFilters.search)) ||
+            Boolean(currentFilters.trashed) ||
+            Object.entries(currentFilters).some(
+                ([k, v]) => k.startsWith('filter_') && Boolean(v && v.length > 0),
+            ),
+        [currentFilters, isSearchable],
+    );
+
+    // ── Prevent cross-page selection leakage (F2) ─────────────
+    const visibleRowIdsKey = useMemo(
+        () => data.data.map((item: any) => String(item.id)).join(','),
+        [data.data],
+    );
+
+    useEffect(() => {
+        setSelectedIds(new Set());
+    }, [visibleRowIdsKey, data.current_page]);
+
+    // ── Track Inertia table navigation loading state ──────────
+    useEffect(() => {
+        const removeStart = router.on('start', () => setIsNavigating(true));
+        const removeFinish = router.on('finish', () => setIsNavigating(false));
+        return () => {
+            removeStart();
+            removeFinish();
+        };
+    }, []);
+
+    // ── Escape key handler for drawer fallback (until Sheet in Phase 2) ─
+    useEffect(() => {
+        if (formMode !== 'drawer' || !embeddedForm.open) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setEmbeddedForm((prev) => ({ ...prev, open: false }));
+            }
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [formMode, embeddedForm.open]);
+
     // ── Background import polling ─────────────────────────────
     useEffect(() => {
         if (
@@ -252,58 +326,66 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
     }, [importProgress?.id, importProgress?.status, importProgress?.status_url]);
 
     // ── Embedded Modal / Drawer form loader ───────────────────
-    const openEmbeddedForm = async (
-        mode: 'create' | 'edit',
-        itemId?: string | number,
-    ) => {
-        const url =
-            mode === 'create'
-                ? effectiveCreateRoute
-                : effectiveBaseRoute && itemId !== undefined
-                  ? `${effectiveBaseRoute}/${itemId}/edit`
-                  : undefined;
+    const openEmbeddedForm = useCallback(
+        async (mode: 'create' | 'edit', itemId?: string | number) => {
+            const url =
+                mode === 'create'
+                    ? effectiveCreateRoute
+                    : effectiveBaseRoute && itemId !== undefined
+                      ? `${effectiveBaseRoute}/${itemId}/edit`
+                      : undefined;
 
-        if (!url) return;
+            if (!url) return;
 
-        setEmbeddedForm({
-            open: true,
-            loading: true,
-            mode,
-            fields: [],
-            record: null,
-        });
-
-        try {
-            const res = await fetch(url, {
-                headers: {
-                    Accept: 'application/json',
-                    'X-Crud-Form': '1',
-                },
-                credentials: 'same-origin',
-            });
-            if (!res.ok) {
-                setEmbeddedForm((prev) => ({ ...prev, open: false, loading: false }));
-                router.get(url);
-                return;
-            }
-            const payload = await res.json();
             setEmbeddedForm({
                 open: true,
-                loading: false,
-                mode: payload.mode ?? mode,
-                fields: payload.fields ?? [],
-                record: payload.record ?? null,
-                meta: payload.meta ?? meta,
+                loading: true,
+                mode,
+                fields: [],
+                record: null,
             });
-        } catch {
-            setEmbeddedForm((prev) => ({ ...prev, open: false, loading: false }));
-            router.get(url);
-        }
-    };
 
-    const closeEmbeddedForm = () => {
+            try {
+                const res = await fetch(url, {
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Crud-Form': '1',
+                    },
+                    credentials: 'same-origin',
+                });
+                if (!res.ok) {
+                    setEmbeddedForm((prev) => ({
+                        ...prev,
+                        open: false,
+                        loading: false,
+                    }));
+                    router.get(url);
+                    return;
+                }
+                const payload = await res.json();
+                setEmbeddedForm({
+                    open: true,
+                    loading: false,
+                    mode: payload.mode ?? mode,
+                    fields: payload.fields ?? [],
+                    record: payload.record ?? null,
+                    meta: payload.meta ?? meta,
+                });
+            } catch {
+                setEmbeddedForm((prev) => ({
+                    ...prev,
+                    open: false,
+                    loading: false,
+                }));
+                router.get(url);
+            }
+        },
+        [effectiveCreateRoute, effectiveBaseRoute, meta],
+    );
+
+    const closeEmbeddedForm = useCallback(() => {
         setEmbeddedForm((prev) => ({ ...prev, open: false }));
-    };
+    }, []);
 
     // ── Navigation helpers ────────────────────────────────────
 
@@ -372,45 +454,56 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
             preserved.direction = currentFilters.direction;
 
         router.get(window.location.pathname, preserved, {
-            preserveState: false,
+            preserveState: true,
             preserveScroll: true,
             replace: true,
         });
     }, [currentFilters]);
 
-    const handleSort = (key: string) => {
-        const currentSort = currentFilters.sort;
-        const currentDirection = currentFilters.direction;
-        const newDirection =
-            currentSort === key && currentDirection === 'asc' ? 'desc' : 'asc';
-        navigateWithFilters({ sort: key, direction: newDirection });
-    };
+    const handleSort = useCallback(
+        (key: string) => {
+            const newDirection =
+                effectiveSort === key && effectiveDirection === 'asc'
+                    ? 'desc'
+                    : 'asc';
+            navigateWithFilters({ sort: key, direction: newDirection });
+        },
+        [effectiveSort, effectiveDirection, navigateWithFilters],
+    );
 
     // ── Row selection & bulk actions ──────────────────────────
 
-    const toggleSelect = (id: string | number) => {
+    const toggleSelect = useCallback((id: string | number) => {
         setSelectedIds((prev) => {
             const next = new Set(prev);
             if (next.has(id)) next.delete(id);
             else next.add(id);
             return next;
         });
-    };
+    }, []);
 
-    const toggleSelectAll = () => {
-        if (selectedIds.size === data.data.length) {
-            setSelectedIds(new Set());
-        } else {
-            setSelectedIds(new Set(data.data.map((item: any) => item.id)));
-        }
-    };
+    const toggleSelectAll = useCallback(() => {
+        const pageIds = data.data.map((item: any) => item.id);
+        setSelectedIds((prev) => {
+            if (
+                pageIds.length > 0 &&
+                pageIds.every((id: string | number) => prev.has(id))
+            ) {
+                return new Set();
+            }
+            return new Set(pageIds);
+        });
+    }, [data.data]);
 
     const handleBulkDelete = () => {
         if (effectiveBulkDestroyRoute && selectedIds.size > 0) {
             router.post(
                 effectiveBulkDestroyRoute,
                 { ids: Array.from(selectedIds) },
-                { onSuccess: () => setSelectedIds(new Set()) },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => setSelectedIds(new Set()),
+                },
             );
         }
     };
@@ -420,7 +513,10 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
             router.post(
                 effectiveBulkRestoreRoute,
                 { ids: Array.from(selectedIds) },
-                { onSuccess: () => setSelectedIds(new Set()) },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => setSelectedIds(new Set()),
+                },
             );
         }
     };
@@ -430,58 +526,502 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
             router.post(
                 effectiveBulkForceDestroyRoute,
                 { ids: Array.from(selectedIds) },
-                { onSuccess: () => setSelectedIds(new Set()) },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => setSelectedIds(new Set()),
+                },
             );
         }
     };
 
-    const executeCustomAction = (
-        action: CustomActionConfig,
-        payload: Record<string, any>,
-        itemId?: string | number,
-    ) => {
-        const resolvedUrl =
-            itemId !== undefined
-                ? action.url.replace('{id}', String(itemId))
-                : action.url;
-        const method = action.method ?? 'post';
+    const executeCustomAction = useCallback(
+        (
+            action: CustomActionConfig,
+            payload: Record<string, any>,
+            itemId?: string | number,
+        ) => {
+            const resolvedUrl =
+                itemId !== undefined
+                    ? action.url.replace('{id}', String(itemId))
+                    : action.url;
+            const method = action.method ?? 'post';
 
-        if (method === 'get') {
-            router.get(resolvedUrl, payload, { preserveScroll: true });
-        } else {
-            router.visit(resolvedUrl, {
-                method: method as any,
-                data: payload,
-                preserveScroll: true,
-                onSuccess: () => {
-                    if (action.scope === 'bulk') {
-                        setSelectedIds(new Set());
-                    }
+            if (method === 'get') {
+                router.get(resolvedUrl, payload, { preserveScroll: true });
+            } else {
+                router.visit(resolvedUrl, {
+                    method: method as any,
+                    data: payload,
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        if (action.scope === 'bulk') {
+                            setSelectedIds(new Set());
+                        }
+                    },
+                });
+            }
+        },
+        [],
+    );
+
+    const mutateInlineCell = useCallback(
+        (itemId: string | number, fieldKey: string, value: unknown) => {
+            if (!effectiveBaseRoute) return;
+            const cellId = `${itemId}:${fieldKey}`;
+            setMutatingCells((prev) => new Set(prev).add(cellId));
+
+            router.post(
+                `${effectiveBaseRoute}/${itemId}`,
+                {
+                    _method: 'patch',
+                    [fieldKey]: value as any,
                 },
-            });
-        }
-    };
+                {
+                    preserveScroll: true,
+                    onFinish: () => {
+                        setMutatingCells((prev) => {
+                            const next = new Set(prev);
+                            next.delete(cellId);
+                            return next;
+                        });
+                    },
+                },
+            );
+        },
+        [effectiveBaseRoute],
+    );
 
-    // ── Build columns for DataTable ───────────────────────────
-
-    const getSortIcon = (key: string) => {
-        if (currentFilters.sort !== key)
-            return <ArrowUpDown className="ml-1 h-3 w-3" />;
-        return currentFilters.direction === 'asc' ? (
-            <ArrowUp className="ml-1 h-3 w-3" />
-        ) : (
-            <ArrowDown className="ml-1 h-3 w-3" />
-        );
-    };
+    // ── Build columns for DataTable (memoized) ────────────────
 
     const hasRowActions =
         Boolean(rowActions) ||
         rowCustomActions.length > 0 ||
         (Boolean(effectiveBaseRoute) &&
-            ROW_ACTIONS.some((a) => actions.includes(a)));
+            (ROW_ACTIONS.some((a) => actions.includes(a)) ||
+                (softDeletes && (canRestore || canForceDelete))));
 
-    const buildColumns = (): DataTableColumn<T>[] => {
+    const renderBuiltInColumn = useCallback(
+        (col: ColumnConfig) => {
+            switch (col.type) {
+                case 'serial':
+                    return (_item: any, index: number) => (
+                        <span className="text-muted-foreground tabular-nums">
+                            {(data.current_page - 1) * data.per_page +
+                                index +
+                                1}
+                        </span>
+                    );
+
+                case 'number':
+                    return (item: any) => {
+                        const val = resolveNestedValue(item, col.key);
+                        if (val === null || val === undefined || val === '') {
+                            return <span className="text-muted-foreground">—</span>;
+                        }
+                        return <span className="tabular-nums">{String(val)}</span>;
+                    };
+
+                case 'boolean':
+                    return (item: any) => {
+                        const val = Boolean(resolveNestedValue(item, col.key));
+                        const labels = resolveBooleanLabels(
+                            col.key,
+                            col.true_label,
+                            col.false_label,
+                        );
+                        return (
+                            <StatusBadge
+                                status={val ? labels.trueLabel : labels.falseLabel}
+                                variant={val ? 'success' : 'danger'}
+                            />
+                        );
+                    };
+
+                case 'toggle':
+                    return (item: any) => {
+                        const val = Boolean(resolveNestedValue(item, col.key));
+                        const rowCanEdit =
+                            (item._can as RowPermissions | undefined)?.update ??
+                            canEdit;
+                        const cellId = `${item.id}:${col.key}`;
+                        const isBusy = mutatingCells.has(cellId);
+                        const rowLabel =
+                            resolveRecordLabel(item) ?? `${singularName} #${item.id}`;
+
+                        if (!rowCanEdit || !effectiveBaseRoute || item.deleted_at) {
+                            const labels = resolveBooleanLabels(
+                                col.key,
+                                col.true_label,
+                                col.false_label,
+                            );
+                            return (
+                                <StatusBadge
+                                    status={
+                                        val ? labels.trueLabel : labels.falseLabel
+                                    }
+                                    variant={val ? 'success' : 'danger'}
+                                />
+                            );
+                        }
+
+                        return (
+                            <div className="inline-flex items-center gap-1.5">
+                                <Checkbox
+                                    checked={val}
+                                    disabled={isBusy}
+                                    aria-label={`Toggle ${col.label} for ${rowLabel}`}
+                                    className="cursor-pointer"
+                                    onCheckedChange={(checked) =>
+                                        mutateInlineCell(
+                                            item.id,
+                                            col.key,
+                                            Boolean(checked),
+                                        )
+                                    }
+                                />
+                                {isBusy && (
+                                    <Loader2
+                                        className="text-muted-foreground h-3.5 w-3.5 animate-spin"
+                                        aria-hidden="true"
+                                    />
+                                )}
+                            </div>
+                        );
+                    };
+
+                case 'badge':
+                    return (item: any) => (
+                        <StatusBadge
+                            status={String(
+                                resolveNestedValue(item, col.key) ?? '',
+                            )}
+                        />
+                    );
+
+                case 'status':
+                    return (item: any) => {
+                        const sFilter = meta.filters.find(
+                            (f) => f.key === col.key,
+                        );
+                        const rawVal = String(
+                            resolveNestedValue(item, col.key) ?? '',
+                        );
+                        const rowCanEdit =
+                            (item._can as RowPermissions | undefined)?.update ??
+                            canEdit;
+                        const cellId = `${item.id}:${col.key}`;
+                        const isBusy = mutatingCells.has(cellId);
+
+                        if (
+                            sFilter &&
+                            sFilter.options &&
+                            rowCanEdit &&
+                            effectiveBaseRoute &&
+                            !item.deleted_at
+                        ) {
+                            const matchedOpt = sFilter.options.find(
+                                (o) => String(o.value) === rawVal,
+                            );
+                            const displayLabel =
+                                matchedOpt?.label ??
+                                (rawVal ? humanizeLabel(rawVal) : '—');
+                            const dotColor =
+                                STATUS_DOT_MAP[autoStatusVariant(rawVal)] ??
+                                STATUS_DOT_MAP.default;
+                            const rowLabel =
+                                resolveRecordLabel(item) ??
+                                `${singularName} #${item.id}`;
+
+                            return (
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={isBusy}
+                                            aria-label={`Change ${col.label} for ${rowLabel} (currently ${displayLabel})`}
+                                            className="h-7 cursor-pointer gap-1.5 px-2.5 text-xs font-medium"
+                                        >
+                                            {isBusy ? (
+                                                <Loader2
+                                                    className="h-3 w-3 animate-spin"
+                                                    aria-hidden="true"
+                                                />
+                                            ) : (
+                                                <span
+                                                    className={cn(
+                                                        'h-2 w-2 shrink-0 rounded-full',
+                                                        dotColor,
+                                                    )}
+                                                    aria-hidden="true"
+                                                />
+                                            )}
+                                            <span>{displayLabel}</span>
+                                            <ChevronsUpDown
+                                                className="text-muted-foreground ml-0.5 size-3.5"
+                                                aria-hidden="true"
+                                            />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="start">
+                                        {sFilter.options.map((opt) => {
+                                            const optVal = String(opt.value);
+                                            const isActive = optVal === rawVal;
+                                            const optDot =
+                                                STATUS_DOT_MAP[
+                                                    autoStatusVariant(optVal)
+                                                ] ?? STATUS_DOT_MAP.default;
+                                            return (
+                                                <DropdownMenuItem
+                                                    key={optVal}
+                                                    disabled={isActive || isBusy}
+                                                    className="flex cursor-pointer items-center justify-between gap-3"
+                                                    onClick={() =>
+                                                        mutateInlineCell(
+                                                            item.id,
+                                                            col.key,
+                                                            optVal,
+                                                        )
+                                                    }
+                                                >
+                                                    <span className="flex items-center gap-2">
+                                                        <span
+                                                            className={cn(
+                                                                'h-2 w-2 shrink-0 rounded-full',
+                                                                optDot,
+                                                            )}
+                                                            aria-hidden="true"
+                                                        />
+                                                        <span>{opt.label}</span>
+                                                    </span>
+                                                    {isActive && (
+                                                        <Check
+                                                            className="text-primary h-3.5 w-3.5 shrink-0"
+                                                            aria-hidden="true"
+                                                        />
+                                                    )}
+                                                </DropdownMenuItem>
+                                            );
+                                        })}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            );
+                        }
+                        return <StatusBadge status={rawVal} />;
+                    };
+
+                case 'copyable':
+                    return (item: any) => {
+                        const val = resolveNestedValue(item, col.key);
+                        return val ? (
+                            <CopyButton text={String(val)} label={col.label} />
+                        ) : (
+                            <span className="text-muted-foreground">—</span>
+                        );
+                    };
+
+                case 'currency':
+                    return (item: any) => {
+                        const val = resolveNestedValue(item, col.key);
+                        if (val === null || val === undefined || val === '') {
+                            return (
+                                <span className="text-muted-foreground">—</span>
+                            );
+                        }
+                        const num = Number(val);
+                        if (Number.isNaN(num)) return <span>{String(val)}</span>;
+                        try {
+                            return (
+                                <span className="font-mono text-sm font-medium tabular-nums">
+                                    {new Intl.NumberFormat(
+                                        col.locale || undefined,
+                                        {
+                                            style: 'currency',
+                                            currency: col.currency || 'USD',
+                                        },
+                                    ).format(num)}
+                                </span>
+                            );
+                        } catch {
+                            return (
+                                <span className="font-mono text-sm tabular-nums">
+                                    {num.toFixed(2)}
+                                </span>
+                            );
+                        }
+                    };
+
+                case 'link':
+                    return (item: any) => {
+                        const val = resolveNestedValue(item, col.key);
+                        if (!val) {
+                            return (
+                                <span className="text-muted-foreground">—</span>
+                            );
+                        }
+                        const rawHref = String(val);
+                        const safeHref = sanitizeUrl(rawHref);
+                        if (!safeHref) {
+                            return (
+                                <span className="text-muted-foreground max-w-[200px] truncate text-sm">
+                                    {rawHref}
+                                </span>
+                            );
+                        }
+                        const isExternal =
+                            safeHref.startsWith('http://') ||
+                            safeHref.startsWith('https://');
+                        return (
+                            <a
+                                href={safeHref}
+                                target={isExternal ? '_blank' : undefined}
+                                rel={
+                                    isExternal
+                                        ? 'noopener noreferrer'
+                                        : undefined
+                                }
+                                className="text-primary inline-flex max-w-[200px] items-center gap-1 truncate text-sm hover:underline"
+                            >
+                                <span className="truncate">{rawHref}</span>
+                                {isExternal && (
+                                    <ExternalLink
+                                        className="h-3 w-3 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                )}
+                            </a>
+                        );
+                    };
+
+                case 'tags':
+                    return (item: any) => {
+                        const val = resolveNestedValue(item, col.key);
+                        const tags = Array.isArray(val)
+                            ? val
+                            : typeof val === 'string' && val.trim() !== ''
+                              ? val
+                                    .split(',')
+                                    .map((s) => s.trim())
+                                    .filter(Boolean)
+                              : [];
+                        if (tags.length === 0) {
+                            return (
+                                <span className="text-muted-foreground">—</span>
+                            );
+                        }
+                        return (
+                            <div className="flex flex-wrap gap-1">
+                                {tags.slice(0, 3).map((tag, idx) => (
+                                    <Badge
+                                        key={`${String(tag)}-${idx}`}
+                                        variant="secondary"
+                                        className="text-xs font-normal"
+                                    >
+                                        {humanizeLabel(String(tag))}
+                                    </Badge>
+                                ))}
+                                {tags.length > 3 && (
+                                    <Badge
+                                        variant="outline"
+                                        className="text-xs tabular-nums"
+                                    >
+                                        +{tags.length - 3}
+                                    </Badge>
+                                )}
+                            </div>
+                        );
+                    };
+
+                case 'truncate':
+                    return (item: any) => {
+                        const val = resolveNestedValue(item, col.key);
+                        if (!val) {
+                            return (
+                                <span className="text-muted-foreground">—</span>
+                            );
+                        }
+                        const str = String(val);
+                        const limit = col.max_length ?? 40;
+                        const truncated =
+                            str.length > limit
+                                ? `${str.slice(0, limit)}…`
+                                : str;
+                        return (
+                            <span title={str} className="text-sm">
+                                {truncated}
+                            </span>
+                        );
+                    };
+
+                case 'date':
+                    return (item: any) => {
+                        const val = resolveNestedValue(item, col.key);
+                        return (
+                            <span className="text-muted-foreground text-sm whitespace-nowrap tabular-nums">
+                                {formatDisplayDate(val, col.locale)}
+                            </span>
+                        );
+                    };
+
+                case 'datetime':
+                    return (item: any) => {
+                        const val = resolveNestedValue(item, col.key);
+                        return (
+                            <span className="text-muted-foreground text-sm whitespace-nowrap tabular-nums">
+                                {formatDisplayDateTime(val, col.locale)}
+                            </span>
+                        );
+                    };
+
+                case 'image':
+                    return (item: any) => {
+                        const val = resolveNestedValue(item, col.key);
+                        if (!val) {
+                            return (
+                                <div
+                                    className="bg-muted/50 text-muted-foreground/70 flex h-10 w-10 items-center justify-center rounded border"
+                                    title="No image"
+                                >
+                                    <ImageOff
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                </div>
+                            );
+                        }
+                        const src = resolveStorageUrl(String(val));
+                        const rowLabel =
+                            resolveRecordLabel(item) ?? col.label ?? '';
+                        return <ThumbnailImage src={src} alt={rowLabel} />;
+                    };
+
+                default:
+                    return undefined;
+            }
+        },
+        [
+            data.current_page,
+            data.per_page,
+            canEdit,
+            effectiveBaseRoute,
+            meta.filters,
+            mutatingCells,
+            mutateInlineCell,
+            singularName,
+        ],
+    );
+
+    const tableColumns = useMemo<DataTableColumn<T>[]>(() => {
         const cols: DataTableColumn<T>[] = [];
+        const pageIds = data.data.map((item: any) => item.id);
+        const selectedOnPage = pageIds.filter((id: string | number) =>
+            selectedIds.has(id),
+        ).length;
+        const allSelected =
+            pageIds.length > 0 && selectedOnPage === pageIds.length;
+        const someSelected =
+            selectedOnPage > 0 && selectedOnPage < pageIds.length;
 
         // Row selection checkbox column
         if (meta.row_selection) {
@@ -489,18 +1029,29 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 header: (
                     <Checkbox
                         checked={
-                            data.data.length > 0 &&
-                            selectedIds.size === data.data.length
+                            allSelected
+                                ? true
+                                : someSelected
+                                  ? 'indeterminate'
+                                  : false
                         }
+                        aria-label="Select all rows on this page"
+                        className="cursor-pointer"
                         onCheckedChange={toggleSelectAll}
                     />
                 ),
-                cell: (item: any) => (
-                    <Checkbox
-                        checked={selectedIds.has(item.id)}
-                        onCheckedChange={() => toggleSelect(item.id)}
-                    />
-                ),
+                cell: (item: any) => {
+                    const rowLabel =
+                        resolveRecordLabel(item) ?? `${singularName} #${item.id}`;
+                    return (
+                        <Checkbox
+                            checked={selectedIds.has(item.id)}
+                            aria-label={`Select ${rowLabel}`}
+                            className="cursor-pointer"
+                            onCheckedChange={() => toggleSelect(item.id)}
+                        />
+                    );
+                },
                 className: 'w-[40px]',
                 hideable: false,
             });
@@ -508,19 +1059,41 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
 
         // Data columns from config
         for (const col of meta.columns) {
+            const isSorted = effectiveSort === col.key;
+            const sortIcon = !isSorted ? (
+                <ArrowUpDown
+                    className="text-muted-foreground/70 ml-1 h-3.5 w-3.5"
+                    aria-hidden="true"
+                />
+            ) : effectiveDirection === 'asc' ? (
+                <ArrowUp className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+                <ArrowDown className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
+            );
+
             cols.push({
                 columnKey: col.key,
                 columnLabel: col.label,
                 hideable: col.hideable !== false,
                 defaultHidden: Boolean(col.default_hidden),
+                sortDirection: col.sortable
+                    ? isSorted
+                        ? effectiveDirection === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                        : 'none'
+                    : undefined,
                 header: col.sortable ? (
                     <button
                         type="button"
-                        className="hover:text-foreground flex items-center"
+                        className={cn(
+                            'hover:text-foreground inline-flex cursor-pointer items-center font-medium transition-colors',
+                            isSorted && 'text-foreground',
+                        )}
                         onClick={() => handleSort(col.key)}
                     >
-                        {col.label}
-                        {getSortIcon(col.key)}
+                        <span>{col.label}</span>
+                        {sortIcon}
                     </button>
                 ) : (
                     col.label
@@ -537,56 +1110,117 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         // Action column
         if (hasRowActions) {
             cols.push({
-                header: <span className="text-right">Actions</span>,
+                header: <span className="sr-only sm:not-sr-only">Actions</span>,
                 className: 'text-right',
                 hideable: false,
                 cell: (item: T) => {
                     const isTrashed = Boolean((item as any).deleted_at);
+                    const rowCan = (item as any)._can as
+                        | RowPermissions
+                        | undefined;
+                    const rowActionVis = (item as any)._actions as
+                        | Record<string, boolean>
+                        | undefined;
+                    const rowLabel = resolveRecordLabel(item);
+                    const targetDisplay = rowLabel
+                        ? `"${rowLabel}"`
+                        : `this ${singularName.toLowerCase()}`;
+
+                    const allowShow =
+                        canShow && (rowCan?.view ?? true) && Boolean(effectiveBaseRoute);
+                    const allowEdit =
+                        canEdit && (rowCan?.update ?? true) && Boolean(effectiveBaseRoute);
+                    const allowDelete =
+                        canDelete &&
+                        (rowCan?.delete ?? true) &&
+                        Boolean(effectiveBaseRoute);
+                    const allowRestore =
+                        canRestore &&
+                        (rowCan?.restore ?? true) &&
+                        Boolean(effectiveBaseRoute);
+                    const allowForceDelete =
+                        canForceDelete &&
+                        (rowCan?.force_delete ?? true) &&
+                        Boolean(effectiveBaseRoute);
 
                     if (isTrashed && softDeletes && effectiveBaseRoute) {
                         return (
                             <div className="flex items-center justify-end gap-1">
-                                <Badge variant="destructive" className="mr-1 text-[10px]">
+                                <Badge
+                                    variant="destructive"
+                                    className="mr-1 text-[10px]"
+                                >
                                     Trashed
                                 </Badge>
-                                {canDelete && (
-                                    <>
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            title="Restore"
-                                            onClick={() =>
-                                                router.post(
-                                                    `${effectiveBaseRoute}/${item.id}/restore`,
-                                                    {},
-                                                    { preserveScroll: true },
-                                                )
-                                            }
+                                {allowShow && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        asChild
+                                        className="h-8 w-8 cursor-pointer"
+                                    >
+                                        <Link
+                                            href={`${effectiveBaseRoute}/${item.id}`}
+                                            title="View"
+                                            aria-label={`View ${rowLabel ?? singularName}`}
                                         >
-                                            <RotateCcw className="h-4 w-4 text-emerald-600" />
-                                        </Button>
-                                        <ConfirmDialog
-                                            trigger={
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    title="Delete Permanently"
-                                                >
-                                                    <Trash2 className="text-destructive h-4 w-4" />
-                                                </Button>
-                                            }
-                                            title={`Permanently delete ${meta.resource_name ?? 'Record'}?`}
-                                            description="This cannot be undone and will delete associated files."
-                                            confirmLabel="Delete Permanently"
-                                            onConfirm={() =>
-                                                router.delete(
-                                                    `${effectiveBaseRoute}/${item.id}/force`,
-                                                )
-                                            }
+                                            <Eye
+                                                className="h-4 w-4"
+                                                aria-hidden="true"
+                                            />
+                                        </Link>
+                                    </Button>
+                                )}
+                                {allowRestore && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        title="Restore"
+                                        aria-label={`Restore ${rowLabel ?? singularName}`}
+                                        className="h-8 w-8 cursor-pointer"
+                                        onClick={() =>
+                                            router.post(
+                                                `${effectiveBaseRoute}/${item.id}/restore`,
+                                                {},
+                                                { preserveScroll: true },
+                                            )
+                                        }
+                                    >
+                                        <RotateCcw
+                                            className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                                            aria-hidden="true"
                                         />
-                                    </>
+                                    </Button>
+                                )}
+                                {allowForceDelete && (
+                                    <ConfirmDialog
+                                        trigger={
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                title="Delete Permanently"
+                                                aria-label={`Permanently delete ${rowLabel ?? singularName}`}
+                                                className="h-8 w-8 cursor-pointer"
+                                            >
+                                                <Trash2
+                                                    className="text-destructive h-4 w-4"
+                                                    aria-hidden="true"
+                                                />
+                                            </Button>
+                                        }
+                                        title={`Permanently delete ${targetDisplay}?`}
+                                        description="This action cannot be undone and will delete associated files."
+                                        confirmLabel="Delete Permanently"
+                                        onConfirm={() =>
+                                            router.delete(
+                                                `${effectiveBaseRoute}/${item.id}/force`,
+                                                { preserveScroll: true },
+                                            )
+                                        }
+                                    />
                                 )}
                             </div>
                         );
@@ -596,122 +1230,185 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         <div className="flex items-center justify-end gap-1">
                             {rowActions && rowActions(item)}
 
-                            {rowCustomActions.map((action) => {
-                                const Icon = resolveLucideIcon(action.icon);
-                                const trigger = (
+                            {rowCustomActions
+                                .filter(
+                                    (action) =>
+                                        rowActionVis?.[action.key] !== false,
+                                )
+                                .map((action) => {
+                                    const Icon = resolveLucideIcon(action.icon);
+                                    const trigger = (
+                                        <Button
+                                            key={action.key}
+                                            type="button"
+                                            variant={action.variant ?? 'ghost'}
+                                            size={Icon ? 'icon' : 'sm'}
+                                            title={action.label}
+                                            aria-label={`${action.label} ${rowLabel ?? singularName}`}
+                                            className={cn(
+                                                'cursor-pointer',
+                                                Icon && 'h-8 w-8',
+                                            )}
+                                            onClick={
+                                                action.confirm
+                                                    ? undefined
+                                                    : () =>
+                                                          executeCustomAction(
+                                                              action,
+                                                              { id: item.id },
+                                                              item.id,
+                                                          )
+                                            }
+                                        >
+                                            {Icon ? (
+                                                <Icon
+                                                    className="h-4 w-4"
+                                                    aria-hidden="true"
+                                                />
+                                            ) : (
+                                                action.label
+                                            )}
+                                        </Button>
+                                    );
+
+                                    if (action.confirm) {
+                                        return (
+                                            <ConfirmDialog
+                                                key={action.key}
+                                                trigger={trigger}
+                                                title={
+                                                    action.confirm.title ??
+                                                    `${action.label}?`
+                                                }
+                                                description={
+                                                    action.confirm
+                                                        .description ??
+                                                    'Are you sure you want to continue?'
+                                                }
+                                                confirmLabel={
+                                                    action.confirm
+                                                        .confirmLabel ??
+                                                    action.label
+                                                }
+                                                variant={
+                                                    action.variant ===
+                                                    'destructive'
+                                                        ? 'destructive'
+                                                        : 'default'
+                                                }
+                                                onConfirm={() =>
+                                                    executeCustomAction(
+                                                        action,
+                                                        { id: item.id },
+                                                        item.id,
+                                                    )
+                                                }
+                                            />
+                                        );
+                                    }
+
+                                    return trigger;
+                                })}
+
+                            {allowShow && effectiveBaseRoute && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    asChild
+                                    className="h-8 w-8 cursor-pointer"
+                                >
+                                    <Link
+                                        href={`${effectiveBaseRoute}/${item.id}`}
+                                        title="View"
+                                        aria-label={`View ${rowLabel ?? singularName}`}
+                                    >
+                                        <Eye
+                                            className="h-4 w-4"
+                                            aria-hidden="true"
+                                        />
+                                    </Link>
+                                </Button>
+                            )}
+
+                            {allowEdit &&
+                                effectiveBaseRoute &&
+                                (isEmbeddedFormMode ? (
                                     <Button
-                                        key={action.key}
                                         type="button"
-                                        variant={action.variant ?? 'ghost'}
-                                        size={Icon ? 'icon' : 'sm'}
-                                        title={action.label}
-                                        onClick={
-                                            action.confirm
-                                                ? undefined
-                                                : () =>
-                                                      executeCustomAction(
-                                                          action,
-                                                          { id: item.id },
-                                                          item.id,
-                                                      )
+                                        variant="ghost"
+                                        size="icon"
+                                        title="Edit"
+                                        aria-label={`Edit ${rowLabel ?? singularName}`}
+                                        className="h-8 w-8 cursor-pointer"
+                                        onClick={() =>
+                                            openEmbeddedForm('edit', item.id)
                                         }
                                     >
-                                        {Icon ? (
-                                            <Icon className="h-4 w-4" />
-                                        ) : (
-                                            action.label
-                                        )}
-                                    </Button>
-                                );
-
-                                if (action.confirm) {
-                                    return (
-                                        <ConfirmDialog
-                                            key={action.key}
-                                            trigger={trigger}
-                                            title={
-                                                action.confirm.title ??
-                                                `${action.label}?`
-                                            }
-                                            description={
-                                                action.confirm.description ??
-                                                'Are you sure you want to continue?'
-                                            }
-                                            confirmLabel={
-                                                action.confirm.confirmLabel ??
-                                                action.label
-                                            }
-                                            variant={
-                                                action.variant === 'destructive'
-                                                    ? 'destructive'
-                                                    : 'default'
-                                            }
-                                            onConfirm={() =>
-                                                executeCustomAction(
-                                                    action,
-                                                    { id: item.id },
-                                                    item.id,
-                                                )
-                                            }
+                                        <Pencil
+                                            className="h-4 w-4"
+                                            aria-hidden="true"
                                         />
-                                    );
-                                }
+                                    </Button>
+                                ) : (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        asChild
+                                        className="h-8 w-8 cursor-pointer"
+                                    >
+                                        <Link
+                                            href={`${effectiveBaseRoute}/${item.id}/edit`}
+                                            title="Edit"
+                                            aria-label={`Edit ${rowLabel ?? singularName}`}
+                                        >
+                                            <Pencil
+                                                className="h-4 w-4"
+                                                aria-hidden="true"
+                                            />
+                                        </Link>
+                                    </Button>
+                                ))}
 
-                                return trigger;
-                            })}
-
-                            {canShow && effectiveBaseRoute && (
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    title="View"
-                                    onClick={() =>
-                                        router.get(
-                                            `${effectiveBaseRoute}/${item.id}`,
-                                        )
-                                    }
-                                >
-                                    <Eye className="h-4 w-4" />
-                                </Button>
-                            )}
-                            {canEdit && effectiveBaseRoute && (
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    title="Edit"
-                                    onClick={() => {
-                                        if (isEmbeddedFormMode) {
-                                            openEmbeddedForm('edit', item.id);
-                                        } else {
-                                            router.get(
-                                                `${effectiveBaseRoute}/${item.id}/edit`,
-                                            );
-                                        }
-                                    }}
-                                >
-                                    <Pencil className="h-4 w-4" />
-                                </Button>
-                            )}
-                            {canDelete && effectiveBaseRoute && (
+                            {allowDelete && effectiveBaseRoute && (
                                 <ConfirmDialog
                                     trigger={
                                         <Button
                                             type="button"
                                             variant="ghost"
                                             size="icon"
-                                            title="Delete"
+                                            title={
+                                                softDeletes
+                                                    ? 'Move to Trash'
+                                                    : 'Delete'
+                                            }
+                                            aria-label={`Delete ${rowLabel ?? singularName}`}
+                                            className="h-8 w-8 cursor-pointer"
                                         >
-                                            <Trash2 className="text-destructive h-4 w-4" />
+                                            <Trash2
+                                                className="text-destructive h-4 w-4"
+                                                aria-hidden="true"
+                                            />
                                         </Button>
                                     }
-                                    title={`Delete ${meta.resource_name ?? 'Record'}?`}
-                                    description="This action cannot be undone."
-                                    confirmLabel="Delete"
+                                    title={
+                                        softDeletes
+                                            ? `Move ${targetDisplay} to trash?`
+                                            : `Delete ${targetDisplay}?`
+                                    }
+                                    description={
+                                        softDeletes
+                                            ? `This ${singularName.toLowerCase()} will be moved to trash and can be restored later.`
+                                            : 'This action cannot be undone.'
+                                    }
+                                    confirmLabel={
+                                        softDeletes ? 'Move to Trash' : 'Delete'
+                                    }
                                     onConfirm={() =>
                                         router.delete(
                                             `${effectiveBaseRoute}/${item.id}`,
+                                            { preserveScroll: true },
                                         )
                                     }
                                 />
@@ -723,303 +1420,68 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         }
 
         return cols;
-    };
+    }, [
+        data.data,
+        selectedIds,
+        meta.row_selection,
+        meta.columns,
+        effectiveSort,
+        effectiveDirection,
+        handleSort,
+        cellOverrides,
+        renderBuiltInColumn,
+        hasRowActions,
+        canShow,
+        canEdit,
+        canDelete,
+        canRestore,
+        canForceDelete,
+        effectiveBaseRoute,
+        softDeletes,
+        singularName,
+        rowActions,
+        rowCustomActions,
+        executeCustomAction,
+        isEmbeddedFormMode,
+        openEmbeddedForm,
+        toggleSelect,
+        toggleSelectAll,
+    ]);
 
-    const renderBuiltInColumn = (col: ColumnConfig) => {
-        switch (col.type) {
-            case 'serial':
-                return (_item: any, index: number) => (
-                    <span className="text-muted-foreground">
-                        {(data.current_page - 1) * data.per_page + index + 1}
-                    </span>
-                );
+    // ── Page header actions (secondary tools left, primary Add CTA far right) ─
 
-            case 'boolean':
-                return (item: any) => {
-                    const val = resolveCellValue(item, col.key);
-                    return (
-                        <StatusBadge
-                            status={val ? 'Active' : 'Inactive'}
-                            variant={val ? 'success' : 'danger'}
-                        />
-                    );
-                };
-
-            case 'toggle':
-                return (item: any) => {
-                    const val = Boolean(resolveCellValue(item, col.key));
-                    if (!canEdit || !effectiveBaseRoute) {
-                        return (
-                            <StatusBadge
-                                status={val ? 'Active' : 'Inactive'}
-                                variant={val ? 'success' : 'danger'}
-                            />
-                        );
-                    }
-                    return (
-                        <Checkbox
-                            checked={val}
-                            onCheckedChange={(checked) => {
-                                router.post(
-                                    `${effectiveBaseRoute}/${item.id}`,
-                                    {
-                                        _method: 'patch',
-                                        [col.key]: Boolean(checked),
-                                    },
-                                    { preserveScroll: true },
-                                );
-                            }}
-                        />
-                    );
-                };
-
-            case 'badge':
-                return (item: any) => (
-                    <StatusBadge
-                        status={String(resolveCellValue(item, col.key) ?? '')}
-                    />
-                );
-
-            case 'status':
-                return (item: any) => {
-                    const sFilter = meta.filters.find((f) => f.key === col.key);
-                    const val = resolveCellValue(item, col.key) ?? '';
-                    if (
-                        sFilter &&
-                        sFilter.options &&
-                        canEdit &&
-                        effectiveBaseRoute
-                    ) {
-                        return (
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        className="capitalize"
-                                    >
-                                        {val}
-                                        <ChevronsUpDown className="ml-auto size-4" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="start">
-                                    {sFilter.options.map((opt) => (
-                                        <DropdownMenuItem
-                                            key={opt.value}
-                                            onClick={() => {
-                                                router.post(
-                                                    `${effectiveBaseRoute}/${item.id}`,
-                                                    {
-                                                        _method: 'patch',
-                                                        [col.key]: opt.value,
-                                                    },
-                                                    { preserveScroll: true },
-                                                );
-                                            }}
-                                        >
-                                            {opt.label}
-                                        </DropdownMenuItem>
-                                    ))}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        );
-                    }
-                    return <StatusBadge status={String(val)} />;
-                };
-
-            case 'copyable':
-                return (item: any) => {
-                    const val = resolveCellValue(item, col.key);
-                    return val ? (
-                        <CopyableCell text={String(val)} />
-                    ) : (
-                        <span className="text-muted-foreground">—</span>
-                    );
-                };
-
-            case 'currency':
-                return (item: any) => {
-                    const val = resolveCellValue(item, col.key);
-                    if (val === null || val === undefined || val === '') {
-                        return <span className="text-muted-foreground">—</span>;
-                    }
-                    const num = Number(val);
-                    if (isNaN(num)) return <span>{String(val)}</span>;
-                    try {
-                        return (
-                            <span className="font-mono text-sm font-medium">
-                                {new Intl.NumberFormat(
-                                    col.locale || undefined,
-                                    {
-                                        style: 'currency',
-                                        currency: col.currency || 'USD',
-                                    },
-                                ).format(num)}
-                            </span>
-                        );
-                    } catch {
-                        return (
-                            <span className="font-mono text-sm">
-                                {num.toFixed(2)}
-                            </span>
-                        );
-                    }
-                };
-
-            case 'link':
-                return (item: any) => {
-                    const val = resolveCellValue(item, col.key);
-                    if (!val) return <span className="text-muted-foreground">—</span>;
-                    const href = String(val);
-                    const isExternal =
-                        href.startsWith('http://') ||
-                        href.startsWith('https://');
-                    return (
-                        <a
-                            href={href}
-                            target={isExternal ? '_blank' : undefined}
-                            rel={isExternal ? 'noopener noreferrer' : undefined}
-                            className="text-primary inline-flex max-w-[200px] items-center gap-1 truncate text-sm hover:underline"
-                        >
-                            <span className="truncate">{href}</span>
-                            {isExternal && (
-                                <ExternalLink className="h-3 w-3 shrink-0" />
-                            )}
-                        </a>
-                    );
-                };
-
-            case 'tags':
-                return (item: any) => {
-                    const val = resolveCellValue(item, col.key);
-                    const tags = Array.isArray(val)
-                        ? val
-                        : typeof val === 'string' && val.trim() !== ''
-                          ? val
-                                .split(',')
-                                .map((s) => s.trim())
-                                .filter(Boolean)
-                          : [];
-                    if (tags.length === 0) {
-                        return <span className="text-muted-foreground">—</span>;
-                    }
-                    return (
-                        <div className="flex flex-wrap gap-1">
-                            {tags.slice(0, 3).map((tag, idx) => (
-                                <Badge
-                                    key={idx}
-                                    variant="secondary"
-                                    className="text-xs font-normal"
-                                >
-                                    {String(tag)}
-                                </Badge>
-                            ))}
-                            {tags.length > 3 && (
-                                <Badge variant="outline" className="text-xs">
-                                    +{tags.length - 3}
-                                </Badge>
-                            )}
-                        </div>
-                    );
-                };
-
-            case 'truncate':
-                return (item: any) => {
-                    const val = resolveCellValue(item, col.key);
-                    if (!val) return <span className="text-muted-foreground">—</span>;
-                    const str = String(val);
-                    const limit = col.max_length ?? 40;
-                    const truncated =
-                        str.length > limit ? `${str.slice(0, limit)}…` : str;
-                    return (
-                        <span title={str} className="text-sm">
-                            {truncated}
-                        </span>
-                    );
-                };
-
-            case 'date':
-                return (item: any) => {
-                    const val = resolveCellValue(item, col.key);
-                    return (
-                        <span className="text-muted-foreground text-sm">
-                            {val ? new Date(val).toLocaleDateString() : '—'}
-                        </span>
-                    );
-                };
-
-            case 'datetime':
-                return (item: any) => {
-                    const val = resolveCellValue(item, col.key);
-                    return (
-                        <span className="text-muted-foreground text-sm">
-                            {val ? new Date(val).toLocaleString() : '—'}
-                        </span>
-                    );
-                };
-
-            case 'image':
-                return (item: any) => {
-                    const val = resolveCellValue(item, col.key);
-                    if (!val) {
-                        return (
-                            <span className="text-muted-foreground text-xs">
-                                No Image
-                            </span>
-                        );
-                    }
-                    const src =
-                        typeof val === 'string' &&
-                        (val.startsWith('http://') ||
-                            val.startsWith('https://') ||
-                            val.startsWith('/'))
-                            ? val
-                            : `/storage/${val}`;
-                    return (
-                        <img
-                            src={src}
-                            alt=""
-                            className="h-10 w-10 rounded border object-cover"
-                        />
-                    );
-                };
-
-            default:
-                return undefined;
-        }
-    };
-
-    // ── Page header actions ───────────────────────────────────
-
-    const headerActionsList: any[] = [];
+    const headerActionsList: PageHeaderAction[] = [];
+    if (canImport && effectiveImportRoute) {
+        headerActionsList.push({
+            label: 'Import',
+            icon: 'import',
+            onClick: () => {
+                setImportError(null);
+                setIsImportModalOpen(true);
+            },
+            variant: 'outline',
+        });
+    }
     if (canCreate && effectiveCreateRoute) {
         headerActionsList.push(
             isEmbeddedFormMode
                 ? {
-                      label: `Add ${meta.resource_name ?? ''}`.trim(),
+                      label: `Add ${singularName}`.trim(),
                       icon: 'add',
                       onClick: () => openEmbeddedForm('create'),
                   }
                 : {
-                      label: `Add ${meta.resource_name ?? ''}`.trim(),
+                      label: `Add ${singularName}`.trim(),
                       icon: 'add',
                       href: effectiveCreateRoute,
                   },
         );
     }
-    if (canImport && effectiveImportRoute) {
-        headerActionsList.push({
-            label: 'Import',
-            icon: 'import',
-            onClick: () => setIsImportModalOpen(true),
-            variant: 'outline',
-        });
-    }
 
     const submitImportPayload = async (formData: FormData) => {
         if (!effectiveImportRoute) return;
         setIsUploading(true);
+        setImportError(null);
         const csrfToken = getCsrfToken();
 
         try {
@@ -1038,7 +1500,10 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 credentials: 'same-origin',
             });
 
-            if (res.ok) {
+            const contentType = res.headers.get('content-type') ?? '';
+            const isJson = contentType.includes('application/json');
+
+            if (res.ok && isJson) {
                 const json = await res.json();
                 if (json?.status) {
                     setImportProgress(json.status);
@@ -1050,16 +1515,50 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 }
             }
 
-            // Fallback to standard Inertia POST for custom import() overrides returning redirects
+            if (!res.ok) {
+                if (isJson) {
+                    const errJson = await res.json().catch(() => null);
+                    const firstFieldErr = errJson?.errors
+                        ? Object.values(errJson.errors).flat()[0]
+                        : null;
+                    setImportError(
+                        String(
+                            firstFieldErr ??
+                                errJson?.message ??
+                                `Import failed (HTTP ${res.status}).`,
+                        ),
+                    );
+                } else {
+                    setImportError(
+                        `Import failed with status ${res.status}. Please check the file and try again.`,
+                    );
+                }
+                setIsUploading(false);
+                return;
+            }
+
+            // Fallback to standard Inertia POST only when a custom controller returns non-JSON redirect
             router.post(effectiveImportRoute, formData, {
                 onSuccess: () => {
                     setIsImportModalOpen(false);
                     setIsUploading(false);
                 },
-                onError: () => setIsUploading(false),
+                onError: (errs) => {
+                    setImportError(
+                        String(
+                            errs.file ??
+                                Object.values(errs)[0] ??
+                                'Import failed. Please check the file and try again.',
+                        ),
+                    );
+                    setIsUploading(false);
+                },
                 onFinish: () => setIsUploading(false),
             });
         } catch {
+            setImportError(
+                'Network error while uploading the import file. Please check your connection and try again.',
+            );
             setIsUploading(false);
         }
     };
@@ -1082,29 +1581,101 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         (currentFilters.trashed === 'only' ||
             currentFilters.trashed === 'with');
 
+    // Dynamic KPI grid columns matching exact card count (no orphan gaps!)
+    const statGridClass = useMemo(() => {
+        const count = stats?.length ?? 0;
+        if (count <= 1) return 'grid-cols-1 sm:max-w-sm';
+        if (count === 2) return 'grid-cols-2';
+        if (count === 3) return 'grid-cols-2 lg:grid-cols-3';
+        return 'grid-cols-2 lg:grid-cols-4';
+    }, [stats?.length]);
+
+    // Contextual empty state
+    const emptyStateNode = (
+        <div className="flex flex-col items-center justify-center gap-3 py-4 text-center">
+            <div className="bg-muted/70 text-muted-foreground rounded-full p-3">
+                {hasActiveFilters ? (
+                    <SearchX className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                    <Inbox className="h-5 w-5" aria-hidden="true" />
+                )}
+            </div>
+            <div className="space-y-1">
+                <p className="text-foreground text-sm font-medium">
+                    {hasActiveFilters
+                        ? `No matching ${resourceName.toLowerCase()}`
+                        : `No ${resourceName.toLowerCase()} yet`}
+                </p>
+                <p className="text-muted-foreground max-w-sm text-xs">
+                    {hasActiveFilters
+                        ? 'Try adjusting or clearing your search and active filters.'
+                        : `Get started by adding your first ${singularName.toLowerCase()}.`}
+                </p>
+            </div>
+            {hasActiveFilters ? (
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleFilterReset}
+                    className="h-8 cursor-pointer"
+                >
+                    Reset filters
+                </Button>
+            ) : canCreate && effectiveCreateRoute ? (
+                isEmbeddedFormMode ? (
+                    <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => openEmbeddedForm('create')}
+                        className="h-8 cursor-pointer"
+                    >
+                        <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                        Add {singularName}
+                    </Button>
+                ) : (
+                    <Button
+                        type="button"
+                        size="sm"
+                        asChild
+                        className="h-8 cursor-pointer"
+                    >
+                        <Link href={effectiveCreateRoute}>
+                            <Plus
+                                className="mr-1.5 h-3.5 w-3.5"
+                                aria-hidden="true"
+                            />
+                            Add {singularName}
+                        </Link>
+                    </Button>
+                )
+            ) : null}
+        </div>
+    );
+
     // ── Render ────────────────────────────────────────────────
 
     return (
         <>
             <Head title={resourceName} />
-            <div className="flex flex-1 flex-col gap-4 p-4 sm:gap-6">
+            <div className="flex flex-1 flex-col gap-4 p-4 sm:gap-6 sm:p-6">
                 <PageHeader
                     title={resourceName}
                     description={pageDescription}
                     actions={headerActionsList}
                 >
+                    {headerActions}
                     {effectiveExportRoute && (
                         <ExportButton
                             href={effectiveExportRoute}
                             params={currentFilters}
                         />
                     )}
-                    {headerActions}
                 </PageHeader>
 
                 {/* KPI Stats Row */}
                 {stats && stats.length > 0 && (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className={cn('grid gap-3 sm:gap-4', statGridClass)}>
                         {stats.map((stat, idx) => (
                             <StatCard
                                 key={`${stat.title}-${idx}`}
@@ -1120,11 +1691,18 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
 
                 {/* Background Import Progress Banner when dialog is closed */}
                 {importProgress && !isImportModalOpen && (
-                    <div className="bg-muted/40 flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex flex-1 items-center gap-3">
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        className="bg-muted/40 flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
                             {(importProgress.status === 'queued' ||
                                 importProgress.status === 'processing') && (
-                                <Loader2 className="text-primary h-4 w-4 animate-spin shrink-0" />
+                                <Loader2
+                                    className="text-primary h-4 w-4 shrink-0 animate-spin"
+                                    aria-hidden="true"
+                                />
                             )}
                             <div className="min-w-0 flex-1 space-y-1">
                                 <div className="flex items-center gap-2 text-xs font-medium">
@@ -1134,7 +1712,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                             {importProgress.status}
                                         </span>
                                     </span>
-                                    <span className="text-muted-foreground font-mono">
+                                    <span className="text-muted-foreground shrink-0 font-mono tabular-nums">
                                         {importProgress.progress}% (
                                         {importProgress.successful_rows} ok
                                         {importProgress.failed_rows > 0
@@ -1149,20 +1727,23 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                 />
                             </div>
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex shrink-0 items-center gap-1.5">
                             {importProgress.error_report_url && (
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
                                     asChild
-                                    className="h-7 text-xs"
+                                    className="h-7 cursor-pointer text-xs"
                                 >
                                     <a
                                         href={importProgress.error_report_url}
                                         download
                                     >
-                                        <Download className="mr-1 h-3 w-3" />
+                                        <Download
+                                            className="mr-1 h-3 w-3"
+                                            aria-hidden="true"
+                                        />
                                         Errors CSV
                                     </a>
                                 </Button>
@@ -1171,7 +1752,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                className="h-7 text-xs"
+                                className="h-7 cursor-pointer text-xs"
                                 onClick={() => setIsImportModalOpen(true)}
                             >
                                 Details
@@ -1182,10 +1763,14 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                         type="button"
                                         variant="ghost"
                                         size="icon"
-                                        className="h-7 w-7"
+                                        aria-label="Dismiss import progress banner"
+                                        className="h-7 w-7 cursor-pointer"
                                         onClick={() => setImportProgress(null)}
                                     >
-                                        <X className="h-3.5 w-3.5" />
+                                        <X
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden="true"
+                                        />
                                     </Button>
                                 )}
                         </div>
@@ -1203,14 +1788,14 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                 : undefined
                         }
                         onRestore={
-                            canDelete &&
+                            canRestore &&
                             viewingTrashed &&
                             effectiveBulkRestoreRoute
                                 ? handleBulkRestore
                                 : undefined
                         }
                         onForceDelete={
-                            canDelete &&
+                            canForceDelete &&
                             viewingTrashed &&
                             effectiveBulkForceDestroyRoute
                                 ? handleBulkForceDelete
@@ -1227,10 +1812,15 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
 
                 <DataTable
                     data={data.data}
-                    columns={buildColumns()}
+                    columns={tableColumns}
                     storageKey={meta.route_prefix}
+                    maxPerPage={meta.max_per_page}
+                    loading={isNavigating}
+                    emptyState={emptyStateNode}
                     rowClassName={(item: any) =>
-                        item?.deleted_at ? 'opacity-65 bg-destructive/5' : undefined
+                        item?.deleted_at
+                            ? 'opacity-65 bg-destructive/5'
+                            : undefined
                     }
                     pagination={{
                         current_page: data.current_page,
@@ -1255,6 +1845,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                             onReset={handleFilterReset}
                             search={currentFilters.search ?? ''}
                             onSearch={handleSearch}
+                            searchable={isSearchable}
                             defaultSeparator={meta.default_separator}
                             softDeletes={softDeletes}
                         />
@@ -1266,7 +1857,10 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
             {effectiveImportRoute && (
                 <Dialog
                     open={isImportModalOpen}
-                    onOpenChange={setIsImportModalOpen}
+                    onOpenChange={(open) => {
+                        setIsImportModalOpen(open);
+                        if (!open) setImportError(null);
+                    }}
                 >
                     <DialogContent>
                         <DialogHeader>
@@ -1278,11 +1872,13 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                     ' Large files are processed automatically in the background.'}
                             </DialogDescription>
                         </DialogHeader>
-                        <div className="py-4">
+                        <div className="pt-2">
                             <FileImport
                                 onUpload={handleImportUpload}
                                 onUploadToken={handleImportToken}
+                                onCancel={() => setIsImportModalOpen(false)}
                                 uploading={isUploading}
+                                externalError={importError}
                                 accept={effectiveImportAccept}
                                 maxSizeMB={effectiveImportMaxSizeMB}
                                 formatDownloadUrl={effectiveImportFormatUrl}
@@ -1291,7 +1887,10 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                     meta.routes?.chunk_upload ?? undefined
                                 }
                                 importProgress={importProgress}
-                                onResetProgress={() => setImportProgress(null)}
+                                onResetProgress={() => {
+                                    setImportProgress(null);
+                                    setImportError(null);
+                                }}
                             />
                         </div>
                     </DialogContent>
@@ -1310,15 +1909,28 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         <DialogHeader>
                             <DialogTitle>
                                 {embeddedForm.meta?.title ??
-                                    `${embeddedForm.mode === 'create' ? 'Create' : 'Edit'} ${meta.resource_name}`}
+                                    `${embeddedForm.mode === 'create' ? 'Create' : 'Edit'} ${singularName}`}
                             </DialogTitle>
+                            <DialogDescription className="sr-only">
+                                {embeddedForm.mode === 'create'
+                                    ? `Create a new ${singularName.toLowerCase()}`
+                                    : `Edit ${singularName.toLowerCase()} details`}
+                            </DialogDescription>
                         </DialogHeader>
                         {embeddedForm.loading ? (
-                            <div className="flex items-center justify-center py-12">
-                                <Loader2 className="text-primary h-6 w-6 animate-spin" />
+                            <div
+                                className="flex items-center justify-center py-12"
+                                role="status"
+                                aria-label="Loading form"
+                            >
+                                <Loader2
+                                    className="text-primary h-6 w-6 animate-spin"
+                                    aria-hidden="true"
+                                />
                             </div>
                         ) : (
                             <ResourceForm
+                                key={`${embeddedForm.mode}-${embeddedForm.record?.id ?? 'new'}`}
                                 meta={embeddedForm.meta ?? meta}
                                 fields={embeddedForm.fields}
                                 record={embeddedForm.record}
@@ -1332,35 +1944,54 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 </Dialog>
             )}
 
-            {/* Embedded Slide-Over Drawer Form Mode */}
+            {/* Embedded Slide-Over Drawer Form Mode (upgraded to Sheet in Phase 2) */}
             {formMode === 'drawer' && embeddedForm.open && (
-                <div className="fixed inset-0 z-50 flex justify-end">
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby={drawerTitleId}
+                    className="fixed inset-0 z-50 flex justify-end"
+                >
                     <div
                         className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+                        aria-hidden="true"
                         onClick={closeEmbeddedForm}
                     />
                     <div className="bg-background relative z-10 flex h-full w-full max-w-xl flex-col border-l shadow-xl">
                         <div className="flex items-center justify-between border-b px-6 py-4">
-                            <h3 className="text-lg font-semibold">
+                            <h2
+                                id={drawerTitleId}
+                                className="text-lg font-semibold"
+                            >
                                 {embeddedForm.meta?.title ??
-                                    `${embeddedForm.mode === 'create' ? 'Create' : 'Edit'} ${meta.resource_name}`}
-                            </h3>
+                                    `${embeddedForm.mode === 'create' ? 'Create' : 'Edit'} ${singularName}`}
+                            </h2>
                             <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon"
+                                aria-label="Close drawer"
+                                className="cursor-pointer"
                                 onClick={closeEmbeddedForm}
                             >
-                                <X className="h-4 w-4" />
+                                <X className="h-4 w-4" aria-hidden="true" />
                             </Button>
                         </div>
                         <div className="flex-1 overflow-y-auto p-6">
                             {embeddedForm.loading ? (
-                                <div className="flex items-center justify-center py-12">
-                                    <Loader2 className="text-primary h-6 w-6 animate-spin" />
+                                <div
+                                    className="flex items-center justify-center py-12"
+                                    role="status"
+                                    aria-label="Loading form"
+                                >
+                                    <Loader2
+                                        className="text-primary h-6 w-6 animate-spin"
+                                        aria-hidden="true"
+                                    />
                                 </div>
                             ) : (
                                 <ResourceForm
+                                    key={`${embeddedForm.mode}-${embeddedForm.record?.id ?? 'new'}`}
                                     meta={embeddedForm.meta ?? meta}
                                     fields={embeddedForm.fields}
                                     record={embeddedForm.record}

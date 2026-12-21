@@ -58,6 +58,7 @@ class PostController extends CrudController
                     'icon'       => 'Send',
                     'variant'    => 'ghost',
                     'permission' => 'update',
+                    'visible'    => fn (Post $post) => $post->status !== 'published',
                     'confirm'    => [
                         'title'       => 'Publish this post?',
                         'description' => 'This will mark the post as published immediately.',

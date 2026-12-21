@@ -44,7 +44,6 @@ Your Laravel app must have the following installed (standard in Laravel React/Ty
 - **lucide-react** for icons
 - **date-fns** for date formatting
 - **clsx** + **tailwind-merge** for class merging
-- **lodash** (for `get` utility)
 - **react-day-picker** (v9 / v10 for calendar/date range)
 
 ---
@@ -93,8 +92,7 @@ Run `php artisan crud:doctor` anytime to audit your package setup, queue connect
 ### 3. Install npm dependencies (if reported missing by `crud:install`)
 
 ```bash
-npm install date-fns lodash react-day-picker
-npm install -D @types/lodash
+npm install date-fns react-day-picker
 ```
 
 ### 4. Install required shadcn/ui components (if reported missing by `crud:install`)
@@ -842,7 +840,7 @@ import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
 import type { BreadcrumbItem } from '@/types';
 import { usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
-import { toast } from '@/components/ui/sonner';
+import { toast } from 'sonner';
 
 export default function AppLayout({
     breadcrumbs,

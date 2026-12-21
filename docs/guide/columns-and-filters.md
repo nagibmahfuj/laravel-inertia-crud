@@ -32,6 +32,7 @@ Configure table presentation, column visibility, CSV export formatting, relation
 | `default_hidden` | `bool` | Hide column by default until toggled on in the **Columns** menu |
 | `hideable` | `bool` | Set `false` to prevent hiding this column (default `true`) |
 | `currency` / `locale` | `string` | Formatting options for `type => 'currency'` (e.g. `'USD'`, `'en-US'`) |
+| `true_label` / `false_label` | `string` | Custom labels for `type => 'boolean'` (defaults to `Active`/`Inactive` for `active`/`is_active` keys and `Yes`/`No` otherwise) |
 | `max_length` | `int` | Character limit for `type => 'truncate'` (default `40`) |
 | `display_format` | `Closure` | Server-side formatter `fn ($record) => ...` applied before rendering (stripped from Inertia meta) |
 | `export_format` | `Closure` | Custom CSV export formatter `fn ($record) => ...` (stripped from Inertia meta) |
@@ -43,7 +44,7 @@ Configure table presentation, column visibility, CSV export formatting, relation
 | `text` (default) | Direct or dot-notated attribute value | — |
 | `number` | Numeric value | — |
 | `serial` | Paginated row number | — |
-| `boolean` | Green `Active` / red `Inactive` badge | — |
+| `boolean` | Semantic badge (`Active`/`Inactive` for active keys, `Yes`/`No` otherwise) | `true_label`, `false_label` |
 | `toggle` | Inline `<Checkbox>` calling `PATCH {baseRoute}/{id}` (falls back to badge if user lacks `edit`) | — |
 | `badge` | Auto-colored `StatusBadge` | — |
 | `status` | Inline `PATCH` status dropdown (when matching filter options exist + user has `edit`) | — |
@@ -58,7 +59,7 @@ Configure table presentation, column visibility, CSV export formatting, relation
 
 ### Column Visibility Toggle
 
-`DataTable` automatically renders a **Columns** visibility menu next to "Rows per page", persisted per resource in `localStorage` (`crud:cols:{route_prefix}`):
+`DataTable` automatically renders a **Columns** visibility menu in the top-right toolbar (while **Rows per page** lives in the bottom pagination bar), persisted per resource in `localStorage` (`crud:cols:{route_prefix}`):
 - Set `'default_hidden' => true` on secondary columns to hide them by default on wide tables.
 - Set `'hideable' => false` on critical columns that should always remain visible.
 
@@ -109,6 +110,7 @@ Define `'options'` as a `Closure` so dropdown queries execute **only** on `index
 | `multiple` | `bool` | Searchable `DataTableFacetedFilter` multi-select |
 | `separator` | `string` | Multi-select URL delimiter (defaults to `config('crud.default_separator')`) |
 | `placeholder` | `string` | Optional input placeholder for `text` filters |
+| `all_label` | `string` | Custom label for the reset/all item in `select` & `boolean` filters (default `'All'`) |
 
 ### SoftDeletes Trashed Filter
 

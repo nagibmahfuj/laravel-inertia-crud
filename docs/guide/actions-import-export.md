@@ -108,6 +108,8 @@ When your model uses `Illuminate\Database\Eloquent\SoftDeletes`, the package ena
 - **FilterBar**: Adds an **Active Only / With Trashed / Only Trashed** dropdown (`?trashed=with|only`).
 - **Row Actions**: Trashed rows display a `Trashed` badge alongside **Restore** (`POST {uri}/{id}/restore`) and **Delete Permanently** (`DELETE {uri}/{id}/force`) buttons.
 - **Bulk Actions**: `POST {uri}/bulk-restore` and `POST {uri}/bulk-force-destroy` appear in `BulkActions` when viewing trashed records.
+- **Show Page**: Viewing a trashed record displays a `Trashed` badge alongside **Restore** and **Delete Permanently** actions (respecting `restore` / `forceDelete` policies).
+- **State-Preserving Redirects**: In-place table mutations (inline toggles/status updates, row/bulk delete, restore, force-delete, and modal/drawer saves) preserve active search, filters, `trashed` scope, sort, and page automatically.
 - **File Safety**: Soft-deleting preserves uploaded files on disk so restored records stay intact; `forceDestroy` / `bulkForceDestroy` permanently removes associated files.
 - **Policy**: `BaseCrudPolicy` provides `restore()` and `forceDelete()` (defaulting to `hasDeleteAccess()`).
 
@@ -163,5 +165,6 @@ Define custom actions in `resourceConfig()['custom_actions']` without writing ex
 | `method` | `string` | `'post'` | HTTP method (`post`, `put`, `patch`, `delete`, `get`) |
 | `url` | `string` | `"{baseRoute}/action/{key}"` | Optional custom endpoint override (supports `{id}` interpolation for row actions) |
 | `permission` | `string\|null` | `null` | Policy ability checked before rendering and before executing `handler` |
+| `visible` | `bool\|Closure` | `true` | Optional per-record visibility check `fn ($record) => bool` for row actions (e.g., hide `Publish` when already published; stripped before Inertia response) |
 | `confirm` | `array\|null` | `null` | Optional `ConfirmDialog` config (`title`, `description`, `confirmLabel`) |
 | `handler` | `Closure` | — | `fn ($record, Request $request)` (row) or `fn (Collection $records, Request $request)` (bulk); return a response or `null` for default `back()->with('success', ...)` |

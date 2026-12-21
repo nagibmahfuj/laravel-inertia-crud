@@ -1,5 +1,3 @@
-import * as React from 'react';
-import { PlusCircle, Search } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -9,15 +7,17 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Separator } from '@/components/ui/separator';
 import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Separator } from '@/components/ui/separator';
+import { cn } from '@/lib/utils';
+import { Check, PlusCircle, Search } from 'lucide-react';
+import * as React from 'react';
 
 interface DataTableFacetedFilterProps {
     title?: string;
     options: {
         label: string;
-        value: string;
+        value: string | number;
         icon?: React.ComponentType<{ className?: string }>;
     }[];
     selectedValues: Set<string>;
@@ -36,6 +36,7 @@ export function DataTableFacetedFilter({
     const [open, setOpen] = React.useState(false);
     const inputRef = React.useRef<HTMLInputElement>(null);
     const itemsContainerRef = React.useRef<HTMLDivElement>(null);
+    const searchInputId = React.useId();
 
     React.useEffect(() => {
         if (open) {
@@ -53,10 +54,18 @@ export function DataTableFacetedFilter({
             e.preventDefault();
             const firstItem = itemsContainerRef.current?.querySelector(
                 '[role="menuitem"]',
-            ) as HTMLElement;
+            ) as HTMLElement | null;
             firstItem?.focus();
+            return;
         }
-        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') {
+        // Allow Escape, Tab, Arrow keys, and Enter to work naturally with DropdownMenu
+        if (
+            e.key !== 'ArrowDown' &&
+            e.key !== 'ArrowUp' &&
+            e.key !== 'Enter' &&
+            e.key !== 'Escape' &&
+            e.key !== 'Tab'
+        ) {
             e.stopPropagation();
         }
     };
@@ -65,13 +74,32 @@ export function DataTableFacetedFilter({
         option.label.toLowerCase().includes(search.toLowerCase()),
     );
 
+    const hasSelection = selectedValues.size > 0;
+
     return (
         <DropdownMenu open={open} onOpenChange={setOpen}>
             <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="h-8 border">
-                    <PlusCircle className="mr-2 size-4 opacity-50" />
-                    <span className="text-muted-foreground">{title}</span>
-                    {selectedValues?.size > 0 && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className={cn(
+                        'h-8 cursor-pointer border-dashed',
+                        hasSelection && 'border-primary/50 bg-primary/5',
+                    )}
+                >
+                    <PlusCircle
+                        className="mr-1.5 size-3.5 opacity-70"
+                        aria-hidden="true"
+                    />
+                    <span
+                        className={
+                            hasSelection ? 'text-foreground' : 'text-muted-foreground'
+                        }
+                    >
+                        {title}
+                    </span>
+                    {hasSelection && (
                         <>
                             <Separator
                                 orientation="vertical"
@@ -79,7 +107,7 @@ export function DataTableFacetedFilter({
                             />
                             <Badge
                                 variant="secondary"
-                                className="rounded-sm px-1 font-normal lg:hidden"
+                                className="rounded-sm px-1 font-normal tabular-nums lg:hidden"
                             >
                                 {selectedValues.size}
                             </Badge>
@@ -87,19 +115,21 @@ export function DataTableFacetedFilter({
                                 {selectedValues.size > 2 ? (
                                     <Badge
                                         variant="secondary"
-                                        className="rounded-sm px-1 font-normal"
+                                        className="rounded-sm px-1 font-normal tabular-nums"
                                     >
                                         {selectedValues.size} selected
                                     </Badge>
                                 ) : (
                                     options
                                         .filter((option) =>
-                                            selectedValues.has(option.value),
+                                            selectedValues.has(
+                                                String(option.value),
+                                            ),
                                         )
                                         .map((option) => (
                                             <Badge
                                                 variant="secondary"
-                                                key={option.value}
+                                                key={String(option.value)}
                                                 className="rounded-sm px-1 font-normal"
                                             >
                                                 {option.label}
@@ -113,7 +143,7 @@ export function DataTableFacetedFilter({
             </DropdownMenuTrigger>
             <DropdownMenuContent
                 align="start"
-                className="w-[200px]"
+                className="w-[220px]"
                 onKeyDown={(e) => {
                     if (e.key === 'ArrowUp') {
                         const items =
@@ -127,11 +157,17 @@ export function DataTableFacetedFilter({
                     }
                 }}
             >
-                <div className="flex items-center px-2 py-0">
-                    <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
+                <div className="flex items-center px-2 py-0.5">
+                    <Search
+                        className="mr-2 h-4 w-4 shrink-0 opacity-50"
+                        aria-hidden="true"
+                    />
                     <Input
                         ref={inputRef}
-                        placeholder={title}
+                        id={searchInputId}
+                        name={`filter_search_${title ?? 'facet'}`}
+                        aria-label={`Filter ${title ?? 'options'}`}
+                        placeholder={title ? `Search ${title}…` : 'Search…'}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         onKeyDown={handleKeyDown}
@@ -144,34 +180,50 @@ export function DataTableFacetedFilter({
                     className="max-h-[300px] overflow-y-auto"
                 >
                     {filteredOptions.length === 0 ? (
-                        <div className="py-6 text-center text-sm">
+                        <div className="text-muted-foreground py-6 text-center text-sm">
                             No results found.
                         </div>
                     ) : (
                         filteredOptions.map((option) => {
-                            const isSelected = selectedValues.has(
-                                option.value.toString(),
-                            );
+                            const valStr = String(option.value);
+                            const isSelected = selectedValues.has(valStr);
                             return (
                                 <DropdownMenuItem
-                                    key={option.value}
+                                    key={valStr}
                                     onSelect={(e) => {
                                         e.preventDefault();
-                                        onSelect(option.value.toString());
+                                        onSelect(valStr);
                                     }}
-                                    className="flex items-center gap-2"
+                                    className="flex cursor-pointer items-center gap-2"
                                 >
-                                    <Checkbox checked={isSelected} />
+                                    <span
+                                        aria-hidden="true"
+                                        className={cn(
+                                            'flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border',
+                                            isSelected
+                                                ? 'border-primary bg-primary text-primary-foreground'
+                                                : 'border-muted-foreground/40',
+                                        )}
+                                    >
+                                        {isSelected && (
+                                            <Check className="h-3 w-3" />
+                                        )}
+                                    </span>
                                     {option.icon && (
-                                        <option.icon className="h-4 w-4 text-muted-foreground" />
+                                        <option.icon
+                                            className="text-muted-foreground h-4 w-4 shrink-0"
+                                            aria-hidden="true"
+                                        />
                                     )}
-                                    <span>{option.label}</span>
+                                    <span className="truncate">
+                                        {option.label}
+                                    </span>
                                 </DropdownMenuItem>
                             );
                         })
                     )}
                 </div>
-                {selectedValues.size > 0 && (
+                {hasSelection && (
                     <>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
@@ -179,7 +231,7 @@ export function DataTableFacetedFilter({
                                 e.preventDefault();
                                 onClear();
                             }}
-                            className="justify-center text-center font-medium"
+                            className="cursor-pointer justify-center text-center font-medium"
                         >
                             Clear filters
                         </DropdownMenuItem>

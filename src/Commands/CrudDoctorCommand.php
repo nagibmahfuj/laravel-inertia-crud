@@ -102,7 +102,7 @@ class CrudDoctorCommand extends Command
             $hasError = true;
         }
 
-        // 6. Frontend published components check
+        // 6. Frontend published components, prerequisites & host wiring checks
         $crudUiPath = resource_path('js/components/crud/ResourceIndex.tsx');
         $rows[] = [
             'Published Components',
@@ -111,6 +111,75 @@ class CrudDoctorCommand extends Command
                 ? 'resources/js/components/crud/ detected'
                 : 'Not published (run vendor:publish --tag=crud-assets)',
         ];
+
+        $packageJsonPath = base_path('package.json');
+        if ($files->exists($packageJsonPath)) {
+            $decoded   = json_decode((string) $files->get($packageJsonPath), true);
+            $installed = is_array($decoded)
+                ? array_merge(
+                    array_keys((array) ($decoded['dependencies'] ?? [])),
+                    array_keys((array) ($decoded['devDependencies'] ?? [])),
+                )
+                : [];
+            $missingNpm = array_values(array_diff(['date-fns', 'lucide-react', 'react-day-picker'], $installed));
+            $rows[]     = [
+                'Frontend NPM Packages',
+                empty($missingNpm) ? 'OK' : 'WARN',
+                empty($missingNpm)
+                    ? 'date-fns, lucide-react, react-day-picker detected'
+                    : 'Missing: ' . implode(', ', $missingNpm),
+            ];
+        }
+
+        $uiDir = resource_path('js/components/ui');
+        if ($files->isDirectory($uiDir)) {
+            $requiredUi = [
+                'badge', 'button', 'calendar', 'card', 'checkbox', 'command',
+                'dialog', 'dropdown-menu', 'input', 'label', 'popover',
+                'progress', 'select', 'separator', 'table', 'textarea',
+            ];
+            $missingUi = array_values(array_filter(
+                $requiredUi,
+                fn (string $c) => !$files->exists("{$uiDir}/{$c}.tsx") && !$files->exists("{$uiDir}/{$c}.jsx")
+            ));
+            $rows[] = [
+                'shadcn/ui Primitives',
+                empty($missingUi) ? 'OK' : 'WARN',
+                empty($missingUi)
+                    ? 'All 16 required UI primitives present'
+                    : 'Missing (' . count($missingUi) . '): ' . implode(', ', $missingUi),
+            ];
+        }
+
+        $inertiaMiddleware = app_path('Http/Middleware/HandleInertiaRequests.php');
+        if ($files->exists($inertiaMiddleware)) {
+            $mwContent    = $files->get($inertiaMiddleware);
+            $hasFlash     = str_contains($mwContent, "'flash'");
+            $hasNavGroups = str_contains($mwContent, 'navGroups');
+            $missingMw    = array_filter([
+                $hasFlash ? null : 'flash',
+                $hasNavGroups ? null : 'navGroups',
+            ]);
+            $rows[] = [
+                'Inertia Shared Props',
+                empty($missingMw) ? 'OK' : 'WARN',
+                empty($missingMw)
+                    ? 'flash & navGroups shared in HandleInertiaRequests'
+                    : 'Missing in HandleInertiaRequests: ' . implode(', ', $missingMw),
+            ];
+        }
+
+        $appEntry = resource_path('js/app.tsx');
+        if ($files->exists($appEntry)) {
+            $hasToaster = str_contains($files->get($appEntry), '<Toaster');
+            $rows[]     = [
+                'Toast Provider',
+                $hasToaster ? 'OK' : 'WARN',
+                $hasToaster
+                    ? '<Toaster /> mounted in resources/js/app.tsx'
+                    : 'No <Toaster /> detected in resources/js/app.tsx',
+            ];
+        }
 
         $this->table(['Check', 'Status', 'Details'], $rows);
 

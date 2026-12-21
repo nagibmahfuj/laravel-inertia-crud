@@ -479,6 +479,8 @@ class StarterBootstrapper
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error'   => fn () => $request->session()->get('error'),
+                'warning' => fn () => $request->session()->get('warning'),
+                'info'    => fn () => $request->session()->get('info'),
                 'data'    => fn () => $request->session()->get('data'),
             ],
 PHP;
@@ -563,7 +565,7 @@ PHP;
 
         $normalizedLayout = <<<'TSX'
 import { usePage } from '@inertiajs/react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
 import type { BreadcrumbItem } from '@/types';
@@ -576,13 +578,23 @@ interface AppLayoutProps {
 export default function AppLayout({ children, breadcrumbs, ...props }: AppLayoutProps) {
     const { flash, meta } = usePage().props as any;
     const resolvedBreadcrumbs = breadcrumbs ?? meta?.breadcrumbs ?? [];
+    const lastFlashRef = useRef<unknown>(null);
 
     useEffect(() => {
-        if (flash?.success) {
-            toast.success(flash.success, { id: flash.success });
+        if (!flash || flash === lastFlashRef.current) return;
+        lastFlashRef.current = flash;
+
+        if (flash.success) {
+            toast.success(flash.success);
         }
-        if (flash?.error) {
-            toast.error(flash.error, { id: flash.error });
+        if (flash.error) {
+            toast.error(flash.error);
+        }
+        if (flash.warning) {
+            toast.warning(flash.warning);
+        }
+        if (flash.info) {
+            toast.info(flash.info);
         }
     }, [flash]);
 
@@ -671,31 +683,68 @@ TSX;
             return false;
         }
 
-        $content = $this->files->get($path);
-        if (preg_match('/title\s*\??\s*:\s*string/', $content)) {
-            return true;
-        }
+        $content  = $this->files->get($path);
+        $updated  = $content;
+        $changed  = false;
+        $hasTitle = (bool) preg_match('/title\s*\??\s*:\s*string/', $updated);
 
-        $updated = preg_replace(
-            '/export\s+function\s+NavMain\(\{\s*items(?:\s*=\s*\[\])?\s*\}:\s*\{\s*items:\s*NavItem\[\];?\s*\}\)/',
-            "export function NavMain({\n    items = [],\n    title = 'Platform',\n}: {\n    items: NavItem[];\n    title?: string;\n})",
-            $content,
-            1,
-            $sigCount
-        );
-
-        if ($sigCount > 0 && $updated !== null && str_contains($updated, '<SidebarGroupLabel>Platform</SidebarGroupLabel>')) {
-            $updated = str_replace(
-                '<SidebarGroupLabel>Platform</SidebarGroupLabel>',
-                '<SidebarGroupLabel>{title}</SidebarGroupLabel>',
-                $updated
+        if (!$hasTitle) {
+            $candidate = preg_replace(
+                '/export\s+function\s+NavMain\(\{\s*items(?:\s*=\s*\[\])?\s*\}:\s*\{\s*items:\s*NavItem\[\];?\s*\}\)/',
+                "export function NavMain({\n    items = [],\n    title = 'Platform',\n}: {\n    items: NavItem[];\n    title?: string;\n})",
+                $updated,
+                1,
+                $sigCount
             );
-            $this->files->put($path, $updated);
-            $this->results[] = ['NavMain', 'UPDATED', 'Added optional group title prop in resources/js/components/nav-main.tsx'];
-            return true;
+
+            if ($sigCount > 0 && $candidate !== null && str_contains($candidate, '<SidebarGroupLabel>Platform</SidebarGroupLabel>')) {
+                $updated  = str_replace(
+                    '<SidebarGroupLabel>Platform</SidebarGroupLabel>',
+                    '<SidebarGroupLabel>{title}</SidebarGroupLabel>',
+                    $candidate
+                );
+                $hasTitle = true;
+                $changed  = true;
+            }
         }
 
-        return false;
+        // Auto-close mobile sidebar drawer on Inertia link navigation
+        if (!str_contains($updated, 'setOpenMobile') && str_contains($updated, '<Link href={item.href')) {
+            if (!str_contains($updated, 'useSidebar')) {
+                $updated = preg_replace(
+                    '/(import\s*\{[^}]*)(}\s*from\s*[\'"]@\/components\/ui\/sidebar[\'"];)/s',
+                    "$1    useSidebar,\n$2",
+                    $updated,
+                    1
+                ) ?? $updated;
+            }
+
+            if (str_contains($updated, 'useSidebar')) {
+                $withHook = preg_replace(
+                    '/(export\s+function\s+NavMain\([^)]*\)[^{]*\{\r?\n)/s',
+                    "$1    const { setOpenMobile } = useSidebar();\n",
+                    $updated,
+                    1,
+                    $hookCount
+                );
+
+                if ($hookCount > 0 && $withHook !== null) {
+                    $updated = str_replace(
+                        '<Link href={item.href}',
+                        '<Link href={item.href} onClick={() => setOpenMobile(false)}',
+                        $withHook
+                    );
+                    $changed = true;
+                }
+            }
+        }
+
+        if ($changed) {
+            $this->files->put($path, $updated);
+            $this->results[] = ['NavMain', 'UPDATED', 'Wired group title prop & mobile drawer auto-close in resources/js/components/nav-main.tsx'];
+        }
+
+        return $hasTitle;
     }
 
     protected function wireAppSidebar(bool $navMainHasTitle = false): void

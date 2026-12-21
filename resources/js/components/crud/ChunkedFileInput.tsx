@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { cn } from '@/lib/utils';
 import {
     AlertCircle,
     CheckCircle2,
@@ -12,7 +12,9 @@ import {
     UploadCloud,
     X,
 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ChunkedUploadedFile, ExistingFile } from './types';
+import { getCsrfToken } from './utils';
 
 export type { ChunkedUploadedFile, ExistingFile };
 
@@ -28,7 +30,9 @@ export interface ChunkedFileInputProps {
     uploadConfig?: string;
     placeholder?: string;
     disabled?: boolean;
-    onChange: (value: ChunkedUploadedFile | { removed: boolean } | null) => void;
+    onChange: (
+        value: ChunkedUploadedFile | { removed: boolean } | null,
+    ) => void;
     onUploadingChange?: (isUploading: boolean) => void;
 }
 
@@ -38,24 +42,6 @@ function formatBytes(bytes?: number | null): string {
     const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
-}
-
-function getCsrfToken(): string {
-    const metaTag = document.querySelector('meta[name="csrf-token"]');
-    if (metaTag) {
-        const token = metaTag.getAttribute('content');
-        if (token) return token;
-    }
-
-    const cookies = document.cookie.split(';');
-    for (const cookie of cookies) {
-        const [name, ...rest] = cookie.trim().split('=');
-        if (name === 'XSRF-TOKEN') {
-            return decodeURIComponent(rest.join('='));
-        }
-    }
-
-    return '';
 }
 
 function matchesAccept(file: File, accept?: string): boolean {
@@ -115,6 +101,7 @@ export default function ChunkedFileInput({
     const [isRemoved, setIsRemoved] = useState(false);
 
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const dragDepthRef = useRef(0);
     const activeXhrRef = useRef<XMLHttpRequest | null>(null);
     const activeUploadIdRef = useRef<string | null>(null);
     const isCancelledRef = useRef<boolean>(false);
@@ -167,9 +154,7 @@ export default function ChunkedFileInput({
 
         if (!matchesAccept(file, accept)) {
             setUploadState('error');
-            setErrorMessage(
-                `Unsupported file type. Allowed: ${accept}`,
-            );
+            setErrorMessage(`Unsupported file type. Allowed: ${accept}`);
             if (fileInputRef.current) fileInputRef.current.value = '';
             return;
         }
@@ -287,7 +272,8 @@ export default function ChunkedFileInput({
                     if (err?.status && err.status >= 400 && err.status < 500) {
                         setUploadState('error');
                         setErrorMessage(
-                            err?.message || `Upload rejected (HTTP ${err.status}).`,
+                            err?.message ||
+                                `Upload rejected (HTTP ${err.status}).`,
                         );
                         return;
                     }
@@ -350,7 +336,9 @@ export default function ChunkedFileInput({
                         const json = JSON.parse(xhr.responseText);
                         resolve(json);
                     } catch {
-                        reject(new Error('Invalid response received from server.'));
+                        reject(
+                            new Error('Invalid response received from server.'),
+                        );
                     }
                 } else {
                     let errMsg = `Upload failed with HTTP ${xhr.status}`;
@@ -360,7 +348,9 @@ export default function ChunkedFileInput({
                     } catch {
                         // Ignore JSON parse error
                     }
-                    const error = new Error(errMsg) as Error & { status?: number };
+                    const error = new Error(errMsg) as Error & {
+                        status?: number;
+                    };
                     error.status = xhr.status;
                     reject(error);
                 }
@@ -377,7 +367,7 @@ export default function ChunkedFileInput({
 
             xhr.ontimeout = () => {
                 activeXhrRef.current = null;
-                reject(new Error('Chunk upload timed out. Retrying...'));
+                reject(new Error('Chunk upload timed out. Retrying…'));
             };
 
             const formData = new FormData();
@@ -432,13 +422,20 @@ export default function ChunkedFileInput({
     // State 1: Active chunked upload in progress or assembling
     if (uploadState === 'uploading' || uploadState === 'assembling') {
         return (
-            <div className="border-primary/30 bg-primary/5 mt-1 space-y-3 rounded-xl border p-4">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <Loader2 className="text-primary h-4 w-4 animate-spin" />
-                        <span className="text-foreground text-sm font-semibold">
+            <div
+                role="status"
+                aria-live="polite"
+                className="border-primary/30 bg-primary/5 mt-1.5 space-y-3 rounded-xl border p-4"
+            >
+                <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <Loader2
+                            className="text-primary h-4 w-4 shrink-0 animate-spin"
+                            aria-hidden="true"
+                        />
+                        <span className="text-foreground truncate text-sm font-semibold">
                             {uploadState === 'assembling'
-                                ? 'Finalizing & merging file on server...'
+                                ? 'Finalizing & merging file on server…'
                                 : `Uploading: ${selectedFileName}`}
                         </span>
                     </div>
@@ -447,22 +444,22 @@ export default function ChunkedFileInput({
                         variant="ghost"
                         size="sm"
                         onClick={handleCancel}
-                        className="text-muted-foreground hover:text-destructive h-7 text-xs"
+                        className="text-muted-foreground hover:text-destructive h-7 shrink-0 cursor-pointer text-xs"
                     >
-                        <X className="mr-1 h-3.5 w-3.5" />
+                        <X className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
                         Cancel
                     </Button>
                 </div>
 
                 <Progress value={progress} className="h-2.5" />
 
-                <div className="text-muted-foreground flex items-center justify-between text-xs">
-                    <span>
+                <div className="text-muted-foreground flex items-center justify-between gap-2 text-xs tabular-nums">
+                    <span className="truncate">
                         {uploadState === 'assembling'
-                            ? 'All chunks uploaded! Reassembling...'
+                            ? 'All chunks uploaded. Reassembling…'
                             : `Chunk ${currentChunk} of ${totalChunks} • ${formatBytes(uploadedBytes)} / ${formatBytes(totalBytes)}`}
                     </span>
-                    <span className="text-foreground font-mono font-medium">
+                    <span className="text-foreground shrink-0 font-mono font-medium">
                         {progress}%
                     </span>
                 </div>
@@ -473,10 +470,16 @@ export default function ChunkedFileInput({
     // State 2: Upload error
     if (uploadState === 'error') {
         return (
-            <div className="border-destructive/40 bg-destructive/10 mt-1 space-y-3 rounded-xl border p-4">
+            <div
+                role="alert"
+                className="border-destructive/40 bg-destructive/10 mt-1.5 space-y-3 rounded-xl border p-4"
+            >
                 <div className="text-destructive flex items-start gap-2">
-                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
-                    <div className="space-y-1">
+                    <AlertCircle
+                        className="mt-0.5 h-5 w-5 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <div className="min-w-0 space-y-1">
                         <p className="text-sm font-semibold">Upload failed</p>
                         <p className="text-destructive/90 text-xs">
                             {errorMessage}
@@ -484,16 +487,19 @@ export default function ChunkedFileInput({
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                     {currentFileRef.current && (
                         <Button
                             type="button"
                             size="sm"
                             variant="outline"
                             onClick={handleRetry}
-                            className="h-8 gap-1.5 text-xs"
+                            className="h-8 cursor-pointer gap-1.5 text-xs"
                         >
-                            <RotateCcw className="h-3.5 w-3.5" />
+                            <RotateCcw
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                            />
                             Retry Upload
                         </Button>
                     )}
@@ -502,7 +508,7 @@ export default function ChunkedFileInput({
                         size="sm"
                         variant="ghost"
                         onClick={handleCancel}
-                        className="text-muted-foreground h-8 text-xs"
+                        className="text-muted-foreground h-8 cursor-pointer text-xs"
                     >
                         Choose Different File
                     </Button>
@@ -513,53 +519,59 @@ export default function ChunkedFileInput({
 
     // State 3: Newly completed upload ready for form submit
     if (uploadState === 'completed' || uploadedTokenValue) {
+        const completedName = uploadedTokenValue?.name || selectedFileName;
         return (
-            <div className="mt-1 flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
-                <div className="flex items-center gap-3">
-                    <div className="rounded-full bg-emerald-500/20 p-2 text-emerald-500">
-                        <CheckCircle2 className="h-5 w-5" />
+            <div className="mt-1.5 flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+                <div className="flex min-w-0 items-center gap-3">
+                    <div className="shrink-0 rounded-full bg-emerald-500/20 p-2 text-emerald-600 dark:text-emerald-400">
+                        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                            <span className="text-foreground text-sm font-semibold">
-                                {uploadedTokenValue?.name || selectedFileName}
+                            <span
+                                className="text-foreground truncate text-sm font-semibold"
+                                title={completedName}
+                            >
+                                {completedName}
                             </span>
                             <Badge
                                 variant="outline"
-                                className="border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-500"
+                                className="shrink-0 border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-400"
                             >
                                 Ready
                             </Badge>
                         </div>
-                        <p className="text-muted-foreground text-xs">
+                        <p className="text-muted-foreground text-xs tabular-nums">
                             {formatBytes(
                                 uploadedTokenValue?.size || selectedFileSize,
                             )}{' '}
-                            • Uploaded in {chunkSizeMB}MB chunks
+                            • Uploaded in {chunkSizeMB} MB chunks
                         </p>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={() => fileInputRef.current?.click()}
                         disabled={disabled}
-                        className="h-8 text-xs"
+                        className="h-8 cursor-pointer text-xs"
                     >
                         Replace
                     </Button>
                     <Button
                         type="button"
                         variant="ghost"
-                        size="sm"
+                        size="icon"
+                        aria-label={`Remove ${completedName || 'uploaded file'}`}
+                        title="Remove"
                         onClick={handleRemove}
                         disabled={disabled}
-                        className="text-muted-foreground hover:text-destructive h-8 text-xs"
+                        className="text-muted-foreground hover:text-destructive h-8 w-8 cursor-pointer"
                     >
-                        <X className="h-4 w-4" />
+                        <X className="h-4 w-4" aria-hidden="true" />
                     </Button>
                 </div>
 
@@ -567,6 +579,7 @@ export default function ChunkedFileInput({
                     ref={fileInputRef}
                     id={id}
                     type="file"
+                    tabIndex={-1}
                     accept={accept}
                     disabled={disabled}
                     className="hidden"
@@ -582,21 +595,27 @@ export default function ChunkedFileInput({
     // State 4: Existing file attached in edit mode
     if (existingFile && existingFile.name && !isRemoved && !isReplaced) {
         return (
-            <div className="border-border bg-muted/20 mt-1 flex items-center justify-between rounded-xl border p-4">
-                <div className="flex items-center gap-3">
-                    <div className="bg-primary/10 text-primary rounded-lg p-2.5">
-                        <FileCheck className="h-5 w-5" />
+            <div className="border-border bg-muted/20 mt-1.5 flex items-center justify-between gap-3 rounded-xl border p-4">
+                <div className="flex min-w-0 items-center gap-3">
+                    <div className="bg-primary/10 text-primary shrink-0 rounded-lg p-2.5">
+                        <FileCheck className="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                            <span className="text-foreground text-sm font-semibold">
+                            <span
+                                className="text-foreground truncate text-sm font-semibold"
+                                title={existingFile.name}
+                            >
                                 {existingFile.name}
                             </span>
-                            <Badge variant="secondary" className="text-xs">
+                            <Badge
+                                variant="secondary"
+                                className="shrink-0 text-xs"
+                            >
                                 Current File
                             </Badge>
                         </div>
-                        <p className="text-muted-foreground text-xs">
+                        <p className="text-muted-foreground text-xs tabular-nums">
                             {existingFile.size
                                 ? formatBytes(existingFile.size)
                                 : 'Stored on server'}
@@ -604,21 +623,24 @@ export default function ChunkedFileInput({
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                     {existingFile.url && (
                         <Button
                             type="button"
                             variant="ghost"
                             size="sm"
                             asChild
-                            className="text-muted-foreground h-8 text-xs"
+                            className="text-muted-foreground h-8 cursor-pointer text-xs"
                         >
                             <a
                                 href={existingFile.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
                             >
-                                <Download className="mr-1 h-3.5 w-3.5" />
+                                <Download
+                                    className="mr-1 h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                />
                                 Download
                             </a>
                         </Button>
@@ -629,19 +651,21 @@ export default function ChunkedFileInput({
                         size="sm"
                         onClick={() => fileInputRef.current?.click()}
                         disabled={disabled}
-                        className="h-8 text-xs"
+                        className="h-8 cursor-pointer text-xs"
                     >
                         Replace
                     </Button>
                     <Button
                         type="button"
                         variant="ghost"
-                        size="sm"
+                        size="icon"
+                        aria-label={`Remove ${existingFile.name}`}
+                        title="Remove"
                         onClick={handleRemove}
                         disabled={disabled}
-                        className="text-muted-foreground hover:text-destructive h-8 text-xs"
+                        className="text-muted-foreground hover:text-destructive h-8 w-8 cursor-pointer"
                     >
-                        <X className="h-4 w-4" />
+                        <X className="h-4 w-4" aria-hidden="true" />
                     </Button>
                 </div>
 
@@ -649,6 +673,7 @@ export default function ChunkedFileInput({
                     ref={fileInputRef}
                     id={id}
                     type="file"
+                    tabIndex={-1}
                     accept={accept}
                     disabled={disabled}
                     className="hidden"
@@ -661,39 +686,64 @@ export default function ChunkedFileInput({
         );
     }
 
-    // State 5: Default dropzone / file picker
+    // State 5: Default keyboard-accessible drag-and-drop file picker
     return (
         <div
-            onDragOver={(e) => {
+            role="button"
+            tabIndex={disabled ? -1 : 0}
+            aria-disabled={disabled}
+            aria-label={
+                placeholder || 'Select file or drag and drop to upload'
+            }
+            onDragEnter={(e) => {
                 e.preventDefault();
+                dragDepthRef.current += 1;
                 setIsDragging(true);
             }}
-            onDragLeave={() => setIsDragging(false)}
+            onDragOver={(e) => {
+                e.preventDefault();
+            }}
+            onDragLeave={(e) => {
+                e.preventDefault();
+                dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+                if (dragDepthRef.current === 0) setIsDragging(false);
+            }}
             onDrop={(e) => {
                 e.preventDefault();
+                dragDepthRef.current = 0;
                 setIsDragging(false);
+                if (disabled) return;
                 const file = e.dataTransfer.files?.[0];
                 if (file) handleFileSelect(file);
             }}
             onClick={() => !disabled && fileInputRef.current?.click()}
-            className={`mt-1 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-6 text-center transition-all ${
+            onKeyDown={(e) => {
+                if (disabled) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                }
+            }}
+            className={cn(
+                'focus-visible:border-ring focus-visible:ring-ring/50 mt-1.5 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-6 text-center transition-colors focus-visible:ring-[3px] focus-visible:outline-none',
                 isDragging
                     ? 'border-primary bg-primary/10'
-                    : 'border-border/80 bg-muted/10 hover:border-primary/50 hover:bg-muted/30'
-            } ${disabled ? 'pointer-events-none opacity-50' : ''}`}
+                    : 'border-border/80 bg-muted/10 hover:border-primary/50 hover:bg-muted/30',
+                disabled && 'pointer-events-none opacity-50',
+            )}
         >
             <div className="bg-primary/10 text-primary rounded-full p-3">
-                <UploadCloud className="h-6 w-6" />
+                <UploadCloud className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
                 <p className="text-foreground text-sm font-semibold">
                     {placeholder || 'Click to select file or drag & drop here'}
                 </p>
-                <p className="text-muted-foreground mt-0.5 text-xs">
+                <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
                     {accept
                         ? `Accepted: ${accept.split(',').join(', ')}`
                         : 'Large files supported'}{' '}
-                    • Up to {maxSizeMB}MB ({chunkSizeMB}MB chunks)
+                    • Up to {maxSizeMB} MB ({chunkSizeMB} MB chunks)
                 </p>
             </div>
 
@@ -701,6 +751,7 @@ export default function ChunkedFileInput({
                 ref={fileInputRef}
                 id={id}
                 type="file"
+                tabIndex={-1}
                 accept={accept}
                 disabled={disabled}
                 className="hidden"
@@ -712,4 +763,3 @@ export default function ChunkedFileInput({
         </div>
     );
 }
-

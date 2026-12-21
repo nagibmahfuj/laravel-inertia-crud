@@ -1,4 +1,3 @@
-import React, { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -20,6 +19,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import {
+    AlertCircle,
     Bold,
     Check,
     ChevronsUpDown,
@@ -33,22 +33,25 @@ import {
     List,
     ListOrdered,
     Loader2,
+    Pencil,
     Plus,
     RefreshCw,
     Trash2,
     UploadCloud,
     X,
 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import ChunkedFileInput from './ChunkedFileInput';
 import type { FieldConfig, VisibleWhenRule } from './types';
+import { humanizeLabel, parseLocalDate, renderMarkdownSafe } from './utils';
 
 export type { FieldConfig };
 
 export function formatDateTimeLocal(val: any): string {
     if (!val) return '';
     try {
-        const d = new Date(val);
-        if (isNaN(d.getTime())) {
+        const d = parseLocalDate(val);
+        if (!d) {
             if (typeof val === 'string') {
                 return val.replace(' ', 'T').slice(0, 16);
             }
@@ -69,8 +72,8 @@ export function formatDateInput(val: any): string {
             return datePart;
         }
     }
-    const d = new Date(val);
-    if (isNaN(d.getTime())) return '';
+    const d = parseLocalDate(val);
+    if (!d) return '';
     const pad = (n: number) => n.toString().padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
@@ -91,7 +94,8 @@ export function evaluateVisibleWhen(
     if (!rule || !rule.field) return true;
     const val = allValues?.[rule.field];
 
-    if (rule.equals !== undefined) return String(val ?? '') === String(rule.equals);
+    if (rule.equals !== undefined)
+        return String(val ?? '') === String(rule.equals);
     if (rule.not_equals !== undefined)
         return String(val ?? '') !== String(rule.not_equals);
     if (Array.isArray(rule.in))
@@ -124,8 +128,48 @@ interface FormFieldProps {
     error?: string;
     errors?: Record<string, string>;
     allValues?: any;
+    idPrefix?: string;
     onChange: (key: string, value: any) => void;
     onUploadingChange?: (key: string, isUploading: boolean) => void;
+}
+
+const COMPOUND_GROUP_TYPES = new Set([
+    'radio',
+    'key-value',
+    'repeater',
+    'options-builder',
+]);
+
+const AUTOCOMPLETE_KEY_MAP: Record<string, string> = {
+    name: 'name',
+    full_name: 'name',
+    first_name: 'given-name',
+    last_name: 'family-name',
+    username: 'username',
+    email: 'email',
+    phone: 'tel',
+    phone_number: 'tel',
+    tel: 'tel',
+    mobile: 'tel',
+    organization: 'organization',
+    company: 'organization',
+    address: 'street-address',
+    street: 'street-address',
+    city: 'address-level2',
+    state: 'address-level1',
+    postal_code: 'postal-code',
+    zip: 'postal-code',
+    zip_code: 'postal-code',
+    country: 'country-name',
+    website: 'url',
+    url: 'url',
+};
+
+function resolveAutoComplete(field: FieldConfig): string | undefined {
+    if (field.autocomplete) return field.autocomplete;
+    if (field.type === 'password') return 'new-password';
+    if (field.type === 'email') return 'email';
+    return AUTOCOMPLETE_KEY_MAP[field.key.toLowerCase()];
 }
 
 export function FormField({
@@ -134,13 +178,22 @@ export function FormField({
     error,
     errors,
     allValues,
+    idPrefix,
     onChange,
     onUploadingChange,
 }: FormFieldProps) {
     if (field.type === 'hidden') return null;
     if (!evaluateVisibleWhen(field.visible_when, allValues)) return null;
 
-    const id = `field-${field.key}`;
+    const id = idPrefix ? `${idPrefix}-${field.key}` : `field-${field.key}`;
+    const helpId = field.help ? `${id}-help` : undefined;
+    const errorId = error ? `${id}-error` : undefined;
+    const describedBy =
+        [helpId, errorId].filter(Boolean).join(' ') || undefined;
+    const hasError = Boolean(error);
+    const invalidInputClass = hasError
+        ? 'border-destructive focus-visible:ring-destructive/30'
+        : undefined;
 
     const renderField = () => {
         switch (field.type) {
@@ -158,13 +211,21 @@ export function FormField({
                 const correctIndex = allValues?.correct_option_index;
 
                 return (
-                    <div className="bg-muted/20 mt-2 space-y-2 rounded-md border p-3">
+                    <div
+                        className={cn(
+                            'bg-muted/20 mt-1.5 space-y-2 rounded-md border p-3',
+                            hasError && 'border-destructive',
+                        )}
+                    >
                         {opts.map((opt: string, i: number) => (
                             <div key={i} className="flex items-center gap-2">
-                                <span className="text-muted-foreground w-6 text-center text-sm font-medium">
+                                <span className="text-muted-foreground w-6 text-center text-sm font-medium tabular-nums">
                                     {i + 1}.
                                 </span>
                                 <Input
+                                    id={`${id}-opt-${i}`}
+                                    name={`${field.key}[${i}]`}
+                                    aria-label={`Option ${i + 1}`}
                                     value={opt}
                                     onChange={(e) => {
                                         const newOpts = [...opts];
@@ -173,18 +234,19 @@ export function FormField({
                                     }}
                                     placeholder={`Option ${i + 1}`}
                                 />
-                                <div className="mr-2 ml-2 flex items-center space-x-2">
+                                <div className="mx-1 flex items-center space-x-2">
                                     <Checkbox
-                                        id={`correct-${i}`}
+                                        id={`${id}-correct-${i}`}
                                         checked={
                                             String(correctIndex) === String(i)
                                         }
+                                        className="cursor-pointer"
                                         onCheckedChange={() => {
                                             onChange('correct_option_index', i);
                                         }}
                                     />
                                     <Label
-                                        htmlFor={`correct-${i}`}
+                                        htmlFor={`${id}-correct-${i}`}
                                         className="cursor-pointer text-xs font-normal"
                                     >
                                         Correct
@@ -193,6 +255,9 @@ export function FormField({
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    type="button"
+                                    aria-label={`Remove option ${i + 1}`}
+                                    className="cursor-pointer"
                                     onClick={() => {
                                         const newOpts = opts.filter(
                                             (_: string, idx: number) =>
@@ -210,9 +275,11 @@ export function FormField({
                                             );
                                         }
                                     }}
-                                    type="button"
                                 >
-                                    <Trash2 className="text-destructive h-4 w-4" />
+                                    <Trash2
+                                        className="text-destructive h-4 w-4"
+                                        aria-hidden="true"
+                                    />
                                 </Button>
                             </div>
                         ))}
@@ -220,6 +287,7 @@ export function FormField({
                             variant="outline"
                             size="sm"
                             type="button"
+                            className="cursor-pointer"
                             onClick={() => {
                                 onChange(field.key, [
                                     ...opts,
@@ -227,6 +295,10 @@ export function FormField({
                                 ]);
                             }}
                         >
+                            <Plus
+                                className="mr-1.5 h-3.5 w-3.5"
+                                aria-hidden="true"
+                            />
                             Add Option
                         </Button>
                     </div>
@@ -237,13 +309,16 @@ export function FormField({
                 return (
                     <Textarea
                         id={id}
+                        name={field.key}
                         value={value ?? ''}
                         onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
                             onChange(field.key, e.target.value)
                         }
                         placeholder={field.placeholder}
                         disabled={field.disabled}
-                        className="mt-1"
+                        aria-invalid={hasError}
+                        aria-describedby={describedBy}
+                        className={cn('mt-1.5', invalidInputClass)}
                         rows={4}
                     />
                 );
@@ -252,9 +327,12 @@ export function FormField({
                 return (
                     <RichTextMarkdownField
                         id={id}
+                        name={field.key}
                         value={String(value ?? '')}
                         placeholder={field.placeholder}
                         disabled={field.disabled}
+                        hasError={hasError}
+                        describedBy={describedBy}
                         onChange={(v) => onChange(field.key, v)}
                     />
                 );
@@ -266,45 +344,69 @@ export function FormField({
                         value={value}
                         onChange={onChange}
                         id={id}
+                        hasError={hasError}
+                        describedBy={describedBy}
                     />
                 );
 
             case 'radio': {
                 const options = field.options || [];
-                const currentVal = value === null || value === undefined ? '' : String(value);
+                const currentVal =
+                    value === null || value === undefined ? '' : String(value);
                 return (
-                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {options.map((opt) => {
-                            const optVal = String(opt.value);
-                            const isChecked = currentVal === optVal;
-                            return (
-                                <label
-                                    key={optVal}
-                                    className={cn(
-                                        'flex cursor-pointer items-center gap-2.5 rounded-lg border p-3 text-sm transition-colors',
-                                        isChecked
-                                            ? 'border-primary bg-primary/5 font-medium'
-                                            : 'border-border hover:bg-muted/30',
-                                        field.disabled &&
-                                            'pointer-events-none opacity-50',
-                                    )}
+                    <fieldset
+                        aria-invalid={hasError}
+                        aria-describedby={describedBy}
+                        className="mt-1.5"
+                    >
+                        <legend className="text-sm leading-none font-medium">
+                            {field.label}
+                            {field.required && (
+                                <span
+                                    className="text-destructive"
+                                    aria-hidden="true"
                                 >
-                                    <input
-                                        type="radio"
-                                        name={field.key}
-                                        value={optVal}
-                                        checked={isChecked}
-                                        disabled={field.disabled}
-                                        onChange={() =>
-                                            onChange(field.key, optVal)
-                                        }
-                                        className="accent-primary h-4 w-4"
-                                    />
-                                    <span>{opt.label}</span>
-                                </label>
-                            );
-                        })}
-                    </div>
+                                    {' '}
+                                    *
+                                </span>
+                            )}
+                        </legend>
+                        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {options.map((opt) => {
+                                const optVal = String(opt.value);
+                                const isChecked = currentVal === optVal;
+                                return (
+                                    <label
+                                        key={optVal}
+                                        className={cn(
+                                            'flex cursor-pointer items-center gap-2.5 rounded-lg border p-3 text-sm transition-colors',
+                                            isChecked
+                                                ? 'border-primary bg-primary/5 font-medium'
+                                                : 'border-border hover:bg-muted/30',
+                                            hasError &&
+                                                !isChecked &&
+                                                'border-destructive/60',
+                                            field.disabled &&
+                                                'pointer-events-none opacity-50',
+                                        )}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name={field.key}
+                                            value={optVal}
+                                            checked={isChecked}
+                                            disabled={field.disabled}
+                                            onChange={() =>
+                                                onChange(field.key, optVal)
+                                            }
+                                            className="accent-primary h-4 w-4 cursor-pointer"
+                                        />
+                                        <span>{opt.label}</span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </fieldset>
                 );
             }
 
@@ -313,33 +415,48 @@ export function FormField({
                 const isChecked = Boolean(
                     value && value !== '0' && value !== 'false',
                 );
+                const subtext = field.placeholder ?? field.help;
                 return (
-                    <div className="border-border/80 bg-muted/20 mt-1 flex items-center space-x-3 rounded-lg border p-3.5 transition-colors">
+                    <label
+                        htmlFor={id}
+                        className={cn(
+                            'border-border/80 bg-muted/20 hover:bg-muted/35 mt-1 flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-colors',
+                            hasError && 'border-destructive',
+                            field.disabled && 'pointer-events-none opacity-50',
+                        )}
+                    >
                         <Checkbox
                             id={id}
+                            name={field.key}
                             checked={isChecked}
+                            aria-invalid={hasError}
+                            aria-describedby={errorId}
+                            className="mt-0.5 cursor-pointer"
                             onCheckedChange={(checked) =>
                                 onChange(field.key, Boolean(checked))
                             }
                             disabled={field.disabled}
                         />
-                        <div className="space-y-0.5">
-                            <Label
-                                htmlFor={id}
-                                className="cursor-pointer text-sm font-medium"
-                            >
+                        <div className="min-w-0 space-y-0.5">
+                            <span className="block text-sm leading-snug font-medium">
                                 {field.label}
                                 {field.required && (
-                                    <span className="text-destructive"> *</span>
+                                    <span
+                                        className="text-destructive"
+                                        aria-hidden="true"
+                                    >
+                                        {' '}
+                                        *
+                                    </span>
                                 )}
-                            </Label>
-                            {field.placeholder && (
+                            </span>
+                            {subtext && (
                                 <p className="text-muted-foreground text-xs">
-                                    {field.placeholder}
+                                    {subtext}
                                 </p>
                             )}
                         </div>
-                    </div>
+                    </label>
                 );
             }
 
@@ -350,6 +467,8 @@ export function FormField({
                         field={field}
                         value={value}
                         isImage
+                        hasError={hasError}
+                        describedBy={describedBy}
                         onChange={(v) => onChange(field.key, v)}
                     />
                 );
@@ -361,6 +480,8 @@ export function FormField({
                         field={field}
                         value={value}
                         isImage={false}
+                        hasError={hasError}
+                        describedBy={describedBy}
                         onChange={(v) => onChange(field.key, v)}
                     />
                 );
@@ -392,6 +513,8 @@ export function FormField({
                         id={id}
                         field={field}
                         value={String(value ?? '')}
+                        hasError={hasError}
+                        describedBy={describedBy}
                         sourceValue={
                             field.slug_from
                                 ? String(allValues?.[field.slug_from] ?? '')
@@ -405,18 +528,22 @@ export function FormField({
                 return (
                     <TagsField
                         id={id}
+                        name={field.key}
                         value={value}
                         placeholder={field.placeholder}
                         disabled={field.disabled}
+                        hasError={hasError}
+                        describedBy={describedBy}
                         onChange={(v) => onChange(field.key, v)}
                     />
                 );
 
             case 'color':
                 return (
-                    <div className="mt-1 flex items-center gap-2">
+                    <div className="mt-1.5 flex items-center gap-2">
                         <input
                             type="color"
+                            aria-label={`Choose ${field.label} color`}
                             value={
                                 typeof value === 'string' &&
                                 /^#[0-9a-fA-F]{6}$/.test(value)
@@ -427,18 +554,22 @@ export function FormField({
                                 onChange(field.key, e.target.value)
                             }
                             disabled={field.disabled}
-                            className="border-input h-9 w-12 cursor-pointer rounded-md border bg-transparent p-1"
+                            className="border-input h-9 w-12 shrink-0 cursor-pointer rounded-md border bg-transparent p-1"
                         />
                         <Input
                             id={id}
+                            name={field.key}
                             type="text"
+                            spellCheck={false}
                             value={value ?? ''}
                             onChange={(e) =>
                                 onChange(field.key, e.target.value)
                             }
                             placeholder={field.placeholder ?? '#0ea5e9'}
                             disabled={field.disabled}
-                            className="font-mono"
+                            aria-invalid={hasError}
+                            aria-describedby={describedBy}
+                            className={cn('font-mono', invalidInputClass)}
                         />
                     </div>
                 );
@@ -446,8 +577,11 @@ export function FormField({
             case 'key-value':
                 return (
                     <KeyValueField
+                        idPrefix={id}
+                        name={field.key}
                         value={value}
                         disabled={field.disabled}
+                        hasError={hasError}
                         onChange={(v) => onChange(field.key, v)}
                     />
                 );
@@ -457,11 +591,14 @@ export function FormField({
                 return (
                     <Input
                         id={id}
+                        name={field.key}
                         type="datetime-local"
                         value={formattedValue}
                         onChange={(e) => onChange(field.key, e.target.value)}
                         disabled={field.disabled}
-                        className="mt-1"
+                        aria-invalid={hasError}
+                        aria-describedby={describedBy}
+                        className={cn('mt-1.5', invalidInputClass)}
                     />
                 );
             }
@@ -471,168 +608,303 @@ export function FormField({
                 return (
                     <Input
                         id={id}
+                        name={field.key}
                         type="date"
                         value={formattedValue}
                         onChange={(e) => onChange(field.key, e.target.value)}
                         disabled={field.disabled}
-                        className="mt-1"
+                        aria-invalid={hasError}
+                        aria-describedby={describedBy}
+                        className={cn('mt-1.5', invalidInputClass)}
                     />
                 );
             }
 
-            case 'repeater': {
-                const items = Array.isArray(value) ? value : [];
+            case 'repeater':
                 return (
-                    <div className="bg-muted/10 mt-2 space-y-4 rounded-md border p-4">
-                        {items.map((item: any, index: number) => (
-                            <div
-                                key={index}
-                                className="flex items-end gap-3 border-b pb-4 last:border-0 last:pb-0"
-                            >
-                                <div className="grid flex-1 grid-cols-2 gap-3">
-                                    {field.fields?.map((f: FieldConfig) => {
-                                        const nestedKey = `${field.key}.${index}.${f.key}`;
-                                        const nestedError = errors
-                                            ? errors[nestedKey]
-                                            : undefined;
-
-                                        return (
-                                            <div key={f.key}>
-                                                <FormField
-                                                    field={f}
-                                                    value={item[f.key]}
-                                                    error={nestedError}
-                                                    errors={errors}
-                                                    allValues={item}
-                                                    onChange={(k, v) => {
-                                                        const newItems = [
-                                                            ...items,
-                                                        ];
-                                                        newItems[index] = {
-                                                            ...newItems[index],
-                                                            [k]: v,
-                                                        };
-                                                        onChange(
-                                                            field.key,
-                                                            newItems,
-                                                        );
-                                                    }}
-                                                    onUploadingChange={
-                                                        onUploadingChange
-                                                            ? (k, isUp) =>
-                                                                  onUploadingChange(
-                                                                      `${field.key}.${index}.${k}`,
-                                                                      isUp,
-                                                                  )
-                                                            : undefined
-                                                    }
-                                                />
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                                {!field.hide_remove_button && (
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        onClick={() => {
-                                            const newItems = items.filter(
-                                                (_, i) => i !== index,
-                                            );
-                                            onChange(field.key, newItems);
-                                        }}
-                                    >
-                                        <Trash2 className="text-destructive h-4 w-4" />
-                                    </Button>
-                                )}
-                            </div>
-                        ))}
-                        {!field.hide_add_button && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                    const newItem: Record<string, any> = {};
-                                    field.fields?.forEach((f: FieldConfig) => {
-                                        newItem[f.key] = f.default ?? '';
-                                    });
-                                    onChange(field.key, [...items, newItem]);
-                                }}
-                            >
-                                Add Item
-                            </Button>
-                        )}
-                    </div>
+                    <RepeaterField
+                        id={id}
+                        field={field}
+                        value={value}
+                        errors={errors}
+                        hasError={hasError}
+                        onChange={(items) => onChange(field.key, items)}
+                        onUploadingChange={onUploadingChange}
+                    />
                 );
-            }
 
             case 'number':
                 return (
                     <Input
                         id={id}
+                        name={field.key}
                         type="number"
+                        inputMode="decimal"
                         value={value ?? ''}
                         onChange={(e) => onChange(field.key, e.target.value)}
                         placeholder={field.placeholder}
                         disabled={field.disabled}
-                        className="mt-1"
+                        aria-invalid={hasError}
+                        aria-describedby={describedBy}
+                        className={cn('mt-1.5 tabular-nums', invalidInputClass)}
                     />
                 );
 
-            default: // text, email, password
+            default: {
+                const isEmail = field.type === 'email';
                 return (
                     <Input
                         id={id}
+                        name={field.key}
                         type={field.type}
                         value={value ?? ''}
+                        autoComplete={resolveAutoComplete(field)}
+                        spellCheck={isEmail ? false : undefined}
                         onChange={(e) => onChange(field.key, e.target.value)}
                         placeholder={field.placeholder}
                         disabled={field.disabled}
-                        className="mt-1"
+                        aria-invalid={hasError}
+                        aria-describedby={describedBy}
+                        className={cn('mt-1.5', invalidInputClass)}
                     />
                 );
+            }
         }
     };
 
+    const showStandardLabel =
+        field.type !== 'toggle' &&
+        field.type !== 'checkbox' &&
+        field.type !== 'radio';
+
+    const showSeparateHelp =
+        Boolean(field.help) &&
+        !(
+            (field.type === 'toggle' || field.type === 'checkbox') &&
+            !field.placeholder
+        );
+
     return (
         <div>
-            {field.type !== 'toggle' && field.type !== 'checkbox' && (
-                <Label htmlFor={id}>
-                    {field.label}
-                    {field.required && (
-                        <span className="text-destructive"> *</span>
-                    )}
-                </Label>
-            )}
+            {showStandardLabel &&
+                (COMPOUND_GROUP_TYPES.has(field.type) ? (
+                    <span className="block text-sm leading-none font-medium">
+                        {field.label}
+                        {field.required && (
+                            <span
+                                className="text-destructive"
+                                aria-hidden="true"
+                            >
+                                {' '}
+                                *
+                            </span>
+                        )}
+                    </span>
+                ) : (
+                    <Label htmlFor={id}>
+                        {field.label}
+                        {field.required && (
+                            <span
+                                className="text-destructive"
+                                aria-hidden="true"
+                            >
+                                {' '}
+                                *
+                            </span>
+                        )}
+                    </Label>
+                ))}
             {renderField()}
-            {field.help && (
-                <p className="text-muted-foreground mt-1 text-xs">
+            {showSeparateHelp && (
+                <p id={helpId} className="text-muted-foreground mt-1.5 text-xs">
                     {field.help}
                 </p>
             )}
-            {error && <p className="text-destructive mt-1 text-sm">{error}</p>}
+            {error && (
+                <p
+                    id={errorId}
+                    role="alert"
+                    className="text-destructive mt-1.5 text-xs font-medium"
+                >
+                    {error}
+                </p>
+            )}
         </div>
     );
 }
 
-// ── Standard File & Image Upload Field (with Preview & Remove) ───────
+// ── Repeater Field (with Stable Row Keys & Unique Nested DOM IDs) ────
+
+function RepeaterField({
+    id,
+    field,
+    value,
+    errors,
+    hasError,
+    onChange,
+    onUploadingChange,
+}: {
+    id: string;
+    field: FieldConfig;
+    value: any;
+    errors?: Record<string, string>;
+    hasError: boolean;
+    onChange: (items: Record<string, any>[]) => void;
+    onUploadingChange?: (key: string, isUploading: boolean) => void;
+}) {
+    const items: Record<string, any>[] = Array.isArray(value) ? value : [];
+    const nextKeyIdRef = useRef(0);
+    const [rowKeys, setRowKeys] = useState<string[]>(() =>
+        items.map(() => `row-${nextKeyIdRef.current++}`),
+    );
+
+    useEffect(() => {
+        setRowKeys((prev) => {
+            if (prev.length === items.length) return prev;
+            if (prev.length < items.length) {
+                const added = Array.from(
+                    { length: items.length - prev.length },
+                    () => `row-${nextKeyIdRef.current++}`,
+                );
+                return [...prev, ...added];
+            }
+            return prev.slice(0, items.length);
+        });
+    }, [items.length]);
+
+    const handleAdd = () => {
+        const newItem: Record<string, any> = {};
+        field.fields?.forEach((f: FieldConfig) => {
+            newItem[f.key] = f.default ?? '';
+        });
+        setRowKeys((prev) => [...prev, `row-${nextKeyIdRef.current++}`]);
+        onChange([...items, newItem]);
+    };
+
+    const handleRemove = (index: number) => {
+        setRowKeys((prev) => prev.filter((_, i) => i !== index));
+        onChange(items.filter((_, i) => i !== index));
+    };
+
+    return (
+        <div
+            className={cn(
+                'bg-muted/10 mt-1.5 space-y-4 rounded-md border p-4',
+                hasError && 'border-destructive',
+            )}
+        >
+            {items.length === 0 ? (
+                <p className="text-muted-foreground text-xs">
+                    No items added yet.
+                </p>
+            ) : (
+                items.map((item, index) => (
+                    <div
+                        key={rowKeys[index] ?? index}
+                        className="flex items-start gap-3 border-b pb-4 last:border-0 last:pb-0"
+                    >
+                        <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
+                            {field.fields?.map((f: FieldConfig) => {
+                                const nestedKey = `${field.key}.${index}.${f.key}`;
+                                const nestedError = errors
+                                    ? errors[nestedKey]
+                                    : undefined;
+
+                                return (
+                                    <div
+                                        key={f.key}
+                                        className={
+                                            f.col_span === 2
+                                                ? 'sm:col-span-2'
+                                                : undefined
+                                        }
+                                    >
+                                        <FormField
+                                            field={f}
+                                            idPrefix={`${id}-${index}`}
+                                            value={item[f.key]}
+                                            error={nestedError}
+                                            errors={errors}
+                                            allValues={item}
+                                            onChange={(k, v) => {
+                                                const newItems = [...items];
+                                                newItems[index] = {
+                                                    ...newItems[index],
+                                                    [k]: v,
+                                                };
+                                                onChange(newItems);
+                                            }}
+                                            onUploadingChange={
+                                                onUploadingChange
+                                                    ? (k, isUp) =>
+                                                          onUploadingChange(
+                                                              `${field.key}.${index}.${k}`,
+                                                              isUp,
+                                                          )
+                                                    : undefined
+                                            }
+                                        />
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        {!field.hide_remove_button && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Remove ${field.label} item ${index + 1}`}
+                                title="Remove item"
+                                className="mt-5 shrink-0 cursor-pointer"
+                                onClick={() => handleRemove(index)}
+                            >
+                                <Trash2
+                                    className="text-destructive h-4 w-4"
+                                    aria-hidden="true"
+                                />
+                            </Button>
+                        )}
+                    </div>
+                ))
+            )}
+            {!field.hide_add_button && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="cursor-pointer"
+                    onClick={handleAdd}
+                >
+                    <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                    Add Item
+                </Button>
+            )}
+        </div>
+    );
+}
+
+// ── Standard File & Image Upload Field (Single Dropzone, Drag & Drop, Preview & Remove) ─
 
 function StandardFileField({
     id,
     field,
     value,
     isImage,
+    hasError,
+    describedBy,
     onChange,
 }: {
     id: string;
     field: FieldConfig;
     value: any;
     isImage: boolean;
+    hasError: boolean;
+    describedBy?: string;
     onChange: (value: any) => void;
 }) {
     const inputRef = useRef<HTMLInputElement>(null);
+    const dragDepthRef = useRef(0);
+    const [isDragging, setIsDragging] = useState(false);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [removed, setRemoved] = useState(false);
 
@@ -649,13 +921,18 @@ function StandardFileField({
     const existing = !removed ? field.existing_file : null;
     const selectedFile = value instanceof File ? value : null;
     const displayImageUrl = previewUrl || (isImage ? existing?.url : null);
+    const hasCurrentSelection =
+        (isImage && Boolean(displayImageUrl)) ||
+        (!isImage && Boolean(selectedFile || existing));
+
+    const acceptFile = (file: File | undefined) => {
+        if (!file) return;
+        setRemoved(false);
+        onChange(file);
+    };
 
     const handleSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            setRemoved(false);
-            onChange(file);
-        }
+        acceptFile(e.target.files?.[0]);
     };
 
     const handleRemove = () => {
@@ -665,34 +942,36 @@ function StandardFileField({
     };
 
     return (
-        <div className="mt-1 space-y-2">
+        <div className="mt-1.5 space-y-2">
             {isImage && displayImageUrl && (
-                <div className="bg-muted/20 flex items-center justify-between rounded-lg border p-3">
-                    <div className="flex items-center gap-3">
+                <div className="bg-muted/20 flex items-center justify-between gap-3 rounded-lg border p-3">
+                    <div className="flex min-w-0 items-center gap-3">
                         <img
                             src={displayImageUrl}
                             alt={field.label}
-                            className="h-16 w-16 rounded-md border object-cover"
+                            width={64}
+                            height={64}
+                            className="h-16 w-16 shrink-0 rounded-md border object-cover"
                         />
-                        <div className="text-xs">
-                            <p className="font-medium">
+                        <div className="min-w-0 text-xs">
+                            <p className="truncate font-medium">
                                 {selectedFile?.name ||
                                     existing?.name ||
                                     'Current Image'}
                             </p>
                             {selectedFile && (
-                                <p className="text-muted-foreground">
+                                <p className="text-muted-foreground tabular-nums">
                                     {(selectedFile.size / 1024).toFixed(1)} KB
                                 </p>
                             )}
                         </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5">
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-8 text-xs"
+                            className="h-8 cursor-pointer text-xs"
                             disabled={field.disabled}
                             onClick={() => inputRef.current?.click()}
                         >
@@ -702,39 +981,47 @@ function StandardFileField({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="text-muted-foreground hover:text-destructive h-8 w-8"
+                            aria-label={`Remove ${field.label}`}
+                            title="Remove"
+                            className="text-muted-foreground hover:text-destructive h-8 w-8 cursor-pointer"
                             disabled={field.disabled}
                             onClick={handleRemove}
                         >
-                            <X className="h-4 w-4" />
+                            <X className="h-4 w-4" aria-hidden="true" />
                         </Button>
                     </div>
                 </div>
             )}
 
             {!isImage && (selectedFile || existing) && (
-                <div className="bg-muted/20 flex items-center justify-between rounded-lg border p-3">
-                    <div className="flex items-center gap-2.5 text-sm">
-                        <FileCheck className="text-primary h-4 w-4 shrink-0" />
+                <div className="bg-muted/20 flex items-center justify-between gap-3 rounded-lg border p-3">
+                    <div className="flex min-w-0 items-center gap-2.5 text-sm">
+                        <FileCheck
+                            className="text-primary h-4 w-4 shrink-0"
+                            aria-hidden="true"
+                        />
                         <span className="truncate font-medium">
                             {selectedFile?.name || existing?.name}
                         </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5">
                         {!selectedFile && existing?.url && (
                             <Button
                                 type="button"
                                 variant="ghost"
                                 size="sm"
                                 asChild
-                                className="h-7 text-xs"
+                                className="h-7 cursor-pointer text-xs"
                             >
                                 <a
                                     href={existing.url}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
-                                    <Download className="mr-1 h-3.5 w-3.5" />
+                                    <Download
+                                        className="mr-1 h-3.5 w-3.5"
+                                        aria-hidden="true"
+                                    />
                                     Download
                                 </a>
                             </Button>
@@ -743,7 +1030,7 @@ function StandardFileField({
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 text-xs"
+                            className="h-7 cursor-pointer text-xs"
                             disabled={field.disabled}
                             onClick={() => inputRef.current?.click()}
                         >
@@ -753,11 +1040,13 @@ function StandardFileField({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="text-muted-foreground hover:text-destructive h-7 w-7"
+                            aria-label={`Remove ${field.label}`}
+                            title="Remove"
+                            className="text-muted-foreground hover:text-destructive h-7 w-7 cursor-pointer"
                             disabled={field.disabled}
                             onClick={handleRemove}
                         >
-                            <X className="h-4 w-4" />
+                            <X className="h-4 w-4" aria-hidden="true" />
                         </Button>
                     </div>
                 </div>
@@ -766,28 +1055,66 @@ function StandardFileField({
             <input
                 ref={inputRef}
                 id={id}
+                name={field.key}
                 type="file"
+                tabIndex={-1}
                 accept={field.accept ?? (isImage ? 'image/*' : undefined)}
                 onChange={handleSelect}
                 disabled={field.disabled}
-                className={
-                    (isImage && displayImageUrl) ||
-                    (!isImage && (selectedFile || existing))
-                        ? 'hidden'
-                        : 'border-input file:text-foreground placeholder:text-muted-foreground flex h-9 w-full rounded-md border bg-transparent px-3 py-1 text-sm shadow-xs transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:cursor-not-allowed disabled:opacity-50'
-                }
+                aria-invalid={hasError}
+                aria-describedby={describedBy}
+                className="hidden"
             />
 
-            {!displayImageUrl && !selectedFile && !existing && isImage && (
+            {!hasCurrentSelection && (
                 <button
                     type="button"
                     disabled={field.disabled}
+                    aria-invalid={hasError}
+                    aria-describedby={describedBy}
                     onClick={() => inputRef.current?.click()}
-                    className="border-border/80 hover:border-primary/50 hover:bg-muted/30 flex w-full items-center justify-center gap-2 rounded-lg border border-dashed py-4 text-xs font-medium transition-colors"
+                    onDragEnter={(e) => {
+                        e.preventDefault();
+                        dragDepthRef.current += 1;
+                        setIsDragging(true);
+                    }}
+                    onDragOver={(e) => {
+                        e.preventDefault();
+                    }}
+                    onDragLeave={(e) => {
+                        e.preventDefault();
+                        dragDepthRef.current = Math.max(
+                            0,
+                            dragDepthRef.current - 1,
+                        );
+                        if (dragDepthRef.current === 0) setIsDragging(false);
+                    }}
+                    onDrop={(e) => {
+                        e.preventDefault();
+                        dragDepthRef.current = 0;
+                        setIsDragging(false);
+                        if (!field.disabled) {
+                            acceptFile(e.dataTransfer.files?.[0]);
+                        }
+                    }}
+                    className={cn(
+                        'focus-visible:border-ring focus-visible:ring-ring/50 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-5 text-xs font-medium transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50',
+                        isDragging
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : hasError
+                              ? 'border-destructive bg-destructive/5 text-destructive'
+                              : 'border-border/80 bg-muted/10 text-muted-foreground hover:border-primary/50 hover:bg-muted/30 hover:text-foreground',
+                    )}
                 >
-                    <UploadCloud className="text-muted-foreground h-4 w-4" />
+                    <UploadCloud
+                        className="h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                    />
                     <span>
-                        {field.placeholder || 'Click to choose an image'}
+                        {field.placeholder ||
+                            (isImage
+                                ? 'Click to choose an image or drag & drop'
+                                : 'Click to choose a file or drag & drop')}
                     </span>
                 </button>
             )}
@@ -801,12 +1128,16 @@ function SlugField({
     id,
     field,
     value,
+    hasError,
+    describedBy,
     sourceValue,
     onChange,
 }: {
     id: string;
     field: FieldConfig;
     value: string;
+    hasError: boolean;
+    describedBy?: string;
     sourceValue?: string;
     onChange: (val: string) => void;
 }) {
@@ -822,10 +1153,12 @@ function SlugField({
     }, [sourceValue, manuallyEdited]);
 
     return (
-        <div className="mt-1 flex items-center gap-2">
+        <div className="mt-1.5 flex items-center gap-2">
             <Input
                 id={id}
+                name={field.key}
                 type="text"
+                spellCheck={false}
                 value={value}
                 onChange={(e) => {
                     setManuallyEdited(true);
@@ -833,7 +1166,13 @@ function SlugField({
                 }}
                 placeholder={field.placeholder ?? 'auto-generated-slug'}
                 disabled={field.disabled}
-                className="font-mono text-sm"
+                aria-invalid={hasError}
+                aria-describedby={describedBy}
+                className={cn(
+                    'font-mono text-sm',
+                    hasError &&
+                        'border-destructive focus-visible:ring-destructive/30',
+                )}
             />
             {sourceValue !== undefined && (
                 <Button
@@ -842,12 +1181,14 @@ function SlugField({
                     size="icon"
                     disabled={field.disabled}
                     title="Regenerate slug"
+                    aria-label="Regenerate slug from source"
+                    className="shrink-0 cursor-pointer"
                     onClick={() => {
                         setManuallyEdited(false);
                         onChange(slugifyText(sourceValue));
                     }}
                 >
-                    <RefreshCw className="h-4 w-4" />
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
                 </Button>
             )}
         </div>
@@ -858,15 +1199,21 @@ function SlugField({
 
 function TagsField({
     id,
+    name,
     value,
     placeholder,
     disabled,
+    hasError,
+    describedBy,
     onChange,
 }: {
     id: string;
+    name: string;
     value: any;
     placeholder?: string;
     disabled?: boolean;
+    hasError: boolean;
+    describedBy?: string;
     onChange: (tags: string[]) => void;
 }) {
     const [inputVal, setInputVal] = useState('');
@@ -890,7 +1237,14 @@ function TagsField({
     };
 
     return (
-        <div className="border-input bg-background mt-1 rounded-md border p-2">
+        <div
+            className={cn(
+                'border-input dark:bg-input/30 focus-within:border-ring focus-within:ring-ring/50 mt-1.5 rounded-md border bg-transparent px-2.5 py-1.5 shadow-xs transition-[color,box-shadow] focus-within:ring-[3px]',
+                hasError &&
+                    'border-destructive focus-within:border-destructive focus-within:ring-destructive/30',
+                disabled && 'opacity-50',
+            )}
+        >
             <div className="flex flex-wrap items-center gap-1.5">
                 {tags.map((tag) => (
                     <Badge key={tag} variant="secondary" className="pr-1">
@@ -900,23 +1254,27 @@ function TagsField({
                             variant="ghost"
                             size="icon"
                             disabled={disabled}
-                            className="ml-1 h-4 w-4 rounded-full p-0"
+                            aria-label={`Remove tag ${tag}`}
+                            className="ml-1 h-4 w-4 cursor-pointer rounded-full p-0"
                             onClick={() =>
                                 onChange(tags.filter((t) => t !== tag))
                             }
                         >
-                            <X className="h-3 w-3" />
+                            <X className="h-3 w-3" aria-hidden="true" />
                         </Button>
                     </Badge>
                 ))}
                 <input
                     id={id}
+                    name={name}
                     type="text"
                     value={inputVal}
                     disabled={disabled}
+                    aria-invalid={hasError}
+                    aria-describedby={describedBy}
                     placeholder={
                         tags.length === 0
-                            ? (placeholder ?? 'Type and press Enter...')
+                            ? (placeholder ?? 'Type and press Enter…')
                             : ''
                     }
                     onChange={(e) => setInputVal(e.target.value)}
@@ -935,7 +1293,7 @@ function TagsField({
                     onBlur={() => {
                         if (inputVal.trim() !== '') addTag(inputVal);
                     }}
-                    className="placeholder:text-muted-foreground min-w-[120px] flex-1 bg-transparent px-1 py-0.5 text-sm outline-none"
+                    className="placeholder:text-muted-foreground min-w-[120px] flex-1 bg-transparent px-0.5 py-0.5 text-sm outline-none"
                 />
             </div>
         </div>
@@ -945,21 +1303,38 @@ function TagsField({
 // ── Key-Value JSON Editor ────────────────────────────────────────────
 
 function KeyValueField({
+    idPrefix,
+    name,
     value,
     disabled,
+    hasError,
     onChange,
 }: {
+    idPrefix: string;
+    name: string;
     value: any;
     disabled?: boolean;
+    hasError: boolean;
     onChange: (val: Record<string, string>) => void;
 }) {
-    const obj: Record<string, string> =
-        value && typeof value === 'object' && !Array.isArray(value)
-            ? value
-            : {};
+    const toPairs = (val: any): { k: string; v: string }[] => {
+        const obj: Record<string, string> =
+            val && typeof val === 'object' && !Array.isArray(val) ? val : {};
+        return Object.entries(obj).map(([k, v]) => ({ k, v: String(v ?? '') }));
+    };
+
     const [pairs, setPairs] = useState<{ k: string; v: string }[]>(() =>
-        Object.entries(obj).map(([k, v]) => ({ k, v: String(v ?? '') })),
+        toPairs(value),
     );
+    const lastEmittedRef = useRef<string>(JSON.stringify(value ?? {}));
+
+    useEffect(() => {
+        const serialized = JSON.stringify(value ?? {});
+        if (serialized !== lastEmittedRef.current) {
+            lastEmittedRef.current = serialized;
+            setPairs(toPairs(value));
+        }
+    }, [value]);
 
     const emit = (next: { k: string; v: string }[]) => {
         setPairs(next);
@@ -969,97 +1344,103 @@ function KeyValueField({
                 record[row.k.trim()] = row.v;
             }
         }
+        lastEmittedRef.current = JSON.stringify(record);
         onChange(record);
     };
 
     return (
-        <div className="bg-muted/10 mt-1 space-y-2 rounded-md border p-3">
-            {pairs.map((row, idx) => (
-                <div key={idx} className="flex items-center gap-2">
-                    <Input
-                        value={row.k}
-                        placeholder="Key"
-                        disabled={disabled}
-                        onChange={(e) => {
-                            const next = [...pairs];
-                            next[idx] = { ...next[idx], k: e.target.value };
-                            emit(next);
-                        }}
-                    />
-                    <Input
-                        value={row.v}
-                        placeholder="Value"
-                        disabled={disabled}
-                        onChange={(e) => {
-                            const next = [...pairs];
-                            next[idx] = { ...next[idx], v: e.target.value };
-                            emit(next);
-                        }}
-                    />
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        disabled={disabled}
-                        onClick={() => emit(pairs.filter((_, i) => i !== idx))}
-                    >
-                        <Trash2 className="text-destructive h-4 w-4" />
-                    </Button>
-                </div>
-            ))}
+        <div
+            className={cn(
+                'bg-muted/10 mt-1.5 space-y-2 rounded-md border p-3',
+                hasError && 'border-destructive',
+            )}
+        >
+            {pairs.length === 0 ? (
+                <p className="text-muted-foreground text-xs">
+                    No key-value pairs yet.
+                </p>
+            ) : (
+                pairs.map((row, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                        <Input
+                            id={`${idPrefix}-k-${idx}`}
+                            name={`${name}_key_${idx}`}
+                            aria-label={`Key ${idx + 1}`}
+                            value={row.k}
+                            placeholder="Key"
+                            disabled={disabled}
+                            onChange={(e) => {
+                                const next = [...pairs];
+                                next[idx] = { ...next[idx], k: e.target.value };
+                                emit(next);
+                            }}
+                        />
+                        <Input
+                            id={`${idPrefix}-v-${idx}`}
+                            name={`${name}_val_${idx}`}
+                            aria-label={`Value ${idx + 1}`}
+                            value={row.v}
+                            placeholder="Value"
+                            disabled={disabled}
+                            onChange={(e) => {
+                                const next = [...pairs];
+                                next[idx] = { ...next[idx], v: e.target.value };
+                                emit(next);
+                            }}
+                        />
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            disabled={disabled}
+                            aria-label={`Remove pair ${idx + 1}`}
+                            className="shrink-0 cursor-pointer"
+                            onClick={() =>
+                                emit(pairs.filter((_, i) => i !== idx))
+                            }
+                        >
+                            <Trash2
+                                className="text-destructive h-4 w-4"
+                                aria-hidden="true"
+                            />
+                        </Button>
+                    </div>
+                ))
+            )}
             <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 disabled={disabled}
+                className="cursor-pointer"
                 onClick={() => emit([...pairs, { k: '', v: '' }])}
             >
-                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                 Add Pair
             </Button>
         </div>
     );
 }
 
-// ── Zero-Dependency Markdown Rich-Text Field with Live Preview ───────
-
-function escapeHtml(text: string): string {
-    return text
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
-
-function renderMarkdownSafe(md: string): string {
-    const escaped = escapeHtml(md);
-    return escaped
-        .replace(/^### (.+)$/gm, '<h3 class="text-base font-semibold mt-3 mb-1">$1</h3>')
-        .replace(/^## (.+)$/gm, '<h2 class="text-lg font-semibold mt-4 mb-1.5">$1</h2>')
-        .replace(/^# (.+)$/gm, '<h1 class="text-xl font-bold mt-4 mb-2">$1</h1>')
-        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*(.+?)\*/g, '<em>$1</em>')
-        .replace(/`([^`]+)`/g, '<code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">$1</code>')
-        .replace(
-            /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-            '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-primary underline">$1</a>',
-        )
-        .replace(/^- (.+)$/gm, '<li class="ml-4 list-disc">$1</li>')
-        .replace(/^\d+\. (.+)$/gm, '<li class="ml-4 list-decimal">$1</li>')
-        .replace(/\n/g, '<br />');
-}
+// ── Zero-Dependency Markdown Rich-Text Field with Block-Aware Live Preview ─
 
 function RichTextMarkdownField({
     id,
+    name,
     value,
     placeholder,
     disabled,
+    hasError,
+    describedBy,
     onChange,
 }: {
     id: string;
+    name: string;
     value: string;
     placeholder?: string;
     disabled?: boolean;
+    hasError: boolean;
+    describedBy?: string;
     onChange: (value: string) => void;
 }) {
     const [preview, setPreview] = useState(false);
@@ -1087,87 +1468,107 @@ function RichTextMarkdownField({
     };
 
     return (
-        <div className="border-input mt-1 overflow-hidden rounded-md border">
+        <div
+            className={cn(
+                'border-input focus-within:border-ring focus-within:ring-ring/50 mt-1.5 overflow-hidden rounded-md border transition-[color,box-shadow] focus-within:ring-[3px]',
+                hasError &&
+                    'border-destructive focus-within:border-destructive focus-within:ring-destructive/30',
+            )}
+        >
             <div className="bg-muted/30 flex flex-wrap items-center justify-between gap-1 border-b px-2 py-1.5">
-                <div className="flex flex-wrap items-center gap-0.5">
+                <div
+                    role="toolbar"
+                    aria-label="Markdown formatting toolbar"
+                    className="flex flex-wrap items-center gap-0.5"
+                >
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-7 w-7 cursor-pointer"
                         disabled={disabled || preview}
                         title="Bold"
+                        aria-label="Bold"
                         onClick={() => wrapSelection('**', '**', 'bold text')}
                     >
-                        <Bold className="h-3.5 w-3.5" />
+                        <Bold className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-7 w-7 cursor-pointer"
                         disabled={disabled || preview}
                         title="Italic"
+                        aria-label="Italic"
                         onClick={() => wrapSelection('*', '*', 'italic text')}
                     >
-                        <Italic className="h-3.5 w-3.5" />
+                        <Italic className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-7 w-7 cursor-pointer"
                         disabled={disabled || preview}
                         title="Heading"
+                        aria-label="Heading"
                         onClick={() => wrapSelection('\n## ', '', 'Heading')}
                     >
-                        <Heading2 className="h-3.5 w-3.5" />
+                        <Heading2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-7 w-7 cursor-pointer"
                         disabled={disabled || preview}
                         title="Bullet List"
+                        aria-label="Bullet list"
                         onClick={() => wrapSelection('\n- ', '', 'List item')}
                     >
-                        <List className="h-3.5 w-3.5" />
+                        <List className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-7 w-7 cursor-pointer"
                         disabled={disabled || preview}
                         title="Numbered List"
+                        aria-label="Numbered list"
                         onClick={() => wrapSelection('\n1. ', '', 'List item')}
                     >
-                        <ListOrdered className="h-3.5 w-3.5" />
+                        <ListOrdered
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                        />
                     </Button>
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-7 w-7 cursor-pointer"
                         disabled={disabled || preview}
                         title="Link"
+                        aria-label="Insert link"
                         onClick={() =>
                             wrapSelection('[', '](https://example.com)', 'link')
                         }
                     >
-                        <LinkIcon className="h-3.5 w-3.5" />
+                        <LinkIcon className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-7 w-7 cursor-pointer"
                         disabled={disabled || preview}
                         title="Inline Code"
+                        aria-label="Inline code"
                         onClick={() => wrapSelection('`', '`', 'code')}
                     >
-                        <Code className="h-3.5 w-3.5" />
+                        <Code className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                 </div>
 
@@ -1175,10 +1576,14 @@ function RichTextMarkdownField({
                     type="button"
                     variant={preview ? 'secondary' : 'ghost'}
                     size="sm"
-                    className="h-7 gap-1 px-2 text-xs"
+                    className="h-7 cursor-pointer gap-1 px-2 text-xs"
                     onClick={() => setPreview((p) => !p)}
                 >
-                    <Eye className="h-3.5 w-3.5" />
+                    {preview ? (
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
                     {preview ? 'Write' : 'Preview'}
                 </Button>
             </div>
@@ -1196,12 +1601,15 @@ function RichTextMarkdownField({
                 <Textarea
                     ref={textareaRef}
                     id={id}
+                    name={name}
                     value={value}
+                    aria-invalid={hasError}
+                    aria-describedby={describedBy}
                     onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
                         onChange(e.target.value)
                     }
                     placeholder={
-                        placeholder ?? 'Write content using Markdown...'
+                        placeholder ?? 'Write content using Markdown…'
                     }
                     disabled={disabled}
                     rows={6}
@@ -1219,11 +1627,15 @@ function ComboboxField({
     value,
     onChange,
     id,
+    hasError,
+    describedBy,
 }: {
     field: FieldConfig;
     value: any;
     onChange: (key: string, value: any) => void;
     id: string;
+    hasError: boolean;
+    describedBy?: string;
 }) {
     const [open, setOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -1231,6 +1643,8 @@ function ComboboxField({
         { label: string; value: string }[]
     >(field.options || []);
     const [loading, setLoading] = useState(false);
+    const [fetchError, setFetchError] = useState<string | null>(null);
+    const [retryTick, setRetryTick] = useState(0);
 
     const isAsync = Boolean(field.options_endpoint && field.options_config);
     const isMultiple = Boolean(field.multiple);
@@ -1249,6 +1663,7 @@ function ComboboxField({
         const controller = new AbortController();
         const timer = setTimeout(async () => {
             setLoading(true);
+            setFetchError(null);
             try {
                 const url = new URL(
                     field.options_endpoint!,
@@ -1277,9 +1692,13 @@ function ComboboxField({
                     if (Array.isArray(json.options)) {
                         setAsyncOptions(json.options);
                     }
+                } else {
+                    setFetchError('Failed to load options.');
                 }
-            } catch {
-                // Ignore abort / network errors
+            } catch (err: any) {
+                if (err?.name !== 'AbortError') {
+                    setFetchError('Could not load options. Please retry.');
+                }
             } finally {
                 setLoading(false);
             }
@@ -1293,17 +1712,39 @@ function ComboboxField({
         isAsync,
         open,
         searchQuery,
+        retryTick,
         field.options_endpoint,
         field.options_config,
     ]);
 
     const options = isAsync ? asyncOptions : field.options || [];
 
+    const renderAsyncError = () => (
+        <div
+            role="alert"
+            className="flex flex-col items-center gap-2 px-3 py-4 text-center text-xs"
+        >
+            <div className="text-destructive flex items-center gap-1.5">
+                <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{fetchError}</span>
+            </div>
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 cursor-pointer text-xs"
+                onClick={() => setRetryTick((t) => t + 1)}
+            >
+                Retry
+            </Button>
+        </div>
+    );
+
     if (isMultiple) {
         const selectedValues = Array.isArray(value) ? value.map(String) : [];
 
         return (
-            <div className="mt-1 flex flex-col gap-2">
+            <div className="mt-1.5 flex flex-col gap-2">
                 <Popover open={open} onOpenChange={setOpen}>
                     <PopoverTrigger asChild>
                         <Button
@@ -1312,7 +1753,14 @@ function ComboboxField({
                             variant="outline"
                             role="combobox"
                             aria-expanded={open}
-                            className="w-full justify-between font-normal"
+                            aria-invalid={hasError}
+                            aria-describedby={describedBy}
+                            className={cn(
+                                'w-full cursor-pointer justify-between font-normal',
+                                selectedValues.length === 0 &&
+                                    'text-muted-foreground',
+                                hasError && 'border-destructive',
+                            )}
                             disabled={field.disabled}
                         >
                             <span className="truncate">
@@ -1321,16 +1769,19 @@ function ComboboxField({
                                     : (field.placeholder ??
                                       `Select ${field.label}`)}
                             </span>
-                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                            <ChevronsUpDown
+                                className="ml-2 h-4 w-4 shrink-0 opacity-50"
+                                aria-hidden="true"
+                            />
                         </Button>
                     </PopoverTrigger>
                     <PopoverContent
-                        className="w-[--radix-popover-trigger-width] p-0"
+                        className="w-[var(--radix-popover-trigger-width)] p-0"
                         align="start"
                     >
                         <Command shouldFilter={!isAsync}>
                             <CommandInput
-                                placeholder={`Search ${field.label}...`}
+                                placeholder={`Search ${field.label}…`}
                                 value={isAsync ? searchQuery : undefined}
                                 onValueChange={
                                     isAsync ? setSearchQuery : undefined
@@ -1339,9 +1790,14 @@ function ComboboxField({
                             <CommandList>
                                 {loading ? (
                                     <div className="text-muted-foreground flex items-center justify-center gap-2 py-4 text-xs">
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        Loading...
+                                        <Loader2
+                                            className="h-3.5 w-3.5 animate-spin"
+                                            aria-hidden="true"
+                                        />
+                                        Loading…
                                     </div>
+                                ) : fetchError ? (
+                                    renderAsyncError()
                                 ) : (
                                     <>
                                         <CommandEmpty>
@@ -1357,7 +1813,8 @@ function ComboboxField({
                                                 return (
                                                     <CommandItem
                                                         key={optVal}
-                                                        value={opt.label}
+                                                        value={`${opt.label} ${optVal}`}
+                                                        className="cursor-pointer"
                                                         onSelect={() => {
                                                             if (isSelected) {
                                                                 onChange(
@@ -1386,6 +1843,7 @@ function ComboboxField({
                                                                     ? 'opacity-100'
                                                                     : 'opacity-0',
                                                             )}
+                                                            aria-hidden="true"
                                                         />
                                                         {opt.label}
                                                     </CommandItem>
@@ -1400,23 +1858,25 @@ function ComboboxField({
                 </Popover>
 
                 {selectedValues.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                         {selectedValues.map((val) => {
                             const opt = options.find(
                                 (o) => String(o.value) === val,
                             );
+                            const chipLabel = opt?.label ?? humanizeLabel(val);
                             return (
                                 <Badge
                                     key={val}
                                     variant="secondary"
-                                    className="pr-1"
+                                    className="pr-1 font-normal"
                                 >
-                                    <span>{opt?.label ?? val}</span>
+                                    <span>{chipLabel}</span>
                                     <Button
                                         type="button"
                                         variant="ghost"
                                         size="icon"
-                                        className="ml-1 h-4 w-4 rounded-full p-0"
+                                        aria-label={`Remove ${chipLabel}`}
+                                        className="ml-1 h-4 w-4 cursor-pointer rounded-full p-0"
                                         onClick={() => {
                                             onChange(
                                                 field.key,
@@ -1427,7 +1887,10 @@ function ComboboxField({
                                         }}
                                         disabled={field.disabled}
                                     >
-                                        <X className="h-3 w-3" />
+                                        <X
+                                            className="h-3 w-3"
+                                            aria-hidden="true"
+                                        />
                                     </Button>
                                 </Badge>
                             );
@@ -1443,6 +1906,9 @@ function ComboboxField({
         value === null || value === undefined || value === ''
             ? ''
             : String(value);
+    const matchedOption = selectValue
+        ? options.find((opt) => String(opt.value) === selectValue)
+        : undefined;
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
@@ -1453,64 +1919,82 @@ function ComboboxField({
                     variant="outline"
                     role="combobox"
                     aria-expanded={open}
-                    className="mt-1 w-full justify-between font-normal"
+                    aria-invalid={hasError}
+                    aria-describedby={describedBy}
+                    className={cn(
+                        'mt-1.5 w-full cursor-pointer justify-between font-normal',
+                        !selectValue && 'text-muted-foreground',
+                        hasError && 'border-destructive',
+                    )}
                     disabled={field.disabled}
                 >
                     <span className="truncate">
                         {selectValue
-                            ? (options.find(
-                                  (opt) => String(opt.value) === selectValue,
-                              )?.label ?? selectValue)
+                            ? (matchedOption?.label ??
+                              humanizeLabel(selectValue))
                             : (field.placeholder ?? `Select ${field.label}`)}
                     </span>
-                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    <ChevronsUpDown
+                        className="ml-2 h-4 w-4 shrink-0 opacity-50"
+                        aria-hidden="true"
+                    />
                 </Button>
             </PopoverTrigger>
             <PopoverContent
-                className="w-[--radix-popover-trigger-width] p-0"
+                className="w-[var(--radix-popover-trigger-width)] p-0"
                 align="start"
             >
                 <Command shouldFilter={!isAsync}>
                     <CommandInput
-                        placeholder={`Search ${field.label}...`}
+                        placeholder={`Search ${field.label}…`}
                         value={isAsync ? searchQuery : undefined}
                         onValueChange={isAsync ? setSearchQuery : undefined}
                     />
                     <CommandList>
                         {loading ? (
                             <div className="text-muted-foreground flex items-center justify-center gap-2 py-4 text-xs">
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                Loading...
+                                <Loader2
+                                    className="h-3.5 w-3.5 animate-spin"
+                                    aria-hidden="true"
+                                />
+                                Loading…
                             </div>
+                        ) : fetchError ? (
+                            renderAsyncError()
                         ) : (
                             <>
                                 <CommandEmpty>No results found.</CommandEmpty>
                                 <CommandGroup>
-                                    <CommandItem
-                                        value="__empty__"
-                                        onSelect={() => {
-                                            onChange(field.key, '');
-                                            setOpen(false);
-                                        }}
-                                    >
-                                        <Check
-                                            className={cn(
-                                                'mr-2 h-4 w-4',
-                                                selectValue === ''
-                                                    ? 'opacity-100'
-                                                    : 'opacity-0',
-                                            )}
-                                        />
-                                        <span className="text-muted-foreground italic">
-                                            None
-                                        </span>
-                                    </CommandItem>
+                                    {!field.required && (
+                                        <CommandItem
+                                            value="__empty__ None"
+                                            className="cursor-pointer"
+                                            onSelect={() => {
+                                                onChange(field.key, '');
+                                                setOpen(false);
+                                            }}
+                                        >
+                                            <Check
+                                                className={cn(
+                                                    'mr-2 h-4 w-4',
+                                                    selectValue === ''
+                                                        ? 'opacity-100'
+                                                        : 'opacity-0',
+                                                )}
+                                                aria-hidden="true"
+                                            />
+                                            <span className="text-muted-foreground italic">
+                                                None
+                                            </span>
+                                        </CommandItem>
+                                    )}
                                     {options.map((opt) => {
                                         const optVal = String(opt.value);
                                         return (
                                             <CommandItem
                                                 key={optVal}
-                                                value={opt.label}
+                                                value={`${opt.label} ${optVal}`}
+                                                className="cursor-pointer"
                                                 onSelect={() => {
                                                     onChange(field.key, optVal);
                                                     setOpen(false);
@@ -1523,6 +2007,7 @@ function ComboboxField({
                                                             ? 'opacity-100'
                                                             : 'opacity-0',
                                                     )}
+                                                    aria-hidden="true"
                                                 />
                                                 {opt.label}
                                             </CommandItem>

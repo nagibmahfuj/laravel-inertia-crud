@@ -46,6 +46,8 @@ export interface ColumnConfig {
     currency?: string;
     locale?: string;
     max_length?: number;
+    true_label?: string | null;
+    false_label?: string | null;
 }
 
 export interface FilterConfig {
@@ -59,6 +61,7 @@ export interface FilterConfig {
     multiple?: boolean;
     separator?: string;
     placeholder?: string;
+    all_label?: string;
 }
 
 export interface ChunkedUploadedFile {
@@ -121,6 +124,7 @@ export interface FieldConfig {
         | 'repeater';
     placeholder?: string;
     help?: string;
+    autocomplete?: string;
     section?: string;
     col_span?: 1 | 2;
     visible_when?: VisibleWhenRule | null;
@@ -155,6 +159,21 @@ export interface ShowFieldConfig {
     col_span?: 1 | 2;
     currency?: string | null;
     locale?: string | null;
+    true_label?: string | null;
+    false_label?: string | null;
+}
+
+export interface RowPermissions {
+    view?: boolean;
+    update?: boolean;
+    delete?: boolean;
+    restore?: boolean;
+    force_delete?: boolean;
+}
+
+export interface SoftDeleteAbilities {
+    restore: boolean;
+    force_delete: boolean;
 }
 
 export interface StatItem {
@@ -202,13 +221,20 @@ export interface ResourceMeta {
     resource_name: string;
     resource_plural?: string;
     title?: string;
+    record_title?: string | null;
     description?: string | null;
+    show_description?: string | null;
     route_prefix?: string;
     base_route?: string;
     form_mode?: 'page' | 'modal' | 'drawer';
     form_columns?: 1 | 2;
     form_sections?: Record<string, FormSectionConfig>;
     soft_deletes?: boolean;
+    soft_delete_abilities?: SoftDeleteAbilities;
+    searchable?: boolean;
+    default_sort?: string | null;
+    default_direction?: 'asc' | 'desc';
+    max_per_page?: number;
     routes?: ResourceRoutes;
     breadcrumbs?: CrudBreadcrumbItem[];
     columns: ColumnConfig[];
@@ -272,6 +298,8 @@ export interface ResourceFormProps {
         | 'resource_name'
         | 'resource_plural'
         | 'title'
+        | 'record_title'
+        | 'description'
         | 'base_route'
         | 'routes'
         | 'breadcrumbs'

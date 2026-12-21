@@ -37,6 +37,10 @@ class NavBuilder
                         return null;
                     }
                 }
+
+                // Never expose internal PHP policy/model FQCNs to Inertia frontend props
+                unset($item['permission']);
+
                 return $item;
             })
             ->filter()

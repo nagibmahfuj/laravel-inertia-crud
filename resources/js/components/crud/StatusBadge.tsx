@@ -1,7 +1,13 @@
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { humanizeLabel } from './utils';
 
-type StatusVariant = 'default' | 'success' | 'warning' | 'danger' | 'info';
+export type StatusVariant =
+    | 'default'
+    | 'success'
+    | 'warning'
+    | 'danger'
+    | 'info';
 
 interface StatusBadgeProps {
     status: string;
@@ -10,55 +16,112 @@ interface StatusBadgeProps {
 }
 
 const variantMap: Record<StatusVariant, string> = {
-    default: '',
+    default:
+        'border-border bg-secondary/70 text-secondary-foreground dark:bg-secondary/50',
     success:
-        'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
+        'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-400',
     warning:
-        'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400',
-    danger: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400',
-    info: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400',
+        'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-400',
+    danger:
+        'border-red-500/25 bg-red-500/10 text-red-700 dark:border-red-400/25 dark:bg-red-500/15 dark:text-red-400',
+    info:
+        'border-sky-500/25 bg-sky-500/10 text-sky-700 dark:border-sky-400/25 dark:bg-sky-500/15 dark:text-sky-400',
 };
 
 /**
- * Auto-detect variant from common status strings if not provided.
+ * Auto-detect semantic variant from common status strings if not provided.
  */
-const autoVariant = (status: string): StatusVariant => {
-    const s = status.toLowerCase();
+export const autoStatusVariant = (status: string): StatusVariant => {
+    const s = status.trim().toLowerCase().replace(/[\s-]+/g, '_');
     if (
         [
             'active',
+            'published',
             'completed',
             'collected',
             'success',
+            'succeeded',
             'verified',
             'imported',
             'scanned',
             'claimed',
             'approved',
             'received',
+            'paid',
+            'enabled',
+            'open',
+            'yes',
+            'true',
+            'live',
         ].includes(s)
-    )
+    ) {
         return 'success';
-    if (['pending', 'processing'].includes(s)) return 'warning';
-    if (['failed', 'inactive', 'expired', 'damaged'].includes(s))
+    }
+    if (
+        [
+            'pending',
+            'processing',
+            'draft',
+            'in_progress',
+            'in_review',
+            'review',
+            'invited',
+            'queued',
+            'scheduled',
+            'partial',
+            'warning',
+            'paused',
+        ].includes(s)
+    ) {
+        return 'warning';
+    }
+    if (
+        [
+            'failed',
+            'error',
+            'inactive',
+            'disabled',
+            'expired',
+            'damaged',
+            'rejected',
+            'cancelled',
+            'canceled',
+            'suspended',
+            'banned',
+            'overdue',
+            'deleted',
+            'trashed',
+            'revoked',
+            'no',
+            'false',
+        ].includes(s)
+    ) {
         return 'danger';
-    if (['unused', 'new', 'ready'].includes(s)) return 'info';
+    }
+    if (['unused', 'new', 'ready', 'info', 'beta', 'trial'].includes(s)) {
+        return 'info';
+    }
     return 'default';
 };
 
 export function StatusBadge({ status, variant, className }: StatusBadgeProps) {
-    const resolvedVariant = variant ?? autoVariant(status);
+    const trimmed = (status ?? '').trim();
+    if (!trimmed) {
+        return <span className="text-muted-foreground">—</span>;
+    }
+
+    const resolvedVariant = variant ?? autoStatusVariant(trimmed);
 
     return (
         <Badge
             variant="outline"
             className={cn(
-                'font-medium capitalize',
+                'font-medium whitespace-nowrap',
                 variantMap[resolvedVariant],
                 className,
             )}
         >
-            {status}
+            {humanizeLabel(trimmed)}
         </Badge>
     );
 }

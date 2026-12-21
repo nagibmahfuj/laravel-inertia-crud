@@ -27,12 +27,19 @@ export function BulkActions({
 }: BulkActionsProps) {
     if (selectedCount === 0) return null;
 
+    const recordNoun = selectedCount === 1 ? 'record' : 'records';
+
     return (
-        <div className="bg-muted flex flex-wrap items-center gap-2 rounded-md p-2">
-            <span className="px-1 text-sm font-medium">
+        <div
+            role="region"
+            aria-label="Bulk actions"
+            aria-live="polite"
+            className="bg-muted flex flex-wrap items-center gap-2 rounded-md border p-2"
+        >
+            <span className="px-1.5 text-sm font-medium tabular-nums">
                 {selectedCount} selected
             </span>
-            <div className="bg-border h-4 w-px" />
+            <div className="bg-border h-4 w-px" aria-hidden="true" />
 
             {onRestore && (
                 <Button
@@ -40,8 +47,12 @@ export function BulkActions({
                     variant="outline"
                     size="sm"
                     onClick={onRestore}
+                    className="cursor-pointer"
                 >
-                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                    <RotateCcw
+                        className="mr-1.5 h-3.5 w-3.5"
+                        aria-hidden="true"
+                    />
                     Restore
                 </Button>
             )}
@@ -49,13 +60,21 @@ export function BulkActions({
             {onDelete && (
                 <ConfirmDialog
                     trigger={
-                        <Button type="button" variant="destructive" size="sm">
-                            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            className="cursor-pointer"
+                        >
+                            <Trash2
+                                className="mr-1.5 h-3.5 w-3.5"
+                                aria-hidden="true"
+                            />
                             Delete
                         </Button>
                     }
-                    title={`Delete ${selectedCount} selected record(s)?`}
-                    description="This action will remove the selected records."
+                    title={`Delete ${selectedCount} selected ${recordNoun}?`}
+                    description={`This will remove the selected ${recordNoun}.`}
                     confirmLabel="Delete"
                     onConfirm={onDelete}
                 />
@@ -64,13 +83,21 @@ export function BulkActions({
             {onForceDelete && (
                 <ConfirmDialog
                     trigger={
-                        <Button type="button" variant="destructive" size="sm">
-                            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            className="cursor-pointer"
+                        >
+                            <Trash2
+                                className="mr-1.5 h-3.5 w-3.5"
+                                aria-hidden="true"
+                            />
                             Delete Permanently
                         </Button>
                     }
-                    title={`Permanently delete ${selectedCount} record(s)?`}
-                    description="This cannot be undone and will remove associated files."
+                    title={`Permanently delete ${selectedCount} ${recordNoun}?`}
+                    description="This action cannot be undone and will delete associated files."
                     confirmLabel="Delete Permanently"
                     onConfirm={onForceDelete}
                 />
@@ -82,8 +109,12 @@ export function BulkActions({
                     variant="outline"
                     size="sm"
                     onClick={onExport}
+                    className="cursor-pointer"
                 >
-                    <Download className="mr-1.5 h-3.5 w-3.5" />
+                    <Download
+                        className="mr-1.5 h-3.5 w-3.5"
+                        aria-hidden="true"
+                    />
                     Export
                 </Button>
             )}
@@ -96,13 +127,19 @@ export function BulkActions({
                         type="button"
                         variant={action.variant ?? 'outline'}
                         size="sm"
+                        className="cursor-pointer"
                         onClick={
                             action.confirm
                                 ? undefined
                                 : () => onCustomAction?.(action)
                         }
                     >
-                        {Icon && <Icon className="mr-1.5 h-3.5 w-3.5" />}
+                        {Icon && (
+                            <Icon
+                                className="mr-1.5 h-3.5 w-3.5"
+                                aria-hidden="true"
+                            />
+                        )}
                         {action.label}
                     </Button>
                 );

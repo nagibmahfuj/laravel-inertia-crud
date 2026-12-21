@@ -133,25 +133,32 @@ abstract class CrudController extends Controller
         $query     = $this->crud->buildIndexQuery($baseQuery, $request, $config);
         $data      = $this->crud->paginate($query, $request, $config['per_page'] ?? 10);
 
-        // Apply display_format if defined in config columns
+        // Apply display_format and attach per-row metadata (_can, _actions, _record_title)
         $columns = $config['columns'] ?? [];
-        if (!empty($columns)) {
-            $data->getCollection()->transform(function ($record) use ($columns) {
-                foreach ($columns as $column) {
-                    if (isset($column['display_format']) && is_callable($column['display_format'])) {
-                        $key = $column['key'];
-                        $record->setAttribute($key, call_user_func($column['display_format'], $record));
-                    }
+        $user    = $request->user();
+        $data->getCollection()->transform(function ($record) use ($columns, $config, $user) {
+            // Compute row permissions & contextual action visibility against the original model before display_format mutates attributes
+            $rowMeta = $this->crud->evaluateRowMetadata($config, $record, $user);
+
+            foreach ($columns as $column) {
+                if (isset($column['display_format']) && is_callable($column['display_format'])) {
+                    $key = $column['key'];
+                    $record->setAttribute($key, call_user_func($column['display_format'], $record));
                 }
-                return $record;
-            });
-        }
+            }
+
+            foreach ($rowMeta as $metaKey => $metaVal) {
+                $record->setAttribute($metaKey, $metaVal);
+            }
+
+            return $record;
+        });
 
         return Inertia::render($this->pagePrefix() . '/Index', [
             'data'    => $data,
             'meta'    => $this->crud->buildMeta($config, 'index', null, $request),
             'stats'   => $stats,
-            'filters' => $request->only([
+            'filters' => (object) $request->only([
                 'search', 'sort', 'direction', 'per_page', 'trashed',
                 ...collect($config['filters'] ?? [])->map(fn ($f) => "filter_{$f['key']}")->toArray(),
                 ...collect($config['filters'] ?? [])->where('type', 'date_range')->flatMap(fn ($f) => ["filter_{$f['key']}_from", "filter_{$f['key']}_to"])->toArray(),
@@ -186,9 +193,10 @@ abstract class CrudController extends Controller
 
         $this->authorize('create', $config['model']);
 
-        $fields = $config['fields'] ?? [];
-        $rules  = $this->crud->buildValidationRules($fields, null, 'create', '', $request);
-        $data   = $request->validate($rules);
+        $fields     = $config['fields'] ?? [];
+        $rules      = $this->crud->buildValidationRules($fields, null, 'create', '', $request);
+        $attributes = $this->crud->buildValidationAttributes($fields);
+        $data       = $request->validate($rules, [], $attributes);
 
         $model = new $config['model'];
         $this->crud->fillModel($model, $data, $fields);
@@ -207,9 +215,9 @@ abstract class CrudController extends Controller
 
         $this->afterSave($model, $data, 'create');
 
-        $routePrefix = $this->routePrefix($config);
+        $allowBack = $request->header('X-Crud-Embedded') === '1';
 
-        return redirect()->route("{$routePrefix}.index")
+        return $this->redirectAfterMutation($request, $config, $allowBack)
             ->with('success', ($config['resource_name'] ?? 'Record') . ' created successfully.');
     }
 
@@ -225,6 +233,11 @@ abstract class CrudController extends Controller
         $model = $query->findOrFail($id);
 
         $this->authorize('view', $model);
+
+        $rowMeta = $this->crud->evaluateRowMetadata($config, $model, Auth::user());
+        foreach ($rowMeta as $metaKey => $metaVal) {
+            $model->setAttribute($metaKey, $metaVal);
+        }
 
         return Inertia::render($this->pagePrefix() . '/Show', [
             'meta'       => $this->crud->buildMeta($config, 'show', $model),
@@ -275,7 +288,8 @@ abstract class CrudController extends Controller
             })->toArray();
         }
 
-        $data = $request->validate($rules);
+        $attributes = $this->crud->buildValidationAttributes($fields);
+        $data       = $request->validate($rules, [], $attributes);
 
         $this->crud->fillModel($model, $data, $fields);
         $this->crud->processUploadedFiles($model, $request, $data, $fields);
@@ -290,9 +304,9 @@ abstract class CrudController extends Controller
 
         $this->afterSave($model, $data, 'update');
 
-        $routePrefix = $this->routePrefix($config);
+        $allowBack = $request->isMethod('patch') || $request->header('X-Crud-Embedded') === '1';
 
-        return redirect()->route("{$routePrefix}.index")
+        return $this->redirectAfterMutation($request, $config, $allowBack)
             ->with('success', ($config['resource_name'] ?? 'Record') . ' updated successfully.');
     }
 
@@ -306,9 +320,7 @@ abstract class CrudController extends Controller
         $this->crud->deleteUploadedFiles($model, $config['fields'] ?? [], false);
         $model->delete();
 
-        $routePrefix = $this->routePrefix($config);
-
-        return redirect()->route("{$routePrefix}.index")
+        return $this->redirectAfterMutation(request(), $config, true)
             ->with('success', ($config['resource_name'] ?? 'Record') . ' deleted successfully.');
     }
 
@@ -334,11 +346,10 @@ abstract class CrudController extends Controller
             $record->delete();
         }
 
-        $count       = $records->count();
-        $routePrefix = $this->routePrefix($config);
-        $label       = $config['resource_name'] ?? 'Record';
+        $count = $records->count();
+        $label = $config['resource_name'] ?? 'Record';
 
-        return redirect()->route("{$routePrefix}.index")
+        return $this->redirectAfterMutation($request, $config, true)
             ->with('success', "{$count} {$label}(s) deleted successfully.");
     }
 
@@ -358,9 +369,7 @@ abstract class CrudController extends Controller
 
         $model->restore();
 
-        $routePrefix = $this->routePrefix($config);
-
-        return redirect()->route("{$routePrefix}.index")
+        return $this->redirectAfterMutation(request(), $config, true)
             ->with('success', ($config['resource_name'] ?? 'Record') . ' restored successfully.');
     }
 
@@ -379,9 +388,7 @@ abstract class CrudController extends Controller
         $this->crud->deleteUploadedFiles($model, $config['fields'] ?? [], true);
         $model->forceDelete();
 
-        $routePrefix = $this->routePrefix($config);
-
-        return redirect()->route("{$routePrefix}.index")
+        return $this->redirectAfterMutation(request(), $config, true)
             ->with('success', ($config['resource_name'] ?? 'Record') . ' permanently deleted.');
     }
 
@@ -408,11 +415,10 @@ abstract class CrudController extends Controller
             $record->restore();
         }
 
-        $count       = $records->count();
-        $routePrefix = $this->routePrefix($config);
-        $label       = $config['resource_name'] ?? 'Record';
+        $count = $records->count();
+        $label = $config['resource_name'] ?? 'Record';
 
-        return redirect()->route("{$routePrefix}.index")
+        return $this->redirectAfterMutation($request, $config, true)
             ->with('success', "{$count} {$label}(s) restored successfully.");
     }
 
@@ -441,11 +447,10 @@ abstract class CrudController extends Controller
             $record->forceDelete();
         }
 
-        $count       = $records->count();
-        $routePrefix = $this->routePrefix($config);
-        $label       = $config['resource_name'] ?? 'Record';
+        $count = $records->count();
+        $label = $config['resource_name'] ?? 'Record';
 
-        return redirect()->route("{$routePrefix}.index")
+        return $this->redirectAfterMutation($request, $config, true)
             ->with('success', "{$count} {$label}(s) permanently deleted.");
     }
 
@@ -553,5 +558,35 @@ abstract class CrudController extends Controller
         $this->authorize('import', $config['model']);
 
         return $this->crud->csvImports()->streamSampleCsv($config);
+    }
+
+    /**
+     * Redirect back to the index page preserving active query string (search, filters,
+     * trashed scope, sort, page) when the mutation originated on the resource index URL.
+     * Falls back to `route("{$routePrefix}.index")` for full-page forms or show-page deletes.
+     */
+    protected function redirectAfterMutation(Request $request, array $config, bool $allowBack = true)
+    {
+        $routePrefix = $this->routePrefix($config);
+
+        if ($allowBack) {
+            $referer = (string) $request->headers->get('referer', '');
+            if ($referer !== '') {
+                $refererHost = parse_url($referer, PHP_URL_HOST);
+                $requestHost = $request->getHost();
+
+                if ($refererHost === null || strcasecmp((string) $refererHost, $requestHost) === 0) {
+                    $refererPath = rtrim((string) parse_url($referer, PHP_URL_PATH), '/') ?: '/';
+                    $indexUrl    = $this->crud->resolveIndexPath($config);
+                    $indexPath   = rtrim((string) parse_url($indexUrl, PHP_URL_PATH), '/') ?: '/';
+
+                    if ($refererPath === $indexPath) {
+                        return redirect()->to($referer);
+                    }
+                }
+            }
+        }
+
+        return redirect()->route("{$routePrefix}.index");
     }
 }

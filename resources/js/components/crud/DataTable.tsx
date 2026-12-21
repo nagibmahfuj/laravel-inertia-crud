@@ -23,28 +23,21 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 import { router } from '@inertiajs/react';
-import { get } from 'lodash';
 import {
     ChevronLeft,
     ChevronRight,
     ChevronsLeft,
     ChevronsRight,
+    Inbox,
     RotateCcw,
     SlidersHorizontal,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { resolveNestedValue } from './utils';
 
-/**
- * Safely get a value from an object, checking direct property first
- * (for server-formatted dot-notated keys) then dot-notated path.
- */
-function getNestedValue(obj: any, path: string): any {
-    if (obj && Object.prototype.hasOwnProperty.call(obj, path)) {
-        return obj[path];
-    }
-    return get(obj, path);
-}
+const DEFAULT_PER_PAGE_OPTIONS = [10, 15, 25, 50, 100];
 
 export interface DataTableColumn<T> {
     header: React.ReactNode;
@@ -55,6 +48,7 @@ export interface DataTableColumn<T> {
     columnLabel?: string;
     hideable?: boolean;
     defaultHidden?: boolean;
+    sortDirection?: 'ascending' | 'descending' | 'none';
 }
 
 interface DataTableProps<T> {
@@ -77,30 +71,54 @@ interface DataTableProps<T> {
             active: boolean;
         }[];
     };
-    onSearch?: (query: string) => void;
     onPerPageChange?: (perPage: string) => void;
-    onPageChange?: (page: number) => void;
     filters?: React.ReactNode;
+    storageKey?: string;
+    maxPerPage?: number;
+    loading?: boolean;
+    emptyState?: React.ReactNode;
+    getRowKey?: (item: T, index: number) => string | number;
+    rowClassName?: (item: T) => string | undefined;
+    // Retained optional props for backward compatibility with older host callers
+    onSearch?: (query: string) => void;
+    onPageChange?: (page: number) => void;
     initialSearch?: string;
     defaultPerPage?: number;
-    storageKey?: string;
-    rowClassName?: (item: T) => string | undefined;
+}
+
+function readHiddenColumns(
+    storageKey: string | undefined,
+    defaultHiddenKeys: string[],
+): Set<string> {
+    if (storageKey && typeof window !== 'undefined') {
+        try {
+            const saved = window.localStorage.getItem(`crud:cols:${storageKey}`);
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed)) {
+                    return new Set(parsed.map(String));
+                }
+            }
+        } catch {
+            // Ignore storage errors
+        }
+    }
+    return new Set(defaultHiddenKeys);
 }
 
 export function DataTable<T>({
     data,
     columns,
     pagination,
-    onSearch,
     onPerPageChange,
     filters,
-    initialSearch = '',
     storageKey,
+    maxPerPage,
+    loading = false,
+    emptyState,
+    getRowKey,
     rowClassName,
 }: DataTableProps<T>) {
-    const [search, setSearch] = useState(initialSearch);
-    const isFirstRender = useRef(true);
-
     const hideableColumns = useMemo(
         () => columns.filter((c) => c.columnKey && c.hideable !== false),
         [columns],
@@ -114,24 +132,14 @@ export function DataTable<T>({
         [hideableColumns],
     );
 
-    const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() => {
-        if (storageKey && typeof window !== 'undefined') {
-            try {
-                const saved = window.localStorage.getItem(
-                    `crud:cols:${storageKey}`,
-                );
-                if (saved) {
-                    const parsed = JSON.parse(saved);
-                    if (Array.isArray(parsed)) {
-                        return new Set(parsed.map(String));
-                    }
-                }
-            } catch {
-                // Ignore storage errors
-            }
-        }
-        return new Set(defaultHiddenKeys);
-    });
+    const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() =>
+        readHiddenColumns(storageKey, defaultHiddenKeys),
+    );
+
+    // Reload persisted column visibility when navigating between distinct resources
+    useEffect(() => {
+        setHiddenColumns(readHiddenColumns(storageKey, defaultHiddenKeys));
+    }, [storageKey]);
 
     const toggleColumn = (key: string) => {
         setHiddenColumns((prev) => {
@@ -174,33 +182,25 @@ export function DataTable<T>({
     );
 
     const perPageOptions = useMemo(() => {
-        const defaults = [10, 15, 25, 50, 100];
+        const limit =
+            typeof maxPerPage === 'number' && maxPerPage > 0
+                ? maxPerPage
+                : Number.POSITIVE_INFINITY;
+        const options = DEFAULT_PER_PAGE_OPTIONS.filter((n) => n <= limit);
         const current = Number(pagination.per_page);
-        if (Number.isFinite(current) && current > 0 && !defaults.includes(current)) {
-            defaults.push(current);
+        if (
+            Number.isFinite(current) &&
+            current > 0 &&
+            current <= limit &&
+            !options.includes(current)
+        ) {
+            options.push(current);
         }
-        return defaults.sort((a, b) => a - b);
-    }, [pagination.per_page]);
-
-    useEffect(() => {
-        setSearch(initialSearch);
-    }, [initialSearch]);
-
-    useEffect(() => {
-        if (isFirstRender.current) {
-            isFirstRender.current = false;
-            return;
-        }
-        const timer = setTimeout(() => {
-            if (onSearch && search !== initialSearch) {
-                onSearch(search);
-            }
-        }, 300);
-        return () => clearTimeout(timer);
-    }, [search, onSearch, initialSearch]);
+        return options.sort((a, b) => a - b);
+    }, [pagination.per_page, maxPerPage]);
 
     const handlePageChange = (url: string | null | undefined) => {
-        if (!url) return;
+        if (!url || loading) return;
         router.visit(url, {
             preserveState: true,
             preserveScroll: true,
@@ -233,108 +233,111 @@ export function DataTable<T>({
             : null) ??
         null;
 
+    const hiddenCount = hideableColumns.filter((c) =>
+        hiddenColumns.has(c.columnKey!),
+    ).length;
+
     return (
-        <div className="flex flex-1 flex-col gap-4 max-sm:has-[div[role='toolbar']]:mb-16">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-1 items-center gap-2">{filters}</div>
-                <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-4 max-sm:has-[div[role='toolbar']]:mb-16">
+            {(filters || hideableColumns.length > 0) && (
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">{filters}</div>
                     {hideableColumns.length > 0 && (
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-8 gap-1.5"
-                                >
-                                    <SlidersHorizontal className="h-3.5 w-3.5" />
-                                    <span>Columns</span>
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-48">
-                                <DropdownMenuLabel className="text-muted-foreground text-xs font-semibold">
-                                    Toggle columns
-                                </DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                <div className="max-h-[260px] overflow-y-auto">
-                                    {hideableColumns.map((col) => {
-                                        const key = col.columnKey!;
-                                        const isVisible =
-                                            !hiddenColumns.has(key);
-                                        return (
-                                            <DropdownMenuCheckboxItem
-                                                key={key}
-                                                checked={isVisible}
-                                                onSelect={(e) => {
-                                                    e.preventDefault();
-                                                    toggleColumn(key);
-                                                }}
-                                                className="cursor-pointer"
-                                            >
-                                                <span className="truncate">
-                                                    {col.columnLabel ?? key}
-                                                </span>
-                                            </DropdownMenuCheckboxItem>
-                                        );
-                                    })}
-                                </div>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                    onSelect={(e) => {
-                                        e.preventDefault();
-                                        resetColumns();
-                                    }}
-                                    className="text-muted-foreground focus:text-foreground cursor-pointer justify-center gap-1.5 text-xs font-medium"
-                                >
-                                    <RotateCcw className="h-3.5 w-3.5" />
-                                    <span>Reset columns</span>
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                        <div className="flex shrink-0 items-center justify-end gap-2">
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 cursor-pointer gap-1.5"
+                                    >
+                                        <SlidersHorizontal
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Columns</span>
+                                        {hiddenCount > 0 && (
+                                            <span className="bg-muted text-muted-foreground rounded px-1 text-[11px] font-medium tabular-nums">
+                                                {hideableColumns.length -
+                                                    hiddenCount}
+                                                /{hideableColumns.length}
+                                            </span>
+                                        )}
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-48">
+                                    <DropdownMenuLabel className="text-muted-foreground text-xs font-semibold">
+                                        Toggle columns
+                                    </DropdownMenuLabel>
+                                    <DropdownMenuSeparator />
+                                    <div className="max-h-[260px] overflow-y-auto">
+                                        {hideableColumns.map((col) => {
+                                            const key = col.columnKey!;
+                                            const isVisible =
+                                                !hiddenColumns.has(key);
+                                            return (
+                                                <DropdownMenuCheckboxItem
+                                                    key={key}
+                                                    checked={isVisible}
+                                                    onSelect={(e) => {
+                                                        e.preventDefault();
+                                                        toggleColumn(key);
+                                                    }}
+                                                    className="cursor-pointer"
+                                                >
+                                                    <span className="truncate">
+                                                        {col.columnLabel ?? key}
+                                                    </span>
+                                                </DropdownMenuCheckboxItem>
+                                            );
+                                        })}
+                                    </div>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                        onSelect={(e) => {
+                                            e.preventDefault();
+                                            resetColumns();
+                                        }}
+                                        className="text-muted-foreground focus:text-foreground cursor-pointer justify-center gap-1.5 text-xs font-medium"
+                                    >
+                                        <RotateCcw
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Reset columns</span>
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
                     )}
-
-                    <span className="text-muted-foreground text-sm whitespace-nowrap">
-                        Rows per page
-                    </span>
-                    <Select
-                        value={String(pagination.per_page)}
-                        onValueChange={(value) => {
-                            if (onPerPageChange) {
-                                onPerPageChange(value);
-                            } else {
-                                router.get(
-                                    window.location.pathname,
-                                    { per_page: value },
-                                    {
-                                        preserveState: true,
-                                        preserveScroll: true,
-                                    },
-                                );
-                            }
-                        }}
-                    >
-                        <SelectTrigger className="h-8 w-[72px]">
-                            <SelectValue placeholder={String(pagination.per_page)} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {perPageOptions.map((size) => (
-                                <SelectItem key={size} value={String(size)}>
-                                    {size}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
                 </div>
-            </div>
+            )}
 
-            <div className="rounded-md border">
-                <Table>
+            <div
+                className="relative overflow-hidden rounded-md border"
+                aria-busy={loading}
+            >
+                {loading && (
+                    <div
+                        className="bg-primary/80 absolute inset-x-0 top-0 z-10 h-0.5 animate-pulse"
+                        role="status"
+                        aria-label="Loading table data"
+                    />
+                )}
+                <Table
+                    className={cn(
+                        'transition-opacity duration-150',
+                        loading && 'pointer-events-none opacity-60',
+                    )}
+                >
                     <TableHeader>
                         <TableRow>
                             {visibleColumns.map((column, index) => (
                                 <TableHead
                                     key={column.columnKey ?? index}
                                     className={column.className}
+                                    aria-sort={column.sortDirection}
                                 >
                                     {column.header}
                                 </TableHead>
@@ -343,35 +346,61 @@ export function DataTable<T>({
                     </TableHeader>
                     <TableBody>
                         {data.length > 0 ? (
-                            data.map((item, rowIndex) => (
-                                <TableRow
-                                    key={rowIndex}
-                                    className={rowClassName?.(item)}
-                                >
-                                    {visibleColumns.map((column, colIndex) => (
-                                        <TableCell
-                                            key={column.columnKey ?? colIndex}
-                                            className={column.className}
-                                        >
-                                            {column.cell
-                                                ? column.cell(item, rowIndex)
-                                                : column.accessorKey
-                                                  ? (getNestedValue(
-                                                        item,
-                                                        column.accessorKey as string,
-                                                    ) as React.ReactNode)
-                                                  : null}
-                                        </TableCell>
-                                    ))}
-                                </TableRow>
-                            ))
+                            data.map((item, rowIndex) => {
+                                const rowKey = getRowKey
+                                    ? getRowKey(item, rowIndex)
+                                    : ((item as Record<string, unknown>)?.id as
+                                          | string
+                                          | number
+                                          | undefined) ?? rowIndex;
+                                return (
+                                    <TableRow
+                                        key={rowKey}
+                                        className={rowClassName?.(item)}
+                                    >
+                                        {visibleColumns.map(
+                                            (column, colIndex) => (
+                                                <TableCell
+                                                    key={
+                                                        column.columnKey ??
+                                                        colIndex
+                                                    }
+                                                    className={column.className}
+                                                >
+                                                    {column.cell
+                                                        ? column.cell(
+                                                              item,
+                                                              rowIndex,
+                                                          )
+                                                        : column.accessorKey
+                                                          ? (resolveNestedValue(
+                                                                item,
+                                                                column.accessorKey as string,
+                                                            ) as React.ReactNode)
+                                                          : null}
+                                                </TableCell>
+                                            ),
+                                        )}
+                                    </TableRow>
+                                );
+                            })
                         ) : (
-                            <TableRow>
+                            <TableRow className="hover:bg-transparent">
                                 <TableCell
                                     colSpan={visibleColumns.length}
-                                    className="h-24 text-center"
+                                    className="py-12 text-center"
                                 >
-                                    No results.
+                                    {emptyState ?? (
+                                        <div className="flex flex-col items-center justify-center gap-2 text-center">
+                                            <Inbox
+                                                className="text-muted-foreground/60 h-8 w-8"
+                                                aria-hidden="true"
+                                            />
+                                            <p className="text-muted-foreground text-sm">
+                                                No results found.
+                                            </p>
+                                        </div>
+                                    )}
                                 </TableCell>
                             </TableRow>
                         )}
@@ -379,65 +408,136 @@ export function DataTable<T>({
                 </Table>
             </div>
 
-            <div className="mt-auto flex flex-col items-center justify-between gap-2 overflow-clip px-2 sm:flex-row @max-2xl/content:flex-col-reverse @max-2xl/content:gap-4">
-                <div className="text-muted-foreground text-sm">
-                    Showing {pagination.from ?? 0} to {pagination.to ?? 0} of{' '}
-                    {pagination.total} entries
+            <div className="flex flex-col items-center justify-between gap-3 px-1 sm:flex-row">
+                <div className="text-muted-foreground text-sm tabular-nums">
+                    {pagination.total > 0 ? (
+                        <>
+                            Showing {pagination.from ?? 0} to{' '}
+                            {pagination.to ?? 0} of{' '}
+                            {new Intl.NumberFormat().format(pagination.total)}{' '}
+                            {pagination.total === 1 ? 'entry' : 'entries'}
+                        </>
+                    ) : (
+                        'Showing 0 entries'
+                    )}
                 </div>
-                <div className="flex flex-col items-center gap-2 sm:flex-row sm:gap-6 lg:gap-8">
-                    <div className="text-muted-foreground flex w-max items-center justify-center text-sm font-medium @max-3xl/content:hidden">
-                        Page {pagination.current_page} of {pagination.last_page}
+
+                <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
+                    <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground text-sm whitespace-nowrap">
+                            Rows per page
+                        </span>
+                        <Select
+                            value={String(pagination.per_page)}
+                            onValueChange={(value) => {
+                                if (onPerPageChange) {
+                                    onPerPageChange(value);
+                                } else {
+                                    router.get(
+                                        window.location.pathname,
+                                        { per_page: value },
+                                        {
+                                            preserveState: true,
+                                            preserveScroll: true,
+                                        },
+                                    );
+                                }
+                            }}
+                        >
+                            <SelectTrigger
+                                aria-label="Rows per page"
+                                className="h-8 w-[72px] cursor-pointer data-[size=default]:h-8"
+                            >
+                                <SelectValue
+                                    placeholder={String(pagination.per_page)}
+                                />
+                            </SelectTrigger>
+                            <SelectContent side="top">
+                                {perPageOptions.map((size) => (
+                                    <SelectItem
+                                        key={size}
+                                        value={String(size)}
+                                    >
+                                        {size}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </div>
-                    <div className="flex items-center space-x-2">
+
+                    <div className="text-muted-foreground text-sm font-medium whitespace-nowrap tabular-nums">
+                        Page {pagination.current_page} of{' '}
+                        {Math.max(1, pagination.last_page)}
+                    </div>
+
+                    <div className="flex items-center space-x-1.5">
                         <Button
                             type="button"
                             variant="outline"
-                            className="h-8 w-8 p-0"
+                            className="h-8 w-8 cursor-pointer p-0"
+                            aria-label="Go to first page"
                             onClick={() => handlePageChange(firstPageUrl)}
                             disabled={
-                                !firstPageUrl || pagination.current_page <= 1
+                                loading ||
+                                !firstPageUrl ||
+                                pagination.current_page <= 1
                             }
                         >
-                            <span className="sr-only">Go to first page</span>
-                            <ChevronsLeft className="h-4 w-4" />
+                            <ChevronsLeft
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                            />
                         </Button>
                         <Button
                             type="button"
                             variant="outline"
-                            className="h-8 w-8 p-0"
+                            className="h-8 w-8 cursor-pointer p-0"
+                            aria-label="Go to previous page"
                             onClick={() => handlePageChange(prevPageUrl)}
                             disabled={
-                                !prevPageUrl || pagination.current_page <= 1
+                                loading ||
+                                !prevPageUrl ||
+                                pagination.current_page <= 1
                             }
                         >
-                            <span className="sr-only">Go to previous page</span>
-                            <ChevronLeft className="h-4 w-4" />
+                            <ChevronLeft
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                            />
                         </Button>
                         <Button
                             type="button"
                             variant="outline"
-                            className="h-8 w-8 p-0"
+                            className="h-8 w-8 cursor-pointer p-0"
+                            aria-label="Go to next page"
                             onClick={() => handlePageChange(nextPageUrl)}
                             disabled={
+                                loading ||
                                 !nextPageUrl ||
                                 pagination.current_page >= pagination.last_page
                             }
                         >
-                            <span className="sr-only">Go to next page</span>
-                            <ChevronRight className="h-4 w-4" />
+                            <ChevronRight
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                            />
                         </Button>
                         <Button
                             type="button"
                             variant="outline"
-                            className="h-8 w-8 p-0"
+                            className="h-8 w-8 cursor-pointer p-0"
+                            aria-label="Go to last page"
                             onClick={() => handlePageChange(lastPageUrl)}
                             disabled={
+                                loading ||
                                 !lastPageUrl ||
                                 pagination.current_page >= pagination.last_page
                             }
                         >
-                            <span className="sr-only">Go to last page</span>
-                            <ChevronsRight className="h-4 w-4" />
+                            <ChevronsRight
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                            />
                         </Button>
                     </div>
                 </div>

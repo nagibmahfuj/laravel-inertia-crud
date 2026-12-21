@@ -4,12 +4,14 @@ export const theme = {
     iconSize: "icon" as const,
   },
   table: {
-    defaultPerPage: 10,
-    perPageOptions: [10, 20, 50, 100],
+    defaultPerPage: 15,
+    perPageOptions: [10, 15, 25, 50, 100],
   },
   toast: {
     position: "top-center" as const,
     duration: 4000,
+    richColors: true,
+    closeButton: true,
   },
   animation: {
     duration: 200,
@@ -26,6 +28,7 @@ export type Theme = typeof theme;
 
 export interface CustomThemeColors {
   primary?: string;
+  primaryForeground?: string;
   sidebarBackground?: string;
   sidebarForeground?: string;
   sidebarPrimary?: string;
@@ -36,10 +39,13 @@ export interface CustomThemeColors {
   sidebarRing?: string;
 }
 
-// Expose an easy way to customize the dashboard theme dynamically without editing app.css
+// Expose an easy way to customize the dashboard theme dynamically without editing app.css.
+// Always pair a custom `--primary` with a high-contrast `--primary-foreground` so dark mode
+// primary buttons and checked checkboxes stay WCAG AA readable.
 export const customThemeColors: CustomThemeColors = {
   // Primary brand color (OKLCH or HSL format)
   primary: "oklch(0.59 0.16 241.96)",
+  primaryForeground: "oklch(0.985 0 0)",
 
   // Sidebar Colors
   // sidebarBackground: 'oklch(0.205 0 0)',
@@ -58,8 +64,15 @@ export function applyCustomTheme(colors: CustomThemeColors = customThemeColors) 
 
   if (colors.primary) {
     root.style.setProperty("--primary", colors.primary);
-    // Also update the ring focus color to match primary by default if it's customized
+    // Guarantee legible foreground contrast in both light and dark modes
+    root.style.setProperty(
+      "--primary-foreground",
+      colors.primaryForeground ?? "oklch(0.985 0 0)",
+    );
+    // Keep focus ring aligned with primary brand color
     root.style.setProperty("--ring", colors.primary);
+  } else if (colors.primaryForeground) {
+    root.style.setProperty("--primary-foreground", colors.primaryForeground);
   }
 
   if (colors.sidebarBackground)

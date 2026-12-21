@@ -15,6 +15,7 @@ export {
 export { StatCard } from './StatCard';
 export { StatusBadge } from './StatusBadge';
 export { ConfirmDialog } from './ConfirmDialog';
+export { CopyButton } from './CopyButton';
 export { BulkActions } from './BulkActions';
 export { ExportButton } from './ExportButton';
 export { FileImport } from './FileImport';
@@ -23,6 +24,20 @@ export { DataTableFacetedFilter } from './DataTableFacetedFilter';
 export { DatePicker } from './DatePicker';
 export { DatePickerWithRange } from './DatePickerWithRange';
 export { crudIconMap, resolveLucideIcon } from './icon-map';
+export {
+    containsFile,
+    formatDisplayDate,
+    formatDisplayDateTime,
+    getCsrfToken,
+    humanizeLabel,
+    parseLocalDate,
+    renderMarkdownSafe,
+    resolveBooleanLabels,
+    resolveNestedValue,
+    resolveRecordLabel,
+    resolveStorageUrl,
+    sanitizeUrl,
+} from './utils';
 
 // Shared TypeScript types
 export type {
@@ -41,7 +56,9 @@ export type {
     ResourceMeta,
     ResourceRoutes,
     ResourceShowProps,
+    RowPermissions,
     ShowFieldConfig,
+    SoftDeleteAbilities,
     StatItem,
     VisibleWhenRule,
 } from './types';

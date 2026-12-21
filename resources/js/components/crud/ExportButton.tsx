@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { Download } from 'lucide-react';
+import { Download, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 
 interface ExportButtonProps {
@@ -8,21 +8,28 @@ interface ExportButtonProps {
     params?: Record<string, string>;
 }
 
-export function ExportButton({ href, label = 'Export', params }: ExportButtonProps) {
+const IGNORED_EXPORT_PARAMS = new Set(['page', 'per_page']);
+
+export function ExportButton({
+    href,
+    label = 'Export',
+    params,
+}: ExportButtonProps) {
     const [loading, setLoading] = useState(false);
 
     const handleExport = () => {
+        if (loading) return;
         setLoading(true);
 
-        // Build URL with query params
         const url = new URL(href, window.location.origin);
         if (params) {
             Object.entries(params).forEach(([key, value]) => {
-                if (value) url.searchParams.set(key, value);
+                if (value && !IGNORED_EXPORT_PARAMS.has(key)) {
+                    url.searchParams.set(key, value);
+                }
             });
         }
 
-        // Trigger download via hidden link
         const link = document.createElement('a');
         link.href = url.toString();
         link.download = '';
@@ -30,18 +37,28 @@ export function ExportButton({ href, label = 'Export', params }: ExportButtonPro
         link.click();
         document.body.removeChild(link);
 
-        setTimeout(() => setLoading(false), 2000);
+        setTimeout(() => setLoading(false), 1200);
     };
 
     return (
         <Button
+            type="button"
             variant="outline"
             size="sm"
             onClick={handleExport}
             disabled={loading}
+            aria-busy={loading}
+            className="cursor-pointer"
         >
-            <Download className="mr-2 h-4 w-4" />
-            {loading ? 'Exporting...' : label}
+            {loading ? (
+                <Loader2
+                    className="mr-1.5 h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                />
+            ) : (
+                <Download className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            )}
+            {loading ? 'Exporting…' : label}
         </Button>
     );
 }

@@ -4,6 +4,7 @@ namespace {{ namespace }};
 
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use NagibMahfuj\Crud\CrudController;
 
@@ -83,8 +84,8 @@ class UserController extends CrudController
                     'column'   => 'name',
                     'relation' => 'roles',
                     'options'  => fn () => class_exists(\Spatie\Permission\Models\Role::class)
-                        ? \Spatie\Permission\Models\Role::query()->orderBy('name')->pluck('name', 'name')->toArray()
-                        : ['super_admin' => 'super_admin', 'admin' => 'admin', 'manager' => 'manager', 'viewer' => 'viewer'],
+                        ? \Spatie\Permission\Models\Role::query()->orderBy('name')->pluck('name')->mapWithKeys(fn (string $role) => [$role => Str::headline($role)])->toArray()
+                        : ['super_admin' => 'Super Admin', 'admin' => 'Admin', 'manager' => 'Manager', 'viewer' => 'Viewer'],
                 ],
                 ['key' => 'created_at', 'label' => 'Joined', 'type' => 'date_range'],
             ],
@@ -113,8 +114,8 @@ class UserController extends CrudController
                     'rules'          => 'nullable|array',
                     'default'        => ['viewer'],
                     'options'        => fn () => class_exists(\Spatie\Permission\Models\Role::class)
-                        ? \Spatie\Permission\Models\Role::query()->orderBy('name')->pluck('name', 'name')->toArray()
-                        : ['super_admin' => 'super_admin', 'admin' => 'admin', 'manager' => 'manager', 'viewer' => 'viewer'],
+                        ? \Spatie\Permission\Models\Role::query()->orderBy('name')->pluck('name')->mapWithKeys(fn (string $role) => [$role => Str::headline($role)])->toArray()
+                        : ['super_admin' => 'Super Admin', 'admin' => 'Admin', 'manager' => 'Manager', 'viewer' => 'Viewer'],
                     'help' => 'Assigned Spatie roles for this user.',
                 ],
                 [
@@ -123,7 +124,7 @@ class UserController extends CrudController
                     'type'               => 'password',
                     'rules'              => 'required|string|min:8',
                     'optional_on_update' => true,
-                    'help'               => 'Leave blank when editing to keep the current password.',
+                    'help_on_edit'       => 'Leave blank to keep the current password.',
                 ],
             ],
         ];

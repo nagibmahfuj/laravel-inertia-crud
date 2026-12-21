@@ -66,7 +66,8 @@ Show.layout = (page: any) => (
 | `resource_name` | `string` | Singular label (auto-derived from model class name if omitted) |
 | `resource_plural` | `string` | Plural label (`Str::plural($resource_name)`) |
 | `title` / `create_title` / `edit_title` / `show_title` | `string\|null` | Context-aware page titles |
-| `description` | `string\|null` | Optional subtitle rendered in `PageHeader` & `ResourceShow` |
+| `title_attribute` | `string\|Closure\|null` | Attribute or `fn ($record) => ...` used for Show headings, breadcrumbs, and delete confirmation names (auto-detects `name`, `title`, `label`, `email`, `slug`) |
+| `description` / `show_description` | `string\|null` | Optional index subtitle (`description`) and optional Show-page subtitle (`show_description`) |
 | `route_prefix` | `string` | Named route prefix (e.g. `'products'`) |
 | `base_route` / `url_prefix` | `string\|null` | Auto-resolved via `route("{$route_prefix}.index", [], false)` |
 | `page_prefix` | `string` | Inertia page folder prefix (e.g. `'Dashboard/Products'`) |
@@ -82,6 +83,7 @@ Show.layout = (page: any) => (
 | `actions` | `string[]` | `'create'`, `'edit'`, `'delete'`, `'show'`, `'export'`, `'import'` |
 | `custom_actions` | `array[]` | Declarative row and bulk actions with confirmation & policy checks |
 | `row_selection` | `bool` | Enables checkboxes, `bulkDestroy`, `bulkRestore`, `bulkForceDestroy`, & bulk custom actions |
+| `row_permissions` | `bool` | Evaluates per-record `_can` policy flags on index/show rows (default `true`; set `false` to opt out) |
 | `import` | `array` | Config-driven sync/queued CSV import engine ([see Actions, Export & Import](/guide/actions-import-export)) |
 | `import_format_url` / `import_accept` / `import_max_size_mb` | `string\|int` | Optional overrides for import template link, accepted file types (default `'.csv,.txt'`), and max upload size in MB (default `100`) |
 | `create_route` / `export_route` / `import_route` / `bulk_*_route` | `string\|null` | Optional URL overrides (auto-resolved from `route_prefix` / `base_route` by default) |
@@ -97,9 +99,9 @@ Show.layout = (page: any) => (
 
 `CrudService::buildMeta()` automatically builds and sends a normalized `meta` object to `Index.tsx`, `Form.tsx`, `Show.tsx`, and `AppLayout`:
 
-- **Identity & Titles:** `resource_name`, `resource_plural`, `title`, `description`, `route_prefix`, `base_route`
+- **Identity & Titles:** `resource_name`, `resource_plural`, `title`, `record_title`, `description`, `show_description`, `route_prefix`, `base_route`
 - **Resolved Routes (`meta.routes`):** `index`, `create`, `store`, `update`, `export`, `import`, `import_sample`, `bulk_destroy`, `bulk_restore`, `bulk_force_destroy`, `action_base`, `chunk_upload`
-- **Layout & UX:** `breadcrumbs`, `form_mode`, `form_columns`, `form_sections`, `soft_deletes`, `row_selection`, `per_page`, `default_separator`
+- **Layout & UX:** `breadcrumbs`, `form_mode`, `form_columns`, `form_sections`, `soft_deletes`, `soft_delete_abilities`, `searchable`, `default_sort`, `default_direction`, `max_per_page`, `row_selection`, `per_page`, `default_separator`
 - **Permissions & Schema:** Policy-filtered `actions`, `custom_actions`, `columns`, `filters`, plus `import_format_url`, `import_accept`, `import_max_size_mb`, `import_chunked`, and `import_mode`
 
 ---

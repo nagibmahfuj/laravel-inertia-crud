@@ -11,8 +11,8 @@ In v2.0, none of `ResourceIndex`, `ResourceForm`, or `ResourceShow` wraps `<AppL
 import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
 import type { BreadcrumbItem } from '@/types';
 import { usePage } from '@inertiajs/react';
-import { useEffect } from 'react';
-import { toast } from '@/components/ui/sonner';
+import { useEffect, useRef } from 'react';
+import { toast } from 'sonner';
 
 export default function AppLayout({
     breadcrumbs,
@@ -23,13 +23,23 @@ export default function AppLayout({
 }) {
     const { flash, meta } = usePage().props as any;
     const resolvedBreadcrumbs = breadcrumbs ?? meta?.breadcrumbs ?? [];
+    const lastFlashRef = useRef<unknown>(null);
 
     useEffect(() => {
-        if (flash?.success) {
-            toast.success(flash.success, { id: flash.success });
+        if (!flash || flash === lastFlashRef.current) return;
+        lastFlashRef.current = flash;
+
+        if (flash.success) {
+            toast.success(flash.success);
         }
-        if (flash?.error) {
-            toast.error(flash.error, { id: flash.error });
+        if (flash.error) {
+            toast.error(flash.error);
+        }
+        if (flash.warning) {
+            toast.warning(flash.warning);
+        }
+        if (flash.info) {
+            toast.info(flash.info);
         }
     }, [flash]);
 
@@ -50,6 +60,8 @@ public function share(Request $request): array
         'flash' => [
             'success' => fn () => $request->session()->get('success'),
             'error'   => fn () => $request->session()->get('error'),
+            'warning' => fn () => $request->session()->get('warning'),
+            'info'    => fn () => $request->session()->get('info'),
             'data'    => fn () => $request->session()->get('data'),
         ],
     ]);
@@ -113,11 +125,12 @@ applyCustomTheme();
 
 :::
 
-Customize colors in `resources/js/lib/crud-theme.ts`:
+Customize colors in `resources/js/lib/crud-theme.ts` (pair `primary` with `primaryForeground` so buttons and checkboxes stay high-contrast in both Light and Dark modes):
 
 ```ts
 export const customThemeColors: CustomThemeColors = {
     primary: 'oklch(0.59 0.16 241.96)',
+    primaryForeground: 'oklch(0.985 0 0)',
     // sidebarBackground: 'oklch(0.205 0 0)',
     // sidebarForeground: 'oklch(0.985 0 0)',
 };
@@ -158,7 +171,7 @@ public function share(Request $request): array
 
 - When `permission` is a Model class name, `NavBuilder` checks `Gate::forUser($user)->allows('viewAny', $modelClass)`.
 - When `permission` is a string ability name, `NavBuilder` checks `Gate::forUser($user)->allows($ability)`.
-- Empty groups (where all items are hidden) are automatically pruned.
+- Empty groups (where all items are hidden) are automatically pruned, and `'permission'` keys are stripped before sending `navGroups` to the browser.
 
 ### 2. Render in Sidebar (`useNavGroups`)
 

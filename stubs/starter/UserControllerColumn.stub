@@ -110,7 +110,7 @@ class UserController extends CrudController
                     'type'               => 'password',
                     'rules'              => 'required|string|min:8',
                     'optional_on_update' => true,
-                    'help'               => 'Leave blank when editing to keep the current password.',
+                    'help_on_edit'       => 'Leave blank to keep the current password.',
                 ],
             ],
         ];

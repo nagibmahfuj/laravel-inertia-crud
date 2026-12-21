@@ -28,7 +28,6 @@ class CrudInstallCommand extends Command
 
     protected array $requiredNpmPackages = [
         'date-fns',
-        'lodash',
         'lucide-react',
         'react-day-picker',
     ];
@@ -199,9 +198,6 @@ class CrudInstallCommand extends Command
         } else {
             $this->line('  <fg=yellow>!</> Missing npm packages: <options=bold>' . implode(', ', $missingNpm) . '</>');
             $this->line('    Run: <fg=yellow>npm install ' . implode(' ', $missingNpm) . '</>');
-            if (in_array('lodash', $missingNpm, true)) {
-                $this->line('    And: <fg=yellow>npm install -D @types/lodash</>');
-            }
         }
 
         if (empty($missingUi)) {
@@ -371,10 +367,6 @@ class CrudInstallCommand extends Command
                 array_merge(['npm', 'install'], $missingNpm),
                 'Installing npm packages (' . implode(', ', $missingNpm) . ')'
             );
-
-            if (in_array('lodash', $missingNpm, true)) {
-                $this->runShellProcess(['npm', 'install', '-D', '@types/lodash'], 'Installing @types/lodash');
-            }
         }
 
         if (!empty($missingUi) && $files->exists(base_path('components.json'))) {

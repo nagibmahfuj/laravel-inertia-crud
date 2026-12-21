@@ -7,8 +7,9 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 import { Search, Trash2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { DataTableFacetedFilter } from './DataTableFacetedFilter';
 import { DatePicker } from './DatePicker';
 import { DatePickerWithRange } from './DatePickerWithRange';
@@ -24,6 +25,7 @@ interface FilterBarProps {
     onReset: () => void;
     search: string;
     onSearch: (value: string) => void;
+    searchable?: boolean;
     defaultSeparator?: string;
     softDeletes?: boolean;
 }
@@ -32,16 +34,20 @@ const DEFAULT_SEPARATOR = '--';
 
 export function FilterBar({
     filters,
-    values,
+    values: rawValues,
     onChange,
     onChangeMany,
     onReset,
     search,
     onSearch,
+    searchable = true,
     defaultSeparator = DEFAULT_SEPARATOR,
     softDeletes = false,
 }: FilterBarProps) {
+    const values: Record<string, string> =
+        rawValues && !Array.isArray(rawValues) ? rawValues : {};
     const [localSearch, setLocalSearch] = useState(search);
+    const searchInputId = useId();
 
     useEffect(() => {
         setLocalSearch(search);
@@ -58,7 +64,7 @@ export function FilterBar({
 
     // Only count active search, trashed, and filter_* params (not sort/direction/per_page)
     const hasActiveFilters =
-        search.length > 0 ||
+        (searchable && search.length > 0) ||
         Boolean(values.trashed) ||
         Object.entries(values).some(
             ([k, v]) => k.startsWith('filter_') && Boolean(v && v.length > 0),
@@ -77,27 +83,69 @@ export function FilterBar({
         onChange(key, nextArray.join(separator));
     };
 
+    const normalizeBooleanValue = (val: string) => {
+        if (val === '1') return 'true';
+        if (val === '0') return 'false';
+        return val;
+    };
+
     return (
-        <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full lg:max-w-sm lg:flex-1">
-                <Search className="text-muted-foreground absolute top-2 left-2 h-4 w-4" />
-                <Input
-                    placeholder="Search..."
-                    value={localSearch}
-                    onChange={(e) => setLocalSearch(e.target.value)}
-                    className="h-8 pl-8 text-sm"
-                />
-            </div>
+        <div className="flex w-full flex-wrap items-center gap-2">
+            {searchable && (
+                <div className="relative w-full sm:w-auto sm:min-w-[220px] sm:flex-1 lg:max-w-xs">
+                    <Search
+                        className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2"
+                        aria-hidden="true"
+                    />
+                    <Input
+                        id={searchInputId}
+                        name="search"
+                        type="search"
+                        aria-label="Search records"
+                        placeholder="Search…"
+                        value={localSearch}
+                        onChange={(e) => setLocalSearch(e.target.value)}
+                        className={cn(
+                            'h-8 pl-8 text-sm [&::-webkit-search-cancel-button]:hidden',
+                            localSearch ? 'pr-7' : 'pr-3',
+                        )}
+                    />
+                    {localSearch && (
+                        <button
+                            type="button"
+                            aria-label="Clear search"
+                            title="Clear search"
+                            onClick={() => {
+                                setLocalSearch('');
+                                onSearch('');
+                            }}
+                            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 inline-flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+                        >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                    )}
+                </div>
+            )}
 
             {softDeletes && (
                 <Select
-                    value={values.trashed ?? 'active'}
+                    value={values.trashed || 'active'}
                     onValueChange={(v) =>
                         onChange('trashed', v === 'active' ? '' : v)
                     }
                 >
-                    <SelectTrigger className="h-8 w-[145px] truncate whitespace-nowrap">
-                        <Trash2 className="text-muted-foreground mr-1.5 h-3.5 w-3.5 shrink-0" />
+                    <SelectTrigger
+                        aria-label="Record trash state"
+                        className={cn(
+                            'h-8 w-auto min-w-[155px] cursor-pointer whitespace-nowrap data-[size=default]:h-8',
+                            values.trashed &&
+                                'border-primary/50 bg-primary/5 text-foreground',
+                        )}
+                    >
+                        <Trash2
+                            className="text-muted-foreground mr-1.5 h-3.5 w-3.5 shrink-0"
+                            aria-hidden="true"
+                        />
                         <SelectValue placeholder="Records" />
                     </SelectTrigger>
                     <SelectContent>
@@ -116,6 +164,7 @@ export function FilterBar({
                     return (
                         <TextFilterInput
                             key={filter.key}
+                            filterKey={filter.key}
                             placeholder={filter.placeholder ?? filter.label}
                             value={currentValue}
                             onChange={(v) => onChange(filterKey, v)}
@@ -124,17 +173,27 @@ export function FilterBar({
                 }
 
                 if (filter.type === 'boolean') {
+                    const normalizedBool = normalizeBooleanValue(currentValue);
                     return (
                         <Select
                             key={filter.key}
-                            value={currentValue}
+                            value={normalizedBool}
                             onValueChange={(v) => onChange(filterKey, v)}
                         >
-                            <SelectTrigger className="h-8 w-[130px] truncate whitespace-nowrap">
+                            <SelectTrigger
+                                aria-label={`Filter by ${filter.label}`}
+                                className={cn(
+                                    'h-8 w-auto min-w-[125px] cursor-pointer whitespace-nowrap data-[size=default]:h-8',
+                                    normalizedBool &&
+                                        'border-primary/50 bg-primary/5 text-foreground',
+                                )}
+                            >
                                 <SelectValue placeholder={filter.label} />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="all">All</SelectItem>
+                                <SelectItem value="all">
+                                    {filter.all_label ?? 'All'}
+                                </SelectItem>
                                 <SelectItem value="true">Yes</SelectItem>
                                 <SelectItem value="false">No</SelectItem>
                             </SelectContent>
@@ -168,17 +227,24 @@ export function FilterBar({
                             value={currentValue}
                             onValueChange={(v) => onChange(filterKey, v)}
                         >
-                            <SelectTrigger className="h-8 w-[150px] truncate whitespace-nowrap">
+                            <SelectTrigger
+                                aria-label={`Filter by ${filter.label}`}
+                                className={cn(
+                                    'h-8 w-auto min-w-[140px] cursor-pointer whitespace-nowrap data-[size=default]:h-8',
+                                    currentValue &&
+                                        'border-primary/50 bg-primary/5 text-foreground',
+                                )}
+                            >
                                 <SelectValue placeholder={filter.label} />
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="all">
-                                    All {filter.label}
+                                    {filter.all_label ?? 'All'}
                                 </SelectItem>
                                 {filter.options.map((option) => (
                                     <SelectItem
-                                        key={option.value}
-                                        value={option.value.toString()}
+                                        key={String(option.value)}
+                                        value={String(option.value)}
                                     >
                                         {option.label}
                                     </SelectItem>
@@ -195,8 +261,16 @@ export function FilterBar({
                     return (
                         <DatePickerWithRange
                             key={filter.key}
+                            id={`filter-${filter.key}`}
                             placeholder={filter.label}
-                            value={from && to ? { from, to } : undefined}
+                            value={
+                                from || to
+                                    ? {
+                                          from: from || undefined,
+                                          to: to || undefined,
+                                      }
+                                    : undefined
+                            }
                             onChange={(range) => {
                                 if (onChangeMany) {
                                     if (range) {
@@ -227,7 +301,10 @@ export function FilterBar({
                                             `filter_${filter.key}_from`,
                                             '',
                                         );
-                                        onChange(`filter_${filter.key}_to`, '');
+                                        onChange(
+                                            `filter_${filter.key}_to`,
+                                            '',
+                                        );
                                     }
                                 }
                             }}
@@ -240,6 +317,7 @@ export function FilterBar({
                     return (
                         <DatePicker
                             key={filter.key}
+                            id={`filter-${filter.key}`}
                             placeholder={filter.label}
                             value={value}
                             onChange={(date) =>
@@ -258,10 +336,10 @@ export function FilterBar({
                     variant="ghost"
                     size="sm"
                     onClick={onReset}
-                    className="h-8 px-2 lg:px-3"
+                    className="h-8 cursor-pointer px-2 lg:px-3"
                 >
                     Reset
-                    <X className="ml-2 h-4 w-4" />
+                    <X className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
             )}
         </div>
@@ -269,15 +347,18 @@ export function FilterBar({
 }
 
 function TextFilterInput({
+    filterKey,
     placeholder,
     value,
     onChange,
 }: {
+    filterKey: string;
     placeholder: string;
     value: string;
     onChange: (value: string) => void;
 }) {
     const [local, setLocal] = useState(value);
+    const inputId = useId();
 
     useEffect(() => {
         setLocal(value);
@@ -293,11 +374,34 @@ function TextFilterInput({
     }, [local, value, onChange]);
 
     return (
-        <Input
-            placeholder={placeholder}
-            value={local}
-            onChange={(e) => setLocal(e.target.value)}
-            className="h-8 w-[150px] text-sm"
-        />
+        <div className="relative">
+            <Input
+                id={inputId}
+                name={`filter_${filterKey}`}
+                aria-label={`Filter by ${placeholder}`}
+                placeholder={placeholder}
+                value={local}
+                onChange={(e) => setLocal(e.target.value)}
+                className={cn(
+                    'h-8 w-[150px] text-sm',
+                    local
+                        ? 'border-primary/50 bg-primary/5 pr-7'
+                        : 'pr-3',
+                )}
+            />
+            {local && (
+                <button
+                    type="button"
+                    aria-label={`Clear ${placeholder}`}
+                    onClick={() => {
+                        setLocal('');
+                        onChange('');
+                    }}
+                    className="text-muted-foreground hover:text-foreground absolute top-1/2 right-1.5 inline-flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm"
+                >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+            )}
+        </div>
     );
 }

@@ -1,86 +1,7 @@
+import { resolveLucideIcon } from '@/components/crud/icon-map';
 import { usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import {
-    Activity,
-    ArrowRightLeft,
-    BarChart3,
-    Bell,
-    BrainCircuit,
-    Calendar,
-    CheckCircle,
-    Clock,
-    Database,
-    FileChartColumn,
-    FileText,
-    Folder,
-    Gift,
-    Globe,
-    HelpCircle,
-    Key,
-    LayoutGrid,
-    Lock,
-    Mail,
-    Map,
-    MapPin,
-    Music,
-    Package,
-    QrCode,
-    Settings,
-    Shield,
-    ShieldAlert,
-    ShoppingBag,
-    Star,
-    Tag,
-    TicketCheck,
-    Trophy,
-    UserCog,
-    Users,
-    UsersRound,
-    Video,
-} from 'lucide-react';
-
-/**
- * Map of icon name strings (from backend) to actual lucide-react components.
- * Add new icons here as needed.
- */
-const iconMap: Record<string, LucideIcon> = {
-    Activity,
-    ArrowRightLeft,
-    BarChart3,
-    Bell,
-    BrainCircuit,
-    Calendar,
-    CheckCircle,
-    Clock,
-    Database,
-    FileChartColumn,
-    FileText,
-    Folder,
-    Gift,
-    Globe,
-    HelpCircle,
-    Key,
-    LayoutGrid,
-    Lock,
-    Mail,
-    Map,
-    MapPin,
-    Music,
-    Package,
-    QrCode,
-    Settings,
-    Shield,
-    ShieldAlert,
-    ShoppingBag,
-    Star,
-    Tag,
-    TicketCheck,
-    Trophy,
-    UserCog,
-    Users,
-    UsersRound,
-    Video,
-};
+import { useMemo } from 'react';
 
 export interface NavItem {
     title: string;
@@ -108,12 +29,13 @@ interface NavGroupData {
 
 /**
  * Converts backend NavItemData (with icon as string) to frontend NavItem (with icon as LucideIcon).
+ * Uses the unified package icon registry in `@/components/crud/icon-map`.
  */
 function mapNavItem(item: NavItemData): NavItem {
     return {
         title: item.title,
         href: item.href ?? '#',
-        icon: item.icon ? (iconMap[item.icon] ?? null) : null,
+        icon: item.icon ? (resolveLucideIcon(item.icon) ?? null) : null,
         items: item.items ? item.items.map(mapNavItem) : undefined,
     };
 }
@@ -123,16 +45,18 @@ function mapNavItem(item: NavItemData): NavItem {
  * Expects 'navGroups' to be shared in HandleInertiaRequests.
  */
 export function useNavGroups(): NavGroup[] {
-    const { navGroups } = usePage<any>().props;
+    const { navGroups } = usePage<{ navGroups?: NavGroupData[] }>().props;
 
-    if (!navGroups || !Array.isArray(navGroups)) {
-        return [];
-    }
+    return useMemo(() => {
+        if (!navGroups || !Array.isArray(navGroups)) {
+            return [];
+        }
 
-    return navGroups.map((group: NavGroupData) => ({
-        title: group.title,
-        items: group.items.map(mapNavItem),
-    }));
+        return navGroups.map((group) => ({
+            title: group.title,
+            items: (group.items ?? []).map(mapNavItem),
+        }));
+    }, [navGroups]);
 }
 
 /**
@@ -141,17 +65,19 @@ export function useNavGroups(): NavGroup[] {
 export function useNavItems(): NavItem[] {
     const groups = useNavGroups();
 
-    const flattenItems = (items: NavItem[]): NavItem[] => {
-        return items.reduce((acc: NavItem[], item) => {
-            if (item.href && item.href !== '#') {
-                acc.push(item);
-            }
-            if (item.items) {
-                acc.push(...flattenItems(item.items));
-            }
-            return acc;
-        }, []);
-    };
+    return useMemo(() => {
+        const flattenItems = (items: NavItem[]): NavItem[] => {
+            return items.reduce<NavItem[]>((acc, item) => {
+                if (item.href && item.href !== '#') {
+                    acc.push(item);
+                }
+                if (item.items) {
+                    acc.push(...flattenItems(item.items));
+                }
+                return acc;
+            }, []);
+        };
 
-    return flattenItems(groups.flatMap((group) => group.items));
+        return flattenItems(groups.flatMap((group) => group.items));
+    }, [groups]);
 }

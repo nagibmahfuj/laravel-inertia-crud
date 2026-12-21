@@ -1,8 +1,9 @@
 import { Button } from '@/components/ui/button';
-import { Plus, Download, Upload } from 'lucide-react';
 import { Link } from '@inertiajs/react';
+import { ArrowLeft, Download, Plus, Upload } from 'lucide-react';
+import type React from 'react';
 
-interface Action {
+export interface PageHeaderAction {
     label: string;
     icon?: 'add' | 'export' | 'import';
     href?: string;
@@ -13,7 +14,10 @@ interface Action {
 interface PageHeaderProps {
     title: string;
     description?: string;
-    actions?: Action[];
+    backHref?: string;
+    backLabel?: string;
+    badge?: React.ReactNode;
+    actions?: PageHeaderAction[];
     children?: React.ReactNode;
 }
 
@@ -23,42 +27,93 @@ const iconMap = {
     import: Upload,
 };
 
-export function PageHeader({ title, description, actions, children }: PageHeaderProps) {
+export function PageHeader({
+    title,
+    description,
+    backHref,
+    backLabel = 'Go back',
+    badge,
+    actions,
+    children,
+}: PageHeaderProps) {
     return (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-                {description && (
-                    <p className="text-sm text-muted-foreground">{description}</p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+                {backHref && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        asChild
+                        className="mt-0.5 h-8 w-8 shrink-0 cursor-pointer"
+                    >
+                        <Link href={backHref} aria-label={backLabel} title={backLabel}>
+                            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                        </Link>
+                    </Button>
                 )}
+                <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="truncate text-2xl font-bold tracking-tight">
+                            {title}
+                        </h1>
+                        {badge}
+                    </div>
+                    {description && (
+                        <p className="text-muted-foreground mt-0.5 text-sm">
+                            {description}
+                        </p>
+                    )}
+                </div>
             </div>
-            <div className="flex items-center gap-2">
-                {actions?.map((action, i) => {
-                    const Icon = action.icon ? iconMap[action.icon] : null;
-                    const btn = (
-                        <Button
-                            key={i}
-                            variant={action.variant ?? 'default'}
-                            size="sm"
-                            onClick={action.onClick}
-                        >
-                            {Icon && <Icon className="mr-2 h-4 w-4" />}
-                            {action.label}
-                        </Button>
-                    );
 
-                    if (action.href) {
-                        return (
-                            <Link key={i} href={action.href}>
-                                {btn}
-                            </Link>
+            {(children || (actions && actions.length > 0)) && (
+                <div className="flex flex-wrap items-center gap-2">
+                    {children}
+                    {actions?.map((action, i) => {
+                        const Icon = action.icon ? iconMap[action.icon] : null;
+                        const content = (
+                            <>
+                                {Icon && (
+                                    <Icon
+                                        className="mr-1.5 h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                )}
+                                {action.label}
+                            </>
                         );
-                    }
 
-                    return btn;
-                })}
-                {children}
-            </div>
+                        if (action.href) {
+                            return (
+                                <Button
+                                    key={`${action.label}-${i}`}
+                                    type="button"
+                                    variant={action.variant ?? 'default'}
+                                    size="sm"
+                                    asChild
+                                    className="cursor-pointer"
+                                >
+                                    <Link href={action.href}>{content}</Link>
+                                </Button>
+                            );
+                        }
+
+                        return (
+                            <Button
+                                key={`${action.label}-${i}`}
+                                type="button"
+                                variant={action.variant ?? 'default'}
+                                size="sm"
+                                onClick={action.onClick}
+                                className="cursor-pointer"
+                            >
+                                {content}
+                            </Button>
+                        );
+                    })}
+                </div>
+            )}
         </div>
     );
 }

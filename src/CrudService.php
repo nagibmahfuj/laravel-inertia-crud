@@ -3,6 +3,7 @@
 namespace NagibMahfuj\Crud;
 
 use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -297,6 +298,38 @@ class CrudService
     }
 
     /**
+     * Build human-readable validation attribute labels from field definitions
+     * so validation errors display field labels (e.g. "Full Name") instead of column keys.
+     *
+     * @return array<string, string>
+     */
+    public function buildValidationAttributes(array $fields, string $prefix = ''): array
+    {
+        $attributes = [];
+
+        foreach ($fields as $field) {
+            if (empty($field['key'])) {
+                continue;
+            }
+
+            $key = $prefix ? "{$prefix}.{$field['key']}" : (string) $field['key'];
+
+            if (!empty($field['label'])) {
+                $attributes[$key] = (string) $field['label'];
+            }
+
+            if (($field['type'] ?? '') === 'repeater' && !empty($field['fields'])) {
+                $attributes = array_merge(
+                    $attributes,
+                    $this->buildValidationAttributes($field['fields'], "{$key}.*")
+                );
+            }
+        }
+
+        return $attributes;
+    }
+
+    /**
      * Fill model attributes from validated data based on field config.
      */
     public function fillModel(Model $model, array $data, array $fields): Model
@@ -442,14 +475,16 @@ class CrudService
                 : data_get($record, $key);
 
             $entry = [
-                'key'      => $key,
-                'label'    => $item['label'] ?? Str::title(str_replace(['_', '.'], ' ', $key)),
-                'type'     => $item['type'] ?? 'text',
-                'value'    => $value,
-                'section'  => $item['section'] ?? null,
-                'col_span' => $item['col_span'] ?? 1,
-                'currency' => $item['currency'] ?? null,
-                'locale'   => $item['locale'] ?? null,
+                'key'         => $key,
+                'label'       => $item['label'] ?? Str::title(str_replace(['_', '.'], ' ', $key)),
+                'type'        => $item['type'] ?? 'text',
+                'value'       => $value,
+                'section'     => $item['section'] ?? null,
+                'col_span'    => $item['col_span'] ?? 1,
+                'currency'    => $item['currency'] ?? null,
+                'locale'      => $item['locale'] ?? null,
+                'true_label'  => $item['true_label'] ?? null,
+                'false_label' => $item['false_label'] ?? null,
             ];
 
             $prepared[] = $entry;
@@ -559,7 +594,12 @@ class CrudService
             return $col;
         }, $config['columns'] ?? []);
 
-        $actions = array_values(array_unique($config['actions'] ?? []));
+        $actions             = array_values(array_unique($config['actions'] ?? []));
+        $softDeletes         = $this->usesSoftDeletes($config);
+        $softDeleteAbilities = [
+            'restore'      => $softDeletes,
+            'force_delete' => $softDeletes,
+        ];
 
         // Filter actions based on policy permissions
         if (isset($config['model'])) {
@@ -582,6 +622,14 @@ class CrudService
 
                     return $user->can($ability, $record ?? new $modelClass());
                 }));
+
+                if ($softDeletes) {
+                    $targetModel         = $record ?? new $modelClass();
+                    $softDeleteAbilities = [
+                        'restore'      => $user->can('restore', $targetModel),
+                        'force_delete' => $user->can('forceDelete', $targetModel),
+                    ];
+                }
             }
         }
 
@@ -590,7 +638,7 @@ class CrudService
         $resourceName   = $config['resource_name'] ?? Str::title(Str::snake($modelBaseName, ' '));
         $resourcePlural = $config['resource_plural'] ?? Str::plural($resourceName);
         $routePrefix    = $config['route_prefix'] ?? Str::kebab(Str::plural($modelBaseName));
-        $softDeletes    = $this->usesSoftDeletes($config);
+        $recordTitle    = $record ? $this->resolveRecordTitle($config, $record) : null;
 
         $indexTitle = $config['title'] ?? $resourcePlural;
         $title      = match ($context) {
@@ -611,8 +659,8 @@ class CrudService
         $importRoute      = $canImport ? $this->resolveActionRoute($config, 'import_route', "{$routePrefix}.import", "{$baseRoute}/import") : null;
         $importSampleUrl  = $canImport ? $this->resolveImportFormatUrl($config, $routePrefix, $baseRoute) : null;
         $bulkDestroy      = $canDelete ? $this->resolveActionRoute($config, 'bulk_destroy_route', "{$routePrefix}.bulk-destroy", "{$baseRoute}/bulk-destroy") : null;
-        $bulkRestore      = ($canDelete && $softDeletes) ? $this->resolveActionRoute($config, 'bulk_restore_route', "{$routePrefix}.bulk-restore", "{$baseRoute}/bulk-restore") : null;
-        $bulkForceDestroy = ($canDelete && $softDeletes) ? $this->resolveActionRoute($config, 'bulk_force_destroy_route', "{$routePrefix}.bulk-force-destroy", "{$baseRoute}/bulk-force-destroy") : null;
+        $bulkRestore      = ($softDeletes && $softDeleteAbilities['restore']) ? $this->resolveActionRoute($config, 'bulk_restore_route', "{$routePrefix}.bulk-restore", "{$baseRoute}/bulk-restore") : null;
+        $bulkForceDestroy = ($softDeletes && $softDeleteAbilities['force_delete']) ? $this->resolveActionRoute($config, 'bulk_force_destroy_route', "{$routePrefix}.bulk-force-destroy", "{$baseRoute}/bulk-force-destroy") : null;
         $createRoute      = $canCreate ? $this->resolveActionRoute($config, 'create_route', "{$routePrefix}.create", "{$baseRoute}/create") : null;
 
         $updateRoute = null;
@@ -628,21 +676,30 @@ class CrudService
             : [];
 
         $customActions = $this->prepareCustomActions($config, $baseRoute, $record);
-        $breadcrumbs   = $this->resolveBreadcrumbs($config, $indexTitle, $baseRoute, $context);
+        $breadcrumbs   = $this->resolveBreadcrumbs($config, $indexTitle, $baseRoute, $context, $recordTitle);
         $importCfg     = $config['import'] ?? [];
 
+        $defaultDirection = strtolower((string) ($config['default_direction'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+
         return [
-            'resource_name'      => $resourceName,
-            'resource_plural'    => $resourcePlural,
-            'title'              => $title,
-            'description'        => $config['description'] ?? null,
-            'route_prefix'       => $routePrefix,
-            'base_route'         => $baseRoute,
-            'form_mode'          => (string) ($config['form_mode'] ?? 'page'),
-            'form_columns'       => (int) ($config['form_columns'] ?? 1),
-            'form_sections'      => $config['form_sections'] ?? [],
-            'soft_deletes'       => $softDeletes,
-            'routes'             => [
+            'resource_name'         => $resourceName,
+            'resource_plural'       => $resourcePlural,
+            'title'                 => $title,
+            'record_title'          => $recordTitle,
+            'description'           => $config['description'] ?? null,
+            'show_description'      => $config['show_description'] ?? null,
+            'route_prefix'          => $routePrefix,
+            'base_route'            => $baseRoute,
+            'form_mode'             => (string) ($config['form_mode'] ?? 'page'),
+            'form_columns'          => (int) ($config['form_columns'] ?? 1),
+            'form_sections'         => $config['form_sections'] ?? [],
+            'soft_deletes'          => $softDeletes,
+            'soft_delete_abilities' => $softDeleteAbilities,
+            'searchable'            => !empty($config['searchable'] ?? []),
+            'default_sort'          => $config['default_sort'] ?? null,
+            'default_direction'     => $defaultDirection,
+            'max_per_page'          => max(1, (int) config('crud.max_per_page', 100)),
+            'routes'                => [
                 'index'              => $baseRoute,
                 'create'             => $createRoute,
                 'store'              => $baseRoute,
@@ -656,26 +713,120 @@ class CrudService
                 'action_base'        => "{$baseRoute}/action",
                 'chunk_upload'       => config('crud.chunk_upload.enabled', true) ? $this->chunkUploads->endpoint() : null,
             ],
-            'breadcrumbs'        => $breadcrumbs,
-            'columns'            => $columns,
-            'filters'            => $filters,
-            'actions'            => $actions,
-            'custom_actions'     => $customActions,
-            'row_selection'      => (bool) ($config['row_selection'] ?? false),
-            'per_page'           => (int) ($config['per_page'] ?? 10),
-            'default_separator'  => (string) config('crud.default_separator', '--'),
-            'import_route'       => $importRoute,
-            'import_format_url'  => $config['import_format_url'] ?? $importSampleUrl,
-            'import_accept'      => $config['import_accept'] ?? ($importCfg['accept'] ?? '.csv,.txt'),
-            'import_max_size_mb' => (int) ($config['import_max_size_mb'] ?? ($importCfg['max_size_mb'] ?? 100)),
-            'import_chunked'     => (bool) ($importCfg['chunked_upload'] ?? false),
-            'import_mode'        => (string) ($importCfg['mode'] ?? config('crud.import.mode', 'auto')),
+            'breadcrumbs'           => $breadcrumbs,
+            'columns'               => $columns,
+            'filters'               => $filters,
+            'actions'               => $actions,
+            'custom_actions'        => $customActions,
+            'row_selection'         => (bool) ($config['row_selection'] ?? false),
+            'per_page'              => (int) ($config['per_page'] ?? 10),
+            'default_separator'     => (string) config('crud.default_separator', '--'),
+            'import_route'          => $importRoute,
+            'import_format_url'     => $config['import_format_url'] ?? $importSampleUrl,
+            'import_accept'         => $config['import_accept'] ?? ($importCfg['accept'] ?? '.csv,.txt'),
+            'import_max_size_mb'    => (int) ($config['import_max_size_mb'] ?? ($importCfg['max_size_mb'] ?? 100)),
+            'import_chunked'        => (bool) ($importCfg['chunked_upload'] ?? false),
+            'import_mode'           => (string) ($importCfg['mode'] ?? config('crud.import.mode', 'auto')),
         ];
     }
 
     public function csvImports(): CsvImportService
     {
         return $this->csvImports;
+    }
+
+    /**
+     * Resolve a concise display label for a model instance (used in Show headings,
+     * breadcrumbs, and delete confirmation prompts).
+     */
+    public function resolveRecordTitle(array $config, Model $record): ?string
+    {
+        $attr = $config['title_attribute'] ?? null;
+
+        if ($attr instanceof Closure) {
+            $resolved = call_user_func($attr, $record);
+
+            return $resolved !== null && trim((string) $resolved) !== '' ? trim((string) $resolved) : null;
+        }
+
+        if (is_string($attr) && $attr !== '') {
+            $resolved = data_get($record, $attr);
+
+            return $resolved !== null && trim((string) $resolved) !== '' ? trim((string) $resolved) : null;
+        }
+
+        foreach (['name', 'title', 'label', 'email', 'slug'] as $candidate) {
+            $value = $record->getAttribute($candidate);
+            if (is_scalar($value) && trim((string) $value) !== '') {
+                return trim((string) $value);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Compute per-record policy permissions (`_can`), per-row custom action visibility (`_actions`),
+     * and display label (`_record_title`) for paginated index records or show records.
+     *
+     * @return array{_can?: array<string, bool>, _actions?: array<string, bool>, _record_title?: string|null}
+     */
+    public function evaluateRowMetadata(array $config, Model $record, ?Authenticatable $user = null): array
+    {
+        $meta        = [];
+        $user        = $user ?? Auth::user();
+        $softDeletes = $this->usesSoftDeletes($config);
+
+        if (($config['row_permissions'] ?? true) !== false && $user) {
+            $can = [
+                'view'   => $user->can('view', $record),
+                'update' => $user->can('update', $record),
+                'delete' => $user->can('delete', $record),
+            ];
+
+            if ($softDeletes) {
+                $can['restore']      = $user->can('restore', $record);
+                $can['force_delete'] = $user->can('forceDelete', $record);
+            }
+
+            $meta['_can'] = $can;
+        }
+
+        $rowActions = array_filter(
+            $config['custom_actions'] ?? [],
+            fn ($a) => ($a['scope'] ?? 'row') !== 'bulk' && !empty($a['key'])
+        );
+
+        if (!empty($rowActions)) {
+            $actionVisibility = [];
+            foreach ($rowActions as $action) {
+                $key     = (string) $action['key'];
+                $allowed = true;
+
+                if ($user && !empty($action['permission'])) {
+                    $ability = (string) $action['permission'];
+                    $allowed = in_array($ability, ['viewAny', 'create', 'export', 'import'], true)
+                        ? $user->can($ability, $record::class)
+                        : $user->can($ability, $record);
+                }
+
+                if ($allowed && isset($action['visible'])) {
+                    $allowed = is_callable($action['visible'])
+                        ? (bool) call_user_func($action['visible'], $record)
+                        : (bool) $action['visible'];
+                }
+
+                $actionVisibility[$key] = $allowed;
+            }
+            $meta['_actions'] = $actionVisibility;
+        }
+
+        $title = $this->resolveRecordTitle($config, $record);
+        if ($title !== null) {
+            $meta['_record_title'] = $title;
+        }
+
+        return $meta;
     }
 
     // ── Internal Helpers ─────────────────────────────────────
@@ -700,11 +851,33 @@ class CrudService
             if (in_array($k, [
                 'rules', 'rules_update', 'ignore_on_save', 'disk', 'directory',
                 'filename', 'visibility', 'delete_old', 'preserve_filename',
-                'auto_handle', 'relationship',
+                'auto_handle', 'relationship', 'help_on_create', 'help_on_edit',
             ], true)) {
                 continue;
             }
             $sanitized[$k] = $v;
+        }
+
+        // Resolve mode-specific help text (`help_on_create` / `help_on_edit`)
+        if ($mode === 'create' && array_key_exists('help_on_create', $field)) {
+            $sanitized['help'] = $field['help_on_create'];
+        } elseif ($mode === 'edit' && array_key_exists('help_on_edit', $field)) {
+            $sanitized['help'] = $field['help_on_edit'];
+        }
+
+        // Derive `required` indicator accurately across create vs edit (`optional_on_update`)
+        $effectiveRules = ($mode === 'edit' && isset($field['rules_update']))
+            ? $field['rules_update']
+            : ($field['rules'] ?? '');
+        $ruleList = is_string($effectiveRules)
+            ? array_values(array_filter(explode('|', $effectiveRules), fn ($r) => $r !== ''))
+            : array_values((array) $effectiveRules);
+        $hasRequiredRule = in_array('required', $ruleList, true);
+
+        if ($mode === 'edit' && ($field['optional_on_update'] ?? false)) {
+            $sanitized['required'] = false;
+        } elseif (!array_key_exists('required', $sanitized) && $hasRequiredRule) {
+            $sanitized['required'] = true;
         }
 
         $type = $field['type'] ?? 'text';
@@ -769,6 +942,16 @@ class CrudService
                 }
             }
 
+            if ($record !== null && ($action['scope'] ?? 'row') !== 'bulk' && isset($action['visible'])) {
+                $isVisible = is_callable($action['visible'])
+                    ? (bool) call_user_func($action['visible'], $record)
+                    : (bool) $action['visible'];
+
+                if (!$isVisible) {
+                    continue;
+                }
+            }
+
             $prepared[] = [
                 'key'     => (string) $action['key'],
                 'label'   => (string) $action['label'],
@@ -801,6 +984,18 @@ class CrudService
         return null;
     }
 
+    /**
+     * Resolve the base index URL path for a resource config without evaluating
+     * lazy filters, stats, or policy action lists.
+     */
+    public function resolveIndexPath(array $config): string
+    {
+        $modelBaseName = isset($config['model']) ? class_basename($config['model']) : 'Record';
+        $routePrefix   = $config['route_prefix'] ?? Str::kebab(Str::plural($modelBaseName));
+
+        return $this->resolveBaseRoute($config, $routePrefix);
+    }
+
     protected function resolveBaseRoute(array $config, string $routePrefix): string
     {
         if (!empty($config['base_route'])) {
@@ -829,8 +1024,13 @@ class CrudService
         return $fallback;
     }
 
-    protected function resolveBreadcrumbs(array $config, string $indexTitle, string $baseRoute, string $context): array
-    {
+    protected function resolveBreadcrumbs(
+        array $config,
+        string $indexTitle,
+        string $baseRoute,
+        string $context,
+        ?string $recordTitle = null,
+    ): array {
         if (isset($config['breadcrumbs']) && is_array($config['breadcrumbs'])) {
             $crumbs = $config['breadcrumbs'];
         } else {
@@ -855,7 +1055,7 @@ class CrudService
         } elseif ($context === 'edit') {
             $crumbs[] = ['title' => 'Edit', 'href' => ''];
         } elseif ($context === 'show') {
-            $crumbs[] = ['title' => 'Details', 'href' => ''];
+            $crumbs[] = ['title' => $recordTitle ?? 'Details', 'href' => ''];
         }
 
         return $crumbs;

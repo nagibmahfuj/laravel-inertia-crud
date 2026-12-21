@@ -20,7 +20,6 @@ Your Laravel React/TypeScript app should include:
 - **lucide-react** — Icons
 - **date-fns** — Date formatting
 - **clsx** & **tailwind-merge** — Class merging
-- **lodash** — Nested object lookup (`get`)
 - **react-day-picker** (v9 / v10) — Calendar and date-range pickers
 
 ---
@@ -102,7 +101,7 @@ php artisan db:seed --class=CrudAdminSeeder
 - **Starter CRUD resources (`--examples=`):**
   - `users` — `UserController` (column or Spatie-aware), `UserPolicy` (with self-delete guard), `Dashboard/Users/{Index,Form,Show}.tsx`, KPI stats, role filter, route registration, and `config/crud.php` permissions.
   - `posts` — Full v2 showcase (`Post` model + migration, `PostController`, `PostPolicy`, `Dashboard/Posts/{Index,Form,Show}.tsx`) featuring `image` auto-upload, `slug`, `rich-text`, `tags`, 2-column `form_sections`, `visible_when`, `SoftDeletes`, inline `toggle`/`status`, declarative `custom_actions`, KPI `stats`, and built-in CSV `import`.
-- **Host app wiring (`--wire-app`):** Idempotently wires `HandleInertiaRequests.php` (`flash` + `NavBuilder`), `app-layout.tsx` (`meta.breadcrumbs` + `sonner` toasts), `app.tsx` (`<Toaster />` + `applyCustomTheme()`), `app-sidebar.tsx` (`useNavGroups()`), and `routes/console.php` (`crud:cleanup-chunks` hourly schedule).
+- **Host app wiring (`--wire-app`):** Idempotently wires `HandleInertiaRequests.php` (`flash` + `NavBuilder`), `app-layout.tsx` (`meta.breadcrumbs` + `sonner` toasts), `app.tsx` (`<Toaster />` + `applyCustomTheme()`), `nav-main.tsx` (group `title` prop + mobile drawer auto-close), `app-sidebar.tsx` (`useNavGroups()`), and `routes/console.php` (`crud:cleanup-chunks` hourly schedule).
 
 Or publish assets individually:
 

@@ -54,6 +54,7 @@ Audits package health and every discovered `CrudController` subclass in your app
 - Native endpoints (`/crud/chunk-upload`, `/crud/options`, `/crud/imports/{id}/status`)
 - Queue connection vs `crud.import.mode` (warns if queued imports are enabled on `sync` driver)
 - Chunk temp directory writability & published React components
+- Frontend prerequisites (required npm packages, 16 shadcn/ui primitives, `HandleInertiaRequests` shared `flash`/`navGroups`, and `<Toaster />` mount in `app.tsx`)
 - Per-controller checks: model class existence, policy registration, `crud.resources` key presence, route registration, and file storage disk validity
 
 ```bash

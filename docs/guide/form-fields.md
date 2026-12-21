@@ -143,8 +143,8 @@ Repeater fields are validated recursively (`variants.*.sku`, `variants.*.price`)
 | --- | --- | --- |
 | `key` / `label` / `type` | `string` | Attribute name, display label, and field renderer type |
 | `rules` / `rules_update` | `string\|array` | Laravel validation rules (supports `Rule` objects and `{id}` unique exclusion) |
-| `required` / `optional_on_update` | `bool` | Marks field required in UI; `optional_on_update` converts `required` → `sometimes` on edit |
-| `placeholder` / `help` | `string` | Input placeholder and helper text shown below the input |
+| `required` / `optional_on_update` | `bool` | Marks field required in UI (auto-derived from `rules` when omitted); `optional_on_update` converts `required` → `sometimes` and clears `*` on edit |
+| `placeholder` / `help` / `help_on_create` / `help_on_edit` | `string` | Input placeholder and helper text (use `help_on_create` / `help_on_edit` for mode-specific hints like password updates) |
 | `section` / `col_span` | `string` / `1\|2` | Groups field into a `form_sections` card and spans 1 or 2 grid columns |
 | `visible_when` | `array` | Conditional display rule (`field` + operator: `equals`, `not_equals`, `in`, `not_in`, `truthy`, `falsy`, `empty`, `not_empty`) |
 | `options` | `array\|Closure` | Static or lazy Closure options for `select` and `radio` (`[['label' => ..., 'value' => ...]]` or `['val' => 'Label']`) |
