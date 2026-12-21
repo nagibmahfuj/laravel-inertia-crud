@@ -419,9 +419,15 @@ Any prop (`title`, `description`, `baseRoute`, `exportRoute`, `importRoute`, `su
 | `with`               | `string[]`     | Eloquent eager-loaded relations                                                           |
 | `with_count`         | `string[]`     | Eloquent `withCount` relations                                                            |
 | `stats`              | `array\|Closure`| KPI `StatCard` array or `fn ($baseQuery) => [...]` rendered above the index table        |
-| `actions`            | `string[]`     | Enabled actions: `'create'`, `'edit'`, `'delete'`, `'show'`, `'export'`, `'import'`       |
-| `custom_actions`     | `array[]`      | Declarative row and bulk actions (`POST {uri}/action/{key}`) with policy & confirm dialog |
-| `row_selection`      | `bool`         | Enable multi-row selection checkboxes and `BulkActions` bar                               |
+| `actions`            | `string[]`     | Enabled actions: `'create'`, `'edit'`, `'duplicate'`, `'delete'`, `'show'`, `'export'`, `'import'` |
+| `custom_actions`     | `array[]`      | Declarative `row`, `bulk`, and `header` actions (`POST {uri}/action/{key}`) with policy, options dropdowns, modal `fields`, & tiered confirmations |
+| `row_selection`      | `bool`         | Enable multi-row selection checkboxes, selected-row CSV export, and `BulkActions` bar     |
+| `bulk_actions_style` | `string`       | Bulk bar style: `'inline'` (default) or `'floating'` (bottom-center elevated pill)        |
+| `row_actions_style`  | `string`       | Row actions layout: `'inline'` (default icon buttons) or `'dropdown'` (`â‹¯` menu)          |
+| `column_header_menu` | `bool`         | Sortable header dropdown (`Asc` / `Desc` / `Hide`, default `true`; `false` for 1-click)   |
+| `sticky_actions`     | `bool`         | Pin the trailing `Actions` column to the right edge on horizontal scroll (default `false`) |
+| `delete_confirm`     | `array\|null`  | Optional tiered delete confirmation (`field`, `confirm_text`, `warning`, custom copy)     |
+| `bulk_force_delete_confirm` | `array\|false` | Tiered confirmation for bulk permanent delete (defaults to typing `DELETE`; set `false` to disable) |
 | `import`             | `array`        | Built-in sync/queued CSV import configuration (`mode`, `strategy`, `columns`, etc.)       |
 | `export_route`       | `string\|null` | Override export URL (auto-resolved when `'export'` is in `actions`)                       |
 | `import_route`       | `string\|null` | Override import URL (auto-resolved when `'import'` is in `actions`)                       |
@@ -693,7 +699,8 @@ Include `'import'` in `actions` and configure `'import'` in `resourceConfig()` â
 
 - **KPI Stats (`stats`):** Add `'stats' => fn ($query) => [['title' => 'Total', 'value' => (clone $query)->count(), 'icon' => 'Package']]` (or override `protected function stats($baseQuery): array`) to render responsive `<StatCard />` metrics above the index table.
 - **Soft Deletes:** Models using `Illuminate\Database\Eloquent\SoftDeletes` automatically gain the trashed filter (`?trashed=with|only`), row/bulk **Restore** & **Delete Permanently** actions, and `BaseCrudPolicy::restore()` / `forceDelete()`.
-- **Declarative Custom Actions (`custom_actions`):** Define `'scope' => 'row' | 'bulk'` actions with `'permission'`, `'confirm'`, `'icon'`, and `'handler' => fn ($recordOrCollection, Request $request) => ...` handled automatically via `POST {uri}/action/{action}`.
+- **Declarative Custom Actions (`custom_actions`):** Define `'scope' => 'row' | 'bulk' | 'header'` actions with `'permission'`, `'visible'`, `'options'` (row submenus / bulk dropdowns), `'fields'` (validated `ActionFormDialog` modals), tiered `'confirm'` (`confirm_text`, `confirm_field`, `warning`), and `'handler' => fn ($target, Request $request, array $validated) => ...` handled automatically via `POST {uri}/action/{action}`.
+- **Configurable Table & Action UX:** Keep the classic inline layout by default or opt into `'bulk_actions_style' => 'floating'`, `'row_actions_style' => 'dropdown'`, `'sticky' => 'left' | 'right'` columns, `'sticky_actions' => true`, `'duplicate'` row cloning, selected-row CSV export (`?ids=...`), and tiered `delete_confirm` per resource or globally in `config/crud.php`.
 - **Modal / Drawer Forms (`form_mode`):** Set `'form_mode' => 'modal'` or `'drawer'` to open create/edit forms directly inside `ResourceIndex` via `X-Crud-Form: 1` without leaving the table.
 - **Auto-Handled `file` & `image` Fields & Async Selects:** Configure `disk`/`directory`/`path_column`/`delete_old` directly on `file`/`image` fields, and use `'options' => fn () => ...` or `'relationship' => ['model' => ..., 'async' => true]` (`GET /crud/options`) for fast searchable selects.
 
@@ -705,9 +712,13 @@ See the [full v2 documentation](https://nagibmahfuj.github.io/laravel-inertia-cr
 
 ```php
 return [
-    'default_separator' => '--',
-    'url_prefix'        => '/dashboard',
-    'max_per_page'      => 100,
+    'default_separator'  => '--',
+    'url_prefix'         => '/dashboard',
+    'max_per_page'       => 100,
+    'bulk_actions_style' => 'inline', // 'inline' (default) | 'floating'
+    'row_actions_style'  => 'inline', // 'inline' (default) | 'dropdown'
+    'column_header_menu' => true,     // true (Asc/Desc/Hide menu) | false (1-click sort)
+    'sticky_actions'     => false,    // false (default) | true (pin Actions column right)
 
     'breadcrumbs' => [
         'root' => [

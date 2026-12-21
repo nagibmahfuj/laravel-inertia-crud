@@ -118,6 +118,10 @@ class CrudServiceProvider extends ServiceProvider
                 Route::post("{$uri}/action/{action}", [$controller, 'handleAction'])->name("{$name}.action");
             }
 
+            if (method_exists($controller, 'duplicate')) {
+                Route::post("{$uri}/{id}/duplicate", [$controller, 'duplicate'])->name("{$name}.duplicate");
+            }
+
             if (method_exists($controller, 'restore')) {
                 Route::post("{$uri}/{id}/restore", [$controller, 'restore'])->name("{$name}.restore");
             }

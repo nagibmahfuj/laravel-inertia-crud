@@ -26,6 +26,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Table & Action UI Defaults
+    |--------------------------------------------------------------------------
+    |
+    | Global defaults for table interactions (all overridable per resource in
+    | CrudController::resourceConfig()).
+    |
+    |  - 'bulk_actions_style' — 'inline' (default) | 'floating'
+    |  - 'row_actions_style'  — 'inline' (default) | 'dropdown'
+    |  - 'column_header_menu' — true (Asc/Desc/Hide menu) | false (1-click sort)
+    |  - 'sticky_actions'     — false (default) | true (pin Actions column right)
+    |
+    */
+    'bulk_actions_style' => 'inline',
+    'row_actions_style'  => 'inline',
+    'column_header_menu' => true,
+    'sticky_actions'     => false,
+
+    /*
+    |--------------------------------------------------------------------------
     | Default Breadcrumbs
     |--------------------------------------------------------------------------
     |

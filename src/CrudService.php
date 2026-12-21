@@ -587,9 +587,13 @@ class CrudService
         ?Model $record = null,
         ?Request $request = null,
     ): array {
-        // Strip any closures from columns before sending to frontend
+        // Strip any closures from columns and normalize sticky flags before sending to frontend
         $columns = array_map(function ($col) {
             unset($col['export_format'], $col['display_format']);
+
+            if (array_key_exists('sticky', $col)) {
+                $col['sticky'] = $this->normalizeStickyValue($col['sticky']);
+            }
 
             return $col;
         }, $config['columns'] ?? []);
@@ -608,6 +612,11 @@ class CrudService
 
             if ($user) {
                 $actions = array_values(array_filter($actions, function ($action) use ($user, $modelClass, $record) {
+                    if ($action === 'duplicate') {
+                        return $user->can('create', $modelClass)
+                            && ($record !== null ? $user->can('view', $record) : $user->can('viewAny', $modelClass));
+                    }
+
                     $ability = match ($action) {
                         'create' => 'create',
                         'edit'   => 'update',
@@ -679,26 +688,45 @@ class CrudService
         $breadcrumbs   = $this->resolveBreadcrumbs($config, $indexTitle, $baseRoute, $context, $recordTitle);
         $importCfg     = $config['import'] ?? [];
 
-        $defaultDirection = strtolower((string) ($config['default_direction'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+        $defaultDirection  = strtolower((string) ($config['default_direction'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+        $bulkActionsStyle  = ($config['bulk_actions_style'] ?? config('crud.bulk_actions_style', 'inline')) === 'floating' ? 'floating' : 'inline';
+        $rowActionsStyle   = ($config['row_actions_style'] ?? config('crud.row_actions_style', 'inline')) === 'dropdown' ? 'dropdown' : 'inline';
+        $columnHeaderMenu  = (bool) ($config['column_header_menu'] ?? config('crud.column_header_menu', true));
+        $stickyActions     = (bool) ($config['sticky_actions'] ?? config('crud.sticky_actions', false));
+        $deleteConfirm     = $this->normalizeConfirmConfig($config['delete_confirm'] ?? null);
+        $bulkForceConfirm  = array_key_exists('bulk_force_delete_confirm', $config)
+            ? ($config['bulk_force_delete_confirm'] === false
+                ? false
+                : $this->normalizeConfirmConfig($config['bulk_force_delete_confirm']))
+            : [
+                'confirm_text' => 'DELETE',
+                'warning'      => 'Permanently deleted records and uploaded files cannot be recovered.',
+            ];
 
         return [
-            'resource_name'         => $resourceName,
-            'resource_plural'       => $resourcePlural,
-            'title'                 => $title,
-            'record_title'          => $recordTitle,
-            'description'           => $config['description'] ?? null,
-            'show_description'      => $config['show_description'] ?? null,
-            'route_prefix'          => $routePrefix,
-            'base_route'            => $baseRoute,
-            'form_mode'             => (string) ($config['form_mode'] ?? 'page'),
-            'form_columns'          => (int) ($config['form_columns'] ?? 1),
-            'form_sections'         => $config['form_sections'] ?? [],
-            'soft_deletes'          => $softDeletes,
-            'soft_delete_abilities' => $softDeleteAbilities,
-            'searchable'            => !empty($config['searchable'] ?? []),
-            'default_sort'          => $config['default_sort'] ?? null,
-            'default_direction'     => $defaultDirection,
-            'max_per_page'          => max(1, (int) config('crud.max_per_page', 100)),
+            'resource_name'             => $resourceName,
+            'resource_plural'           => $resourcePlural,
+            'title'                     => $title,
+            'record_title'              => $recordTitle,
+            'description'               => $config['description'] ?? null,
+            'show_description'          => $config['show_description'] ?? null,
+            'route_prefix'              => $routePrefix,
+            'base_route'                => $baseRoute,
+            'form_mode'                 => (string) ($config['form_mode'] ?? 'page'),
+            'form_columns'              => (int) ($config['form_columns'] ?? 1),
+            'form_sections'             => $config['form_sections'] ?? [],
+            'soft_deletes'              => $softDeletes,
+            'soft_delete_abilities'     => $softDeleteAbilities,
+            'searchable'                => !empty($config['searchable'] ?? []),
+            'default_sort'              => $config['default_sort'] ?? null,
+            'default_direction'         => $defaultDirection,
+            'max_per_page'              => max(1, (int) config('crud.max_per_page', 100)),
+            'bulk_actions_style'        => $bulkActionsStyle,
+            'row_actions_style'         => $rowActionsStyle,
+            'column_header_menu'        => $columnHeaderMenu,
+            'sticky_actions'            => $stickyActions,
+            'delete_confirm'            => $deleteConfirm,
+            'bulk_force_delete_confirm' => $bulkForceConfirm,
             'routes'                => [
                 'index'              => $baseRoute,
                 'create'             => $createRoute,
@@ -789,12 +817,16 @@ class CrudService
                 $can['force_delete'] = $user->can('forceDelete', $record);
             }
 
+            if (in_array('duplicate', $config['actions'] ?? [], true)) {
+                $can['duplicate'] = $user->can('view', $record) && $user->can('create', $record::class);
+            }
+
             $meta['_can'] = $can;
         }
 
         $rowActions = array_filter(
             $config['custom_actions'] ?? [],
-            fn ($a) => ($a['scope'] ?? 'row') !== 'bulk' && !empty($a['key'])
+            fn ($a) => !in_array($a['scope'] ?? 'row', ['bulk', 'header'], true) && !empty($a['key'])
         );
 
         if (!empty($rowActions)) {
@@ -931,6 +963,11 @@ class CrudService
                 continue;
             }
 
+            $scope = (string) ($action['scope'] ?? 'row');
+            if (!in_array($scope, ['row', 'bulk', 'header'], true)) {
+                $scope = 'row';
+            }
+
             if ($user && $modelClass && !empty($action['permission'])) {
                 $ability = (string) $action['permission'];
                 $allowed = in_array($ability, ['viewAny', 'create', 'export', 'import'], true)
@@ -942,7 +979,15 @@ class CrudService
                 }
             }
 
-            if ($record !== null && ($action['scope'] ?? 'row') !== 'bulk' && isset($action['visible'])) {
+            if ($scope === 'header' && isset($action['visible'])) {
+                $isVisible = is_callable($action['visible'])
+                    ? (bool) call_user_func($action['visible'])
+                    : (bool) $action['visible'];
+
+                if (!$isVisible) {
+                    continue;
+                }
+            } elseif ($record !== null && $scope === 'row' && isset($action['visible'])) {
                 $isVisible = is_callable($action['visible'])
                     ? (bool) call_user_func($action['visible'], $record)
                     : (bool) $action['visible'];
@@ -952,19 +997,146 @@ class CrudService
                 }
             }
 
-            $prepared[] = [
+            $defaultVariant = $scope === 'header' || $scope === 'bulk' ? 'outline' : 'ghost';
+            $item           = [
                 'key'     => (string) $action['key'],
                 'label'   => (string) $action['label'],
-                'scope'   => (string) ($action['scope'] ?? 'row'),
+                'scope'   => $scope,
                 'icon'    => $action['icon'] ?? null,
-                'variant' => $action['variant'] ?? 'ghost',
+                'variant' => $action['variant'] ?? $defaultVariant,
                 'method'  => strtolower((string) ($action['method'] ?? 'post')),
                 'url'     => $action['url'] ?? "{$baseRoute}/action/{$action['key']}",
-                'confirm' => $action['confirm'] ?? null,
+                'confirm' => $this->normalizeConfirmConfig($action['confirm'] ?? null),
             ];
+
+            if (!empty($action['options'])) {
+                $normalizedOptions = $this->normalizeActionOptions($action['options']);
+                if (!empty($normalizedOptions)) {
+                    $item['options'] = $normalizedOptions;
+                }
+            }
+
+            if (!empty($action['value_key'])) {
+                $item['value_key'] = (string) $action['value_key'];
+            }
+
+            if (!empty($action['fields']) && is_array($action['fields'])) {
+                $item['fields'] = $this->prepareFieldsForFrontend($action['fields'], 'create');
+                if (!empty($action['modal_title'])) {
+                    $item['modal_title'] = (string) $action['modal_title'];
+                }
+                if (!empty($action['modal_description'])) {
+                    $item['modal_description'] = (string) $action['modal_description'];
+                }
+                if (!empty($action['submit_label'])) {
+                    $item['submit_label'] = (string) $action['submit_label'];
+                }
+                if (!empty($action['modal_columns'])) {
+                    $item['modal_columns'] = (int) $action['modal_columns'] === 2 ? 2 : 1;
+                }
+            }
+
+            $prepared[] = $item;
         }
 
         return $prepared;
+    }
+
+    /**
+     * Normalize action dropdown options (accepts Closure, associative map, or list of option arrays).
+     *
+     * @return array<int, array{label: string, value: string, icon?: string}>
+     */
+    public function normalizeActionOptions(mixed $rawOptions): array
+    {
+        if ($rawOptions instanceof Closure) {
+            $rawOptions = call_user_func($rawOptions);
+        }
+
+        if (!is_array($rawOptions) || empty($rawOptions)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($rawOptions as $k => $v) {
+            if (is_array($v) && array_key_exists('value', $v)) {
+                $opt = [
+                    'label' => (string) ($v['label'] ?? $v['value']),
+                    'value' => (string) $v['value'],
+                ];
+                if (!empty($v['icon']) && is_string($v['icon'])) {
+                    $opt['icon'] = $v['icon'];
+                }
+                $normalized[] = $opt;
+            } elseif (is_scalar($v)) {
+                $normalized[] = [
+                    'label' => (string) $v,
+                    'value' => (string) $k,
+                ];
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Normalize destructive/action confirmation configs supporting snake_case and camelCase keys.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function normalizeConfirmConfig(mixed $confirm): ?array
+    {
+        if (!is_array($confirm) || empty($confirm)) {
+            return null;
+        }
+
+        $normalized = [];
+
+        if (!empty($confirm['title'])) {
+            $normalized['title'] = (string) $confirm['title'];
+        }
+        if (!empty($confirm['description'])) {
+            $normalized['description'] = (string) $confirm['description'];
+        }
+
+        $confirmLabel = $confirm['confirm_label'] ?? $confirm['confirmLabel'] ?? null;
+        if (!empty($confirmLabel)) {
+            $normalized['confirmLabel'] = (string) $confirmLabel;
+        }
+
+        $confirmText = $confirm['confirm_text'] ?? $confirm['confirmText'] ?? null;
+        if ($confirmText !== null && $confirmText !== '') {
+            $normalized['confirm_text'] = (string) $confirmText;
+        }
+
+        $confirmField = $confirm['confirm_field'] ?? $confirm['confirmField'] ?? $confirm['field'] ?? null;
+        if ($confirmField !== null && $confirmField !== '') {
+            $normalized['confirm_field'] = (string) $confirmField;
+        }
+
+        $confirmPlaceholder = $confirm['confirm_placeholder'] ?? $confirm['confirmPlaceholder'] ?? null;
+        if ($confirmPlaceholder !== null && $confirmPlaceholder !== '') {
+            $normalized['confirm_placeholder'] = (string) $confirmPlaceholder;
+        }
+
+        if (!empty($confirm['warning'])) {
+            $normalized['warning'] = (string) $confirm['warning'];
+        }
+
+        return !empty($normalized) ? $normalized : null;
+    }
+
+    protected function normalizeStickyValue(mixed $sticky): string|false
+    {
+        if ($sticky === true || $sticky === 'left') {
+            return 'left';
+        }
+
+        if ($sticky === 'right') {
+            return 'right';
+        }
+
+        return false;
     }
 
     protected function resolveImportFormatUrl(array $config, string $routePrefix, string $baseRoute): ?string

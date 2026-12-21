@@ -43,6 +43,7 @@ export interface ColumnConfig {
     className?: string;
     default_hidden?: boolean;
     hideable?: boolean;
+    sticky?: 'left' | 'right' | false;
     currency?: string;
     locale?: string;
     max_length?: number;
@@ -169,11 +170,32 @@ export interface RowPermissions {
     delete?: boolean;
     restore?: boolean;
     force_delete?: boolean;
+    duplicate?: boolean;
 }
 
 export interface SoftDeleteAbilities {
     restore: boolean;
     force_delete: boolean;
+}
+
+export interface ConfirmConfig {
+    title?: string;
+    description?: string;
+    confirmLabel?: string;
+    confirm_label?: string;
+    confirm_text?: string | null;
+    confirmText?: string | null;
+    confirm_field?: string | null;
+    confirmField?: string | null;
+    confirm_placeholder?: string | null;
+    confirmPlaceholder?: string | null;
+    warning?: string | null;
+}
+
+export interface ActionOptionConfig {
+    label: string;
+    value: string;
+    icon?: string | null;
 }
 
 export interface StatItem {
@@ -187,16 +209,19 @@ export interface StatItem {
 export interface CustomActionConfig {
     key: string;
     label: string;
-    scope: 'row' | 'bulk';
+    scope: 'row' | 'bulk' | 'header';
     icon?: string | null;
     variant?: 'default' | 'outline' | 'secondary' | 'ghost' | 'destructive';
     method?: 'post' | 'put' | 'patch' | 'delete' | 'get';
     url: string;
-    confirm?: {
-        title?: string;
-        description?: string;
-        confirmLabel?: string;
-    } | null;
+    confirm?: ConfirmConfig | null;
+    options?: ActionOptionConfig[];
+    value_key?: string | null;
+    fields?: FieldConfig[];
+    modal_title?: string | null;
+    modal_description?: string | null;
+    submit_label?: string | null;
+    modal_columns?: 1 | 2;
 }
 
 export interface ImportProgressState {
@@ -235,6 +260,12 @@ export interface ResourceMeta {
     default_sort?: string | null;
     default_direction?: 'asc' | 'desc';
     max_per_page?: number;
+    bulk_actions_style?: 'inline' | 'floating';
+    row_actions_style?: 'inline' | 'dropdown';
+    column_header_menu?: boolean;
+    sticky_actions?: boolean;
+    delete_confirm?: ConfirmConfig | null;
+    bulk_force_delete_confirm?: ConfirmConfig | false | null;
     routes?: ResourceRoutes;
     breadcrumbs?: CrudBreadcrumbItem[];
     columns: ColumnConfig[];

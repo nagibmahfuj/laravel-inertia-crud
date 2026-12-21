@@ -31,6 +31,7 @@ Configure table presentation, column visibility, CSV export formatting, relation
 | `className` | `string` | Optional Tailwind classes applied to `<th>` and `<td>` |
 | `default_hidden` | `bool` | Hide column by default until toggled on in the **Columns** menu |
 | `hideable` | `bool` | Set `false` to prevent hiding this column (default `true`) |
+| `sticky` | `'left'\|'right'\|bool` | Pin this column horizontally on wide tables (`true` aliases `'left'`; off by default). Place `'left'`-pinned columns at the beginning of `columns` and `'right'`-pinned columns at the end |
 | `currency` / `locale` | `string` | Formatting options for `type => 'currency'` (e.g. `'USD'`, `'en-US'`) |
 | `true_label` / `false_label` | `string` | Custom labels for `type => 'boolean'` (defaults to `Active`/`Inactive` for `active`/`is_active` keys and `Yes`/`No` otherwise) |
 | `max_length` | `int` | Character limit for `type => 'truncate'` (default `40`) |
@@ -57,11 +58,13 @@ Configure table presentation, column visibility, CSV export formatting, relation
 | `datetime` | Localized date & time string | — |
 | `image` | Thumbnail preview (supports full `http(s)://`, `/`, and `/storage/` paths) | — |
 
-### Column Visibility Toggle
+### Column Visibility, Header Menus & Sticky Columns
 
-`DataTable` automatically renders a **Columns** visibility menu in the top-right toolbar (while **Rows per page** lives in the bottom pagination bar), persisted per resource in `localStorage` (`crud:cols:{route_prefix}`):
+`DataTable` automatically renders a **Columns** visibility menu in the top-right toolbar (while **Rows per page** and numbered ellipsis pagination live in the bottom footer), persisted per resource in `localStorage` (`crud:cols:{route_prefix}`):
 - Set `'default_hidden' => true` on secondary columns to hide them by default on wide tables.
 - Set `'hideable' => false` on critical columns that should always remain visible.
+- Sortable column headers render a compact **Asc / Desc / Hide** menu by default (`column_header_menu => true`); set `'column_header_menu' => false` per resource or in `config/crud.php` to restore 1-click toggle sorting.
+- Set `'sticky' => 'left'` (or `'sticky' => true`) on primary identifier columns and `'sticky_actions' => true` to pin columns cleanly during horizontal scroll (when `'row_selection' => true`, the selection checkbox auto-pins alongside `'left'`-pinned columns).
 
 ---
 

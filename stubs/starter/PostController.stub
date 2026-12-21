@@ -22,15 +22,18 @@ class PostController extends CrudController
             'per_page'          => 15,
             'default_sort'      => 'id',
             'default_direction' => 'desc',
-            'searchable'        => ['title', 'slug', 'excerpt'],
-            'row_selection'     => true,
-            'form_columns'      => 2,
-            'form_sections'     => [
+            'searchable'         => ['title', 'slug', 'excerpt'],
+            'row_selection'      => true,
+            'bulk_actions_style' => 'floating',
+            'row_actions_style'  => 'dropdown',
+            'sticky_actions'     => true,
+            'form_columns'       => 2,
+            'form_sections'      => [
                 'Basic'   => ['title' => 'Basic Information', 'description' => 'Title, URL slug, and publishing status.', 'columns' => 2],
                 'Media'   => ['title' => 'Cover Image & Tags', 'columns' => 2],
                 'Content' => ['title' => 'Post Content', 'columns' => 1],
             ],
-            'actions' => ['create', 'edit', 'delete', 'show', 'export', 'import'],
+            'actions' => ['create', 'edit', 'duplicate', 'delete', 'show', 'export', 'import'],
 
             'stats' => fn ($query) => [
                 [
@@ -51,6 +54,40 @@ class PostController extends CrudController
             ],
 
             'custom_actions' => [
+                [
+                    'key'               => 'quick_draft',
+                    'label'             => 'Quick Draft',
+                    'scope'             => 'header',
+                    'icon'              => 'FilePlus2',
+                    'variant'           => 'outline',
+                    'permission'        => 'create',
+                    'modal_title'       => 'Create Quick Draft',
+                    'modal_description' => 'Capture a post idea immediately without leaving the table.',
+                    'submit_label'      => 'Save Draft',
+                    'fields'            => [
+                        ['key' => 'title',   'label' => 'Title',   'type' => 'text',     'rules' => 'required|string|max:255'],
+                        ['key' => 'excerpt', 'label' => 'Excerpt', 'type' => 'textarea', 'rules' => 'nullable|string|max:500'],
+                    ],
+                    'handler' => function ($_, Request $request, array $validated) {
+                        $baseSlug  = Str::slug($validated['title']) ?: 'post';
+                        $candidate = $baseSlug;
+                        $counter   = 2;
+
+                        while (Post::withTrashed()->where('slug', $candidate)->exists()) {
+                            $candidate = "{$baseSlug}-{$counter}";
+                            $counter++;
+                        }
+
+                        Post::create([
+                            'title'   => $validated['title'],
+                            'slug'    => $candidate,
+                            'status'  => 'draft',
+                            'excerpt' => $validated['excerpt'] ?? null,
+                        ]);
+
+                        return back()->with('success', "Draft \"{$validated['title']}\" created.");
+                    },
+                ],
                 [
                     'key'        => 'publish',
                     'label'      => 'Publish',
@@ -73,19 +110,47 @@ class PostController extends CrudController
                     },
                 ],
                 [
-                    'key'        => 'publish_selected',
-                    'label'      => 'Publish Selected',
+                    'key'        => 'set_status',
+                    'label'      => 'Status',
+                    'scope'      => 'row',
+                    'icon'       => 'CircleArrowUp',
+                    'permission' => 'update',
+                    'value_key'  => 'status',
+                    'options'    => [
+                        ['label' => 'Draft',     'value' => 'draft',     'icon' => 'FileEdit'],
+                        ['label' => 'Published', 'value' => 'published', 'icon' => 'CheckCircle'],
+                        ['label' => 'Archived',  'value' => 'archived',  'icon' => 'Archive'],
+                    ],
+                    'handler' => function (Post $post, Request $request) {
+                        $status = (string) $request->input('value');
+                        $post->update([
+                            'status'       => $status,
+                            'published_at' => $status === 'published' ? ($post->published_at ?? now()) : $post->published_at,
+                        ]);
+
+                        return back()->with('success', "Updated \"{$post->title}\" to {$status}.");
+                    },
+                ],
+                [
+                    'key'        => 'update_status',
+                    'label'      => 'Update Status',
                     'scope'      => 'bulk',
-                    'icon'       => 'CheckCircle',
+                    'icon'       => 'CircleArrowUp',
                     'variant'    => 'outline',
                     'permission' => 'update',
-                    'handler'    => function ($records, Request $request) {
+                    'options'    => [
+                        ['label' => 'Draft',     'value' => 'draft',     'icon' => 'FileEdit'],
+                        ['label' => 'Published', 'value' => 'published', 'icon' => 'CheckCircle'],
+                        ['label' => 'Archived',  'value' => 'archived',  'icon' => 'Archive'],
+                    ],
+                    'handler' => function ($records, Request $request) {
+                        $status = (string) $request->input('value');
                         $records->each(fn (Post $post) => $post->update([
-                            'status'       => 'published',
-                            'published_at' => $post->published_at ?? now(),
+                            'status'       => $status,
+                            'published_at' => $status === 'published' ? ($post->published_at ?? now()) : $post->published_at,
                         ]));
 
-                        return back()->with('success', "{$records->count()} post(s) published.");
+                        return back()->with('success', "{$records->count()} post(s) updated to {$status}.");
                     },
                 ],
             ],
@@ -113,8 +178,8 @@ class PostController extends CrudController
             ],
 
             'columns' => [
+                ['key' => 'title',       'label' => 'Title',    'sortable' => true,  'type' => 'truncate', 'max_length' => 40, 'sticky' => 'left'],
                 ['key' => 'cover_path',  'label' => 'Cover',    'sortable' => false, 'type' => 'image'],
-                ['key' => 'title',       'label' => 'Title',    'sortable' => true,  'type' => 'truncate', 'max_length' => 40],
                 ['key' => 'slug',        'label' => 'Slug',     'sortable' => true,  'type' => 'copyable', 'default_hidden' => true],
                 ['key' => 'status',      'label' => 'Status',   'sortable' => true,  'type' => 'status'],
                 ['key' => 'is_featured', 'label' => 'Featured', 'sortable' => true,  'type' => 'toggle'],

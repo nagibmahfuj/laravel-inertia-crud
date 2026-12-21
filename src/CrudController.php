@@ -6,6 +6,7 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 /**
@@ -454,6 +455,95 @@ abstract class CrudController extends Controller
             ->with('success', "{$count} {$label}(s) permanently deleted.");
     }
 
+    /**
+     * Hook called after replicating a model in duplicate(), before saving.
+     * Override in sub-controllers to customize cloned attributes (e.g., reset status or unique codes).
+     */
+    protected function prepareDuplicate($replica, $original): void
+    {
+        $attrs = $replica->getAttributes();
+
+        if (isset($attrs['title']) && is_string($attrs['title']) && $attrs['title'] !== '') {
+            $replica->setAttribute('title', $attrs['title'] . ' (Copy)');
+        } elseif (isset($attrs['name']) && is_string($attrs['name']) && $attrs['name'] !== '') {
+            $replica->setAttribute('name', $attrs['name'] . ' (Copy)');
+        }
+
+        if (isset($attrs['slug']) && is_string($attrs['slug']) && $attrs['slug'] !== '') {
+            $baseSlug   = preg_replace('/-copy(-\d+)?$/', '', $attrs['slug']) ?: $attrs['slug'];
+            $candidate  = "{$baseSlug}-copy";
+            $counter    = 2;
+            $modelClass = $original::class;
+
+            $exists = function (string $slug) use ($modelClass): bool {
+                $q = method_exists($modelClass, 'withTrashed')
+                    ? $modelClass::withTrashed()
+                    : $modelClass::query();
+
+                return $q->where('slug', $slug)->exists();
+            };
+
+            while ($exists($candidate)) {
+                $candidate = "{$baseSlug}-copy-{$counter}";
+                $counter++;
+            }
+
+            $replica->setAttribute('slug', $candidate);
+        }
+
+        if (in_array('created_by', $replica->getFillable(), true)) {
+            $replica->created_by = Auth::id();
+        }
+        if (in_array('updated_by', $replica->getFillable(), true)) {
+            $replica->updated_by = Auth::id();
+        }
+    }
+
+    /**
+     * Duplicate an existing record when `'duplicate'` is enabled in `resourceConfig()['actions']`.
+     */
+    public function duplicate(int|string $id)
+    {
+        $config = $this->resourceConfig();
+
+        if (!in_array('duplicate', $config['actions'] ?? [], true)) {
+            abort(403, 'Duplicate is not enabled for this resource.');
+        }
+
+        $original = (new $config['model'])->findOrFail($id);
+
+        $this->authorize('view', $original);
+        $this->authorize('create', $config['model']);
+
+        // Exclude user-configured attributes and uploaded file columns so clones don't share deletable files
+        $fileColumns = [];
+        foreach ($config['fields'] ?? [] as $field) {
+            if (in_array($field['type'] ?? '', ['file', 'image', 'chunked-file'], true)) {
+                if (!empty($field['path_column'])) {
+                    $fileColumns[] = (string) $field['path_column'];
+                } elseif (!empty($field['key'])) {
+                    $fileColumns[] = (string) $field['key'];
+                }
+                if (!empty($field['name_column'])) {
+                    $fileColumns[] = (string) $field['name_column'];
+                }
+                if (!empty($field['size_column'])) {
+                    $fileColumns[] = (string) $field['size_column'];
+                }
+            }
+        }
+
+        $except  = array_values(array_unique(array_merge((array) ($config['duplicate_except'] ?? []), $fileColumns)));
+        $replica = $original->replicate($except);
+
+        $this->prepareDuplicate($replica, $original);
+
+        $replica->save();
+
+        return $this->redirectAfterMutation(request(), $config, true)
+            ->with('success', ($config['resource_name'] ?? 'Record') . ' duplicated successfully.');
+    }
+
     // ── Declarative Custom Actions ────────────────────────────
 
     public function handleAction(Request $request, string $action)
@@ -469,27 +559,62 @@ abstract class CrudController extends Controller
         $modelClass = $config['model'];
         $permission = $actionDef['permission'] ?? null;
 
-        if ($scope === 'bulk') {
+        if ($scope === 'header') {
+            if ($permission) {
+                $ability = (string) $permission;
+                if (in_array($ability, ['viewAny', 'create', 'export', 'import'], true)) {
+                    $this->authorize($ability, $modelClass);
+                } else {
+                    $this->authorize($ability, new $modelClass());
+                }
+            }
+            $target = null;
+        } elseif ($scope === 'bulk') {
             $validated = $request->validate([
                 'ids'   => ['required', 'array', 'min:1'],
                 'ids.*' => ['required'],
             ]);
             $records = (new $modelClass)->newQuery()->whereKey($validated['ids'])->get();
+
+            if ($permission) {
+                foreach ($records as $record) {
+                    $this->authorize((string) $permission, $record);
+                }
+            }
+            $target = $records;
         } else {
             $validated = $request->validate([
                 'id' => ['required'],
             ]);
-            $records = collect([(new $modelClass)->newQuery()->findOrFail($validated['id'])]);
+            $record = (new $modelClass)->newQuery()->findOrFail($validated['id']);
+
+            if ($permission) {
+                $this->authorize((string) $permission, $record);
+            }
+            $target = $record;
         }
 
-        if ($permission) {
-            foreach ($records as $record) {
-                $this->authorize((string) $permission, $record);
+        // Validate option dropdown value when action defines `options`
+        if (!empty($actionDef['options'])) {
+            $options = $this->crud->normalizeActionOptions($actionDef['options']);
+            if (!empty($options)) {
+                $allowedValues = array_column($options, 'value');
+                $request->validate([
+                    'value' => ['required', 'string', Rule::in($allowedValues)],
+                ]);
             }
         }
 
-        $target   = $scope === 'bulk' ? $records : $records->first();
-        $response = call_user_func($actionDef['handler'], $target, $request);
+        // Validate action modal form fields when action defines `fields`
+        $validatedFields = [];
+        if (!empty($actionDef['fields']) && is_array($actionDef['fields'])) {
+            $actionFields    = $actionDef['fields'];
+            $rules           = $this->crud->buildValidationRules($actionFields, $scope === 'row' ? $target : null, 'create', '', $request);
+            $attributes      = $this->crud->buildValidationAttributes($actionFields);
+            $validatedFields = $request->validate($rules, [], $attributes);
+        }
+
+        $response = call_user_func($actionDef['handler'], $target, $request, $validatedFields);
 
         if ($response !== null) {
             return $response;
@@ -510,8 +635,21 @@ abstract class CrudController extends Controller
 
         $this->authorize('export', $config['model']);
 
-        $query    = $this->baseQuery();
-        $query    = $this->crud->buildIndexQuery($query, $request, $config);
+        $query = $this->baseQuery();
+        $query = $this->crud->buildIndexQuery($query, $request, $config);
+
+        // Optional selected-row export (`?ids=1,2,3` or `?ids[]=1&ids[]=2`)
+        $rawIds = $request->input('ids');
+        if ($rawIds !== null && $rawIds !== '' && $rawIds !== []) {
+            $ids = is_array($rawIds)
+                ? array_values(array_filter(array_map('trim', array_map('strval', $rawIds)), fn ($v) => $v !== ''))
+                : array_values(array_filter(array_map('trim', explode(',', (string) $rawIds)), fn ($v) => $v !== ''));
+
+            if (!empty($ids)) {
+                $query->whereKey($ids);
+            }
+        }
+
         $filename = ($config['route_prefix'] ?? 'export') . '-' . date('Y-m-d') . '.csv';
 
         return $this->crud->exportCsv($query, $config['columns'] ?? [], $filename);

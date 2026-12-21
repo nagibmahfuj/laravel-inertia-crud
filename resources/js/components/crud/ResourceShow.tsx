@@ -1,3 +1,4 @@
+import { ActionFormDialog } from '@/components/crud/ActionFormDialog';
 import { ConfirmDialog } from '@/components/crud/ConfirmDialog';
 import { CopyButton } from '@/components/crud/CopyButton';
 import { PageHeader } from '@/components/crud/PageHeader';
@@ -15,6 +16,7 @@ import {
     humanizeLabel,
     renderMarkdownSafe,
     resolveBooleanLabels,
+    resolveConfirmText,
     resolveNestedValue,
     resolveRecordLabel,
     resolveStorageUrl,
@@ -23,8 +25,17 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Head, Link, router } from '@inertiajs/react';
 import {
+    Check,
+    ChevronDown,
+    Copy,
     Download,
     ExternalLink,
     ImageOff,
@@ -330,9 +341,21 @@ export default function ResourceShow<
         | Record<string, boolean>
         | undefined;
 
+    const [pendingActionForm, setPendingActionForm] =
+        useState<CustomActionConfig | null>(null);
+    const [pendingOptionConfirm, setPendingOptionConfirm] = useState<{
+        action: CustomActionConfig;
+        value: string;
+        optionLabel: string;
+    } | null>(null);
+
     const canEdit =
         actions.includes('edit') &&
         (rowCan?.update ?? true) &&
+        Boolean(effectiveBaseRoute);
+    const canDuplicate =
+        actions.includes('duplicate') &&
+        (rowCan?.duplicate ?? true) &&
         Boolean(effectiveBaseRoute);
     const canDelete =
         actions.includes('delete') &&
@@ -349,18 +372,22 @@ export default function ResourceShow<
         Boolean(effectiveBaseRoute);
 
     const rowCustomActions = (meta.custom_actions ?? []).filter(
-        (a) => a.scope !== 'bulk' && rowActionVis?.[a.key] !== false,
+        (a) => a.scope === 'row' && rowActionVis?.[a.key] !== false,
     );
 
-    const executeCustomAction = (action: CustomActionConfig) => {
+    const executeCustomAction = (
+        action: CustomActionConfig,
+        extraPayload?: Record<string, any>,
+    ) => {
         const resolvedUrl = action.url.replace('{id}', String(record.id));
         const method = action.method ?? 'post';
+        const payload = { id: record.id, ...(extraPayload ?? {}) };
         if (method === 'get') {
-            router.get(resolvedUrl, { id: record.id }, { preserveScroll: true });
+            router.get(resolvedUrl, payload, { preserveScroll: true });
         } else {
             router.visit(resolvedUrl, {
                 method: method as any,
-                data: { id: record.id },
+                data: payload,
                 preserveScroll: true,
             });
         }
@@ -441,6 +468,131 @@ export default function ResourceShow<
                     {!isTrashed &&
                         rowCustomActions.map((action) => {
                             const Icon = resolveLucideIcon(action.icon);
+                            const hasFields =
+                                Array.isArray(action.fields) &&
+                                action.fields.length > 0;
+                            const hasOptions =
+                                !hasFields &&
+                                Array.isArray(action.options) &&
+                                action.options.length > 0;
+
+                            if (hasFields) {
+                                return (
+                                    <Button
+                                        key={action.key}
+                                        type="button"
+                                        variant={
+                                            action.variant === 'ghost'
+                                                ? 'outline'
+                                                : (action.variant ?? 'outline')
+                                        }
+                                        size="sm"
+                                        className="cursor-pointer"
+                                        onClick={() =>
+                                            setPendingActionForm(action)
+                                        }
+                                    >
+                                        {Icon && (
+                                            <Icon
+                                                className="mr-1.5 h-4 w-4"
+                                                aria-hidden="true"
+                                            />
+                                        )}
+                                        {action.label}
+                                    </Button>
+                                );
+                            }
+
+                            if (hasOptions) {
+                                const currentVal = action.value_key
+                                    ? String(
+                                          resolveNestedValue(
+                                              record,
+                                              action.value_key,
+                                          ) ?? '',
+                                      )
+                                    : null;
+                                return (
+                                    <DropdownMenu key={action.key}>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button
+                                                type="button"
+                                                variant={
+                                                    action.variant === 'ghost'
+                                                        ? 'outline'
+                                                        : (action.variant ??
+                                                          'outline')
+                                                }
+                                                size="sm"
+                                                className="cursor-pointer gap-1.5"
+                                            >
+                                                {Icon && (
+                                                    <Icon
+                                                        className="h-4 w-4"
+                                                        aria-hidden="true"
+                                                    />
+                                                )}
+                                                <span>{action.label}</span>
+                                                <ChevronDown
+                                                    className="h-3.5 w-3.5 opacity-60"
+                                                    aria-hidden="true"
+                                                />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end">
+                                            {action.options!.map((opt) => {
+                                                const OptIcon =
+                                                    resolveLucideIcon(opt.icon);
+                                                const isCurrent =
+                                                    currentVal !== null &&
+                                                    currentVal === opt.value;
+                                                return (
+                                                    <DropdownMenuItem
+                                                        key={opt.value}
+                                                        className="cursor-pointer gap-2"
+                                                        onSelect={() => {
+                                                            if (action.confirm) {
+                                                                setPendingOptionConfirm(
+                                                                    {
+                                                                        action,
+                                                                        value: opt.value,
+                                                                        optionLabel:
+                                                                            opt.label,
+                                                                    },
+                                                                );
+                                                            } else {
+                                                                executeCustomAction(
+                                                                    action,
+                                                                    {
+                                                                        value: opt.value,
+                                                                    },
+                                                                );
+                                                            }
+                                                        }}
+                                                    >
+                                                        {OptIcon && (
+                                                            <OptIcon
+                                                                className="text-muted-foreground h-3.5 w-3.5"
+                                                                aria-hidden="true"
+                                                            />
+                                                        )}
+                                                        <span className="flex-1">
+                                                            {opt.label}
+                                                        </span>
+                                                        {isCurrent && (
+                                                            <Check
+                                                                className="text-primary h-3.5 w-3.5"
+                                                                aria-hidden="true"
+                                                            />
+                                                        )}
+                                                    </DropdownMenuItem>
+                                                );
+                                            })}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                );
+                            }
+
                             const trigger = (
                                 <Button
                                     key={action.key}
@@ -483,7 +635,21 @@ export default function ResourceShow<
                                         }
                                         confirmLabel={
                                             action.confirm.confirmLabel ??
+                                            action.confirm.confirm_label ??
                                             action.label
+                                        }
+                                        confirmText={resolveConfirmText(
+                                            action.confirm,
+                                            record,
+                                        )}
+                                        confirmPlaceholder={
+                                            action.confirm
+                                                .confirm_placeholder ??
+                                            action.confirm.confirmPlaceholder ??
+                                            undefined
+                                        }
+                                        warning={
+                                            action.confirm.warning ?? undefined
                                         }
                                         variant={
                                             action.variant === 'destructive'
@@ -542,6 +708,21 @@ export default function ResourceShow<
                                     title={`Permanently delete ${targetDisplay}?`}
                                     description="This action cannot be undone and will delete associated files."
                                     confirmLabel="Delete Permanently"
+                                    confirmText={resolveConfirmText(
+                                        meta.delete_confirm,
+                                        record,
+                                    )}
+                                    confirmPlaceholder={
+                                        meta.delete_confirm
+                                            ?.confirm_placeholder ??
+                                        meta.delete_confirm
+                                            ?.confirmPlaceholder ??
+                                        undefined
+                                    }
+                                    warning={
+                                        meta.delete_confirm?.warning ??
+                                        undefined
+                                    }
                                     onConfirm={() =>
                                         router.delete(
                                             `${effectiveBaseRoute}/${record.id}/force`,
@@ -552,6 +733,25 @@ export default function ResourceShow<
                         </>
                     ) : (
                         <>
+                            {canDuplicate && effectiveBaseRoute && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="cursor-pointer"
+                                    onClick={() =>
+                                        router.post(
+                                            `${effectiveBaseRoute}/${record.id}/duplicate`,
+                                        )
+                                    }
+                                >
+                                    <Copy
+                                        className="mr-1.5 h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                    Make a copy
+                                </Button>
+                            )}
                             {canEdit && effectiveBaseRoute && (
                                 <Button
                                     type="button"
@@ -590,17 +790,38 @@ export default function ResourceShow<
                                         </Button>
                                     }
                                     title={
-                                        softDeletes
+                                        meta.delete_confirm?.title ??
+                                        (softDeletes
                                             ? `Move ${targetDisplay} to trash?`
-                                            : `Delete ${targetDisplay}?`
+                                            : `Delete ${targetDisplay}?`)
                                     }
                                     description={
-                                        softDeletes
+                                        meta.delete_confirm?.description ??
+                                        (softDeletes
                                             ? `This ${resourceName.toLowerCase()} will be moved to trash and can be restored later.`
-                                            : 'This action cannot be undone.'
+                                            : 'This action cannot be undone.')
                                     }
                                     confirmLabel={
-                                        softDeletes ? 'Move to Trash' : 'Delete'
+                                        meta.delete_confirm?.confirmLabel ??
+                                        meta.delete_confirm?.confirm_label ??
+                                        (softDeletes
+                                            ? 'Move to Trash'
+                                            : 'Delete')
+                                    }
+                                    confirmText={resolveConfirmText(
+                                        meta.delete_confirm,
+                                        record,
+                                    )}
+                                    confirmPlaceholder={
+                                        meta.delete_confirm
+                                            ?.confirm_placeholder ??
+                                        meta.delete_confirm
+                                            ?.confirmPlaceholder ??
+                                        undefined
+                                    }
+                                    warning={
+                                        meta.delete_confirm?.warning ??
+                                        undefined
                                     }
                                     onConfirm={() =>
                                         router.delete(
@@ -651,6 +872,63 @@ export default function ResourceShow<
 
                 {children}
             </div>
+
+            {pendingOptionConfirm && (
+                <ConfirmDialog
+                    open={true}
+                    onOpenChange={(open) => {
+                        if (!open) setPendingOptionConfirm(null);
+                    }}
+                    title={
+                        pendingOptionConfirm.action.confirm?.title ??
+                        `${pendingOptionConfirm.action.label}: ${pendingOptionConfirm.optionLabel}?`
+                    }
+                    description={
+                        pendingOptionConfirm.action.confirm?.description ??
+                        'Are you sure you want to continue?'
+                    }
+                    confirmLabel={
+                        pendingOptionConfirm.action.confirm?.confirmLabel ??
+                        pendingOptionConfirm.action.confirm?.confirm_label ??
+                        pendingOptionConfirm.action.label
+                    }
+                    confirmText={resolveConfirmText(
+                        pendingOptionConfirm.action.confirm,
+                        record,
+                    )}
+                    confirmPlaceholder={
+                        pendingOptionConfirm.action.confirm
+                            ?.confirm_placeholder ??
+                        pendingOptionConfirm.action.confirm
+                            ?.confirmPlaceholder ??
+                        undefined
+                    }
+                    warning={
+                        pendingOptionConfirm.action.confirm?.warning ??
+                        undefined
+                    }
+                    variant={
+                        pendingOptionConfirm.action.variant === 'destructive'
+                            ? 'destructive'
+                            : 'default'
+                    }
+                    onConfirm={() =>
+                        executeCustomAction(pendingOptionConfirm.action, {
+                            value: pendingOptionConfirm.value,
+                        })
+                    }
+                />
+            )}
+
+            <ActionFormDialog
+                open={Boolean(pendingActionForm)}
+                onOpenChange={(open) => {
+                    if (!open) setPendingActionForm(null);
+                }}
+                action={pendingActionForm}
+                targetId={record.id}
+                recordLabel={recordLabel}
+            />
         </>
     );
 }

@@ -1,7 +1,9 @@
+import { ActionFormDialog } from '@/components/crud/ActionFormDialog';
 import { BulkActions } from '@/components/crud/BulkActions';
 import { ConfirmDialog } from '@/components/crud/ConfirmDialog';
 import { CopyButton } from '@/components/crud/CopyButton';
 import { DataTable, type DataTableColumn } from '@/components/crud/DataTable';
+import { DataTableColumnHeader } from '@/components/crud/DataTableColumnHeader';
 import { ExportButton } from '@/components/crud/ExportButton';
 import { FileImport } from '@/components/crud/FileImport';
 import { FilterBar } from '@/components/crud/FilterBar';
@@ -25,6 +27,7 @@ import {
     getCsrfToken,
     humanizeLabel,
     resolveBooleanLabels,
+    resolveConfirmText,
     resolveNestedValue,
     resolveRecordLabel,
     resolveStorageUrl,
@@ -44,23 +47,28 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuSub,
+    DropdownMenuSubContent,
+    DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 import { Head, Link, router } from '@inertiajs/react';
 import {
-    ArrowDown,
-    ArrowUp,
-    ArrowUpDown,
     Check,
+    ChevronDown,
     ChevronsUpDown,
+    Copy,
     Download,
     ExternalLink,
     Eye,
     ImageOff,
     Inbox,
     Loader2,
+    Minus,
+    MoreHorizontal,
     Pencil,
     Plus,
     RotateCcw,
@@ -72,7 +80,28 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 
 export type { ColumnConfig, ResourceIndexProps, ResourceMeta };
 
-const ROW_ACTIONS = ['show', 'edit', 'delete'] as const;
+const ROW_ACTIONS = ['show', 'edit', 'duplicate', 'delete'] as const;
+
+const TABLE_CHECKBOX_CLASS =
+    'cursor-pointer data-[state=unchecked]:border-muted-foreground/45 data-[state=unchecked]:bg-background/80 dark:data-[state=unchecked]:border-muted-foreground/60 dark:data-[state=unchecked]:bg-background/50';
+
+interface PendingConfirmState {
+    title: string;
+    description: string;
+    confirmLabel: string;
+    variant: 'default' | 'destructive';
+    confirmText?: string | null;
+    confirmPlaceholder?: string;
+    warning?: string | null;
+    onConfirm: () => void | Promise<void>;
+}
+
+interface PendingActionFormState {
+    action: CustomActionConfig;
+    targetId?: string | number | null;
+    selectedIds?: (string | number)[];
+    recordLabel?: string | null;
+}
 
 const STATUS_DOT_MAP: Record<string, string> = {
     success: 'bg-emerald-500',
@@ -97,7 +126,7 @@ function ThumbnailImage({ src, alt }: { src: string; alt: string }) {
     if (failed) {
         return (
             <div
-                className="bg-muted/60 text-muted-foreground flex h-10 w-10 items-center justify-center rounded border"
+                className="bg-background/80 border-border/80 text-muted-foreground dark:bg-background/60 dark:border-foreground/15 flex h-10 w-10 items-center justify-center rounded border"
                 title={alt || 'Image unavailable'}
             >
                 <ImageOff className="h-4 w-4" aria-hidden="true" />
@@ -155,6 +184,10 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         fields: [],
         record: null,
     });
+    const [pendingConfirm, setPendingConfirm] =
+        useState<PendingConfirmState | null>(null);
+    const [pendingActionForm, setPendingActionForm] =
+        useState<PendingActionFormState | null>(null);
     const drawerTitleId = useId();
 
     // Guard against empty PHP arrays (`[]`) serialized as JSON arrays (where `[].sort` is `Array.prototype.sort`)
@@ -169,11 +202,15 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
     const actions = meta.actions ?? [];
     const customActions = meta.custom_actions ?? [];
     const rowCustomActions = useMemo(
-        () => customActions.filter((a) => a.scope !== 'bulk'),
+        () => customActions.filter((a) => a.scope === 'row'),
         [customActions],
     );
     const bulkCustomActions = useMemo(
         () => customActions.filter((a) => a.scope === 'bulk'),
+        [customActions],
+    );
+    const headerCustomActions = useMemo(
+        () => customActions.filter((a) => a.scope === 'header'),
         [customActions],
     );
 
@@ -191,10 +228,15 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
     const isEmbeddedFormMode = formMode === 'modal' || formMode === 'drawer';
     const softDeletes = Boolean(meta.soft_deletes);
     const isSearchable = meta.searchable !== false;
+    const bulkActionsStyle = meta.bulk_actions_style ?? 'inline';
+    const rowActionsStyle = meta.row_actions_style ?? 'inline';
+    const columnHeaderMenu = meta.column_header_menu !== false;
+    const stickyActions = Boolean(meta.sticky_actions);
 
     const canCreate = actions.includes('create');
     const canShow = actions.includes('show');
     const canEdit = actions.includes('edit');
+    const canDuplicate = actions.includes('duplicate');
     const canDelete = actions.includes('delete');
     const canRestore = meta.soft_delete_abilities?.restore ?? canDelete;
     const canForceDelete =
@@ -471,6 +513,13 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         [effectiveSort, effectiveDirection, navigateWithFilters],
     );
 
+    const handleSortDirection = useCallback(
+        (key: string, direction: 'asc' | 'desc') => {
+            navigateWithFilters({ sort: key, direction });
+        },
+        [navigateWithFilters],
+    );
+
     // ── Row selection & bulk actions ──────────────────────────
 
     const toggleSelect = useCallback((id: string | number) => {
@@ -534,6 +583,87 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         }
     };
 
+    const handleBulkExport = useCallback(() => {
+        if (!effectiveExportRoute || selectedIds.size === 0) return;
+        const params = new URLSearchParams();
+        params.set('ids', Array.from(selectedIds).join(','));
+        if (currentFilters.trashed) {
+            params.set('trashed', currentFilters.trashed);
+        }
+        const sep = effectiveExportRoute.includes('?') ? '&' : '?';
+        window.location.assign(
+            `${effectiveExportRoute}${sep}${params.toString()}`,
+        );
+    }, [effectiveExportRoute, selectedIds, currentFilters.trashed]);
+
+    const openDeleteConfirm = useCallback(
+        (item: T, rowLabel: string | null) => {
+            if (!effectiveBaseRoute) return;
+            const targetDisplay = rowLabel
+                ? `"${rowLabel}"`
+                : `this ${singularName.toLowerCase()}`;
+            const cfg = meta.delete_confirm;
+
+            setPendingConfirm({
+                title:
+                    cfg?.title ??
+                    (softDeletes
+                        ? `Move ${targetDisplay} to trash?`
+                        : `Delete ${targetDisplay}?`),
+                description:
+                    cfg?.description ??
+                    (softDeletes
+                        ? `This ${singularName.toLowerCase()} will be moved to trash and can be restored later.`
+                        : 'This action cannot be undone.'),
+                confirmLabel:
+                    cfg?.confirmLabel ??
+                    cfg?.confirm_label ??
+                    (softDeletes ? 'Move to Trash' : 'Delete'),
+                variant: 'destructive',
+                confirmText: resolveConfirmText(cfg, item),
+                confirmPlaceholder:
+                    cfg?.confirm_placeholder ??
+                    cfg?.confirmPlaceholder ??
+                    undefined,
+                warning: cfg?.warning ?? undefined,
+                onConfirm: () =>
+                    router.delete(`${effectiveBaseRoute}/${item.id}`, {
+                        preserveScroll: true,
+                    }),
+            });
+        },
+        [effectiveBaseRoute, singularName, softDeletes, meta.delete_confirm],
+    );
+
+    const openForceDeleteConfirm = useCallback(
+        (item: T, rowLabel: string | null) => {
+            if (!effectiveBaseRoute) return;
+            const targetDisplay = rowLabel
+                ? `"${rowLabel}"`
+                : `this ${singularName.toLowerCase()}`;
+            const cfg = meta.delete_confirm;
+
+            setPendingConfirm({
+                title: `Permanently delete ${targetDisplay}?`,
+                description:
+                    'This action cannot be undone and will delete associated files.',
+                confirmLabel: 'Delete Permanently',
+                variant: 'destructive',
+                confirmText: resolveConfirmText(cfg, item),
+                confirmPlaceholder:
+                    cfg?.confirm_placeholder ??
+                    cfg?.confirmPlaceholder ??
+                    undefined,
+                warning: cfg?.warning ?? undefined,
+                onConfirm: () =>
+                    router.delete(`${effectiveBaseRoute}/${item.id}/force`, {
+                        preserveScroll: true,
+                    }),
+            });
+        },
+        [effectiveBaseRoute, singularName, meta.delete_confirm],
+    );
+
     const executeCustomAction = useCallback(
         (
             action: CustomActionConfig,
@@ -562,6 +692,72 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
             }
         },
         [],
+    );
+
+    const triggerCustomAction = useCallback(
+        (
+            action: CustomActionConfig,
+            options?: {
+                item?: T;
+                rowLabel?: string | null;
+                selected?: (string | number)[];
+                extraPayload?: Record<string, any>;
+            },
+        ) => {
+            const hasFields =
+                Array.isArray(action.fields) && action.fields.length > 0;
+            const item = options?.item;
+            const itemId = item ? item.id : undefined;
+
+            if (hasFields) {
+                setPendingActionForm({
+                    action,
+                    targetId: itemId ?? null,
+                    selectedIds: options?.selected,
+                    recordLabel: options?.rowLabel ?? null,
+                });
+                return;
+            }
+
+            const payload: Record<string, any> = {
+                ...(options?.extraPayload ?? {}),
+            };
+            if (action.scope === 'row' && itemId !== undefined) {
+                payload.id = itemId;
+            } else if (action.scope === 'bulk' && options?.selected) {
+                payload.ids = options.selected;
+            }
+
+            const run = () => executeCustomAction(action, payload, itemId);
+
+            if (action.confirm) {
+                setPendingConfirm({
+                    title: action.confirm.title ?? `${action.label}?`,
+                    description:
+                        action.confirm.description ??
+                        'Are you sure you want to continue?',
+                    confirmLabel:
+                        action.confirm.confirmLabel ??
+                        action.confirm.confirm_label ??
+                        action.label,
+                    variant:
+                        action.variant === 'destructive'
+                            ? 'destructive'
+                            : 'default',
+                    confirmText: resolveConfirmText(action.confirm, item),
+                    confirmPlaceholder:
+                        action.confirm.confirm_placeholder ??
+                        action.confirm.confirmPlaceholder ??
+                        undefined,
+                    warning: action.confirm.warning ?? undefined,
+                    onConfirm: run,
+                });
+                return;
+            }
+
+            run();
+        },
+        [executeCustomAction],
     );
 
     const mutateInlineCell = useCallback(
@@ -670,7 +866,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                     checked={val}
                                     disabled={isBusy}
                                     aria-label={`Toggle ${col.label} for ${rowLabel}`}
-                                    className="cursor-pointer"
+                                    className={TABLE_CHECKBOX_CLASS}
                                     onCheckedChange={(checked) =>
                                         mutateInlineCell(
                                             item.id,
@@ -741,7 +937,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                             variant="outline"
                                             disabled={isBusy}
                                             aria-label={`Change ${col.label} for ${rowLabel} (currently ${displayLabel})`}
-                                            className="h-7 cursor-pointer gap-1.5 px-2.5 text-xs font-medium"
+                                            className="bg-background/80 border-border/80 dark:bg-background/55 dark:border-foreground/15 dark:hover:bg-background/80 h-7 cursor-pointer gap-1.5 px-2.5 text-xs font-medium"
                                         >
                                             {isBusy ? (
                                                 <Loader2
@@ -980,7 +1176,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         if (!val) {
                             return (
                                 <div
-                                    className="bg-muted/50 text-muted-foreground/70 flex h-10 w-10 items-center justify-center rounded border"
+                                    className="bg-background/80 border-border/80 text-muted-foreground/70 dark:bg-background/60 dark:border-foreground/15 flex h-10 w-10 items-center justify-center rounded border"
                                     title="No image"
                                 >
                                     <ImageOff
@@ -1023,20 +1219,33 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         const someSelected =
             selectedOnPage > 0 && selectedOnPage < pageIds.length;
 
+        const hasLeftStickyColumn = meta.columns.some(
+            (c) => c.sticky === 'left',
+        );
+
         // Row selection checkbox column
         if (meta.row_selection) {
             cols.push({
-                header: (
-                    <Checkbox
-                        checked={
-                            allSelected
-                                ? true
-                                : someSelected
-                                  ? 'indeterminate'
-                                  : false
-                        }
+                header: someSelected ? (
+                    <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked="mixed"
                         aria-label="Select all rows on this page"
-                        className="cursor-pointer"
+                        onClick={toggleSelectAll}
+                        className="border-primary bg-primary text-primary-foreground focus-visible:border-ring focus-visible:ring-ring/50 inline-flex size-4 shrink-0 translate-y-[2px] cursor-pointer items-center justify-center rounded-[4px] border shadow-xs transition-shadow outline-none focus-visible:ring-[3px]"
+                    >
+                        <Minus
+                            className="size-3"
+                            strokeWidth={2.75}
+                            aria-hidden="true"
+                        />
+                    </button>
+                ) : (
+                    <Checkbox
+                        checked={allSelected}
+                        aria-label="Select all rows on this page"
+                        className={TABLE_CHECKBOX_CLASS}
                         onCheckedChange={toggleSelectAll}
                     />
                 ),
@@ -1047,35 +1256,28 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         <Checkbox
                             checked={selectedIds.has(item.id)}
                             aria-label={`Select ${rowLabel}`}
-                            className="cursor-pointer"
+                            className={TABLE_CHECKBOX_CLASS}
                             onCheckedChange={() => toggleSelect(item.id)}
                         />
                     );
                 },
                 className: 'w-[40px]',
                 hideable: false,
+                sticky: hasLeftStickyColumn ? 'left' : false,
             });
         }
 
         // Data columns from config
         for (const col of meta.columns) {
             const isSorted = effectiveSort === col.key;
-            const sortIcon = !isSorted ? (
-                <ArrowUpDown
-                    className="text-muted-foreground/70 ml-1 h-3.5 w-3.5"
-                    aria-hidden="true"
-                />
-            ) : effectiveDirection === 'asc' ? (
-                <ArrowUp className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-                <ArrowDown className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
-            );
+            const colHideable = col.hideable !== false;
 
             cols.push({
                 columnKey: col.key,
                 columnLabel: col.label,
-                hideable: col.hideable !== false,
+                hideable: colHideable,
                 defaultHidden: Boolean(col.default_hidden),
+                sticky: col.sticky ?? false,
                 sortDirection: col.sortable
                     ? isSorted
                         ? effectiveDirection === 'asc'
@@ -1083,21 +1285,24 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                             : 'descending'
                         : 'none'
                     : undefined,
-                header: col.sortable ? (
-                    <button
-                        type="button"
-                        className={cn(
-                            'hover:text-foreground inline-flex cursor-pointer items-center font-medium transition-colors',
-                            isSorted && 'text-foreground',
-                        )}
-                        onClick={() => handleSort(col.key)}
-                    >
-                        <span>{col.label}</span>
-                        {sortIcon}
-                    </button>
-                ) : (
-                    col.label
-                ),
+                header: col.sortable
+                    ? ({ hideColumn }) => (
+                          <DataTableColumnHeader
+                              title={col.label}
+                              sortable
+                              sortDirection={
+                                  isSorted ? effectiveDirection : null
+                              }
+                              hideable={colHideable}
+                              menuEnabled={columnHeaderMenu}
+                              onSort={(dir) =>
+                                  handleSortDirection(col.key, dir)
+                              }
+                              onToggleSort={() => handleSort(col.key)}
+                              onHide={hideColumn}
+                          />
+                      )
+                    : col.label,
                 accessorKey: col.key,
                 className: col.className,
                 cell: cellOverrides?.[col.key]
@@ -1113,6 +1318,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 header: <span className="sr-only sm:not-sr-only">Actions</span>,
                 className: 'text-right',
                 hideable: false,
+                sticky: stickyActions ? 'right' : false,
                 cell: (item: T) => {
                     const isTrashed = Boolean((item as any).deleted_at);
                     const rowCan = (item as any)._can as
@@ -1122,14 +1328,19 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         | Record<string, boolean>
                         | undefined;
                     const rowLabel = resolveRecordLabel(item);
-                    const targetDisplay = rowLabel
-                        ? `"${rowLabel}"`
-                        : `this ${singularName.toLowerCase()}`;
 
                     const allowShow =
-                        canShow && (rowCan?.view ?? true) && Boolean(effectiveBaseRoute);
+                        canShow &&
+                        (rowCan?.view ?? true) &&
+                        Boolean(effectiveBaseRoute);
                     const allowEdit =
-                        canEdit && (rowCan?.update ?? true) && Boolean(effectiveBaseRoute);
+                        canEdit &&
+                        (rowCan?.update ?? true) &&
+                        Boolean(effectiveBaseRoute);
+                    const allowDuplicate =
+                        canDuplicate &&
+                        (rowCan?.duplicate ?? true) &&
+                        Boolean(effectiveBaseRoute);
                     const allowDelete =
                         canDelete &&
                         (rowCan?.delete ?? true) &&
@@ -1143,6 +1354,394 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         (rowCan?.force_delete ?? true) &&
                         Boolean(effectiveBaseRoute);
 
+                    const visibleCustomRowActions = rowCustomActions.filter(
+                        (action) => rowActionVis?.[action.key] !== false,
+                    );
+
+                    // ── Dropdown Row Actions Mode (`row_actions_style: 'dropdown'`) ─
+                    if (rowActionsStyle === 'dropdown') {
+                        const hasTrashedMenuItems =
+                            allowShow || allowRestore || allowForceDelete;
+                        const hasNonDestructiveActiveItems =
+                            allowShow ||
+                            allowEdit ||
+                            allowDuplicate ||
+                            visibleCustomRowActions.length > 0;
+                        const hasActiveMenuItems =
+                            hasNonDestructiveActiveItems || allowDelete;
+
+                        const showMenu =
+                            isTrashed && softDeletes
+                                ? hasTrashedMenuItems
+                                : hasActiveMenuItems;
+
+                        return (
+                            <div className="flex items-center justify-end gap-1">
+                                {isTrashed && softDeletes && (
+                                    <Badge
+                                        variant="destructive"
+                                        className="mr-1 text-[10px]"
+                                    >
+                                        Trashed
+                                    </Badge>
+                                )}
+                                {!isTrashed && rowActions && rowActions(item)}
+                                {showMenu && (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                aria-label={`Open actions for ${rowLabel ?? singularName}`}
+                                                className="data-[state=open]:bg-muted h-8 w-8 cursor-pointer"
+                                            >
+                                                <MoreHorizontal
+                                                    className="h-4 w-4"
+                                                    aria-hidden="true"
+                                                />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            align="end"
+                                            className="w-48"
+                                        >
+                                            {isTrashed &&
+                                            softDeletes &&
+                                            effectiveBaseRoute ? (
+                                                <>
+                                                    {allowShow && (
+                                                        <DropdownMenuItem
+                                                            asChild
+                                                            className="cursor-pointer gap-2"
+                                                        >
+                                                            <Link
+                                                                href={`${effectiveBaseRoute}/${item.id}`}
+                                                            >
+                                                                <Eye
+                                                                    className="h-4 w-4"
+                                                                    aria-hidden="true"
+                                                                />
+                                                                <span>
+                                                                    View
+                                                                </span>
+                                                            </Link>
+                                                        </DropdownMenuItem>
+                                                    )}
+                                                    {allowRestore && (
+                                                        <DropdownMenuItem
+                                                            className="cursor-pointer gap-2"
+                                                            onSelect={() =>
+                                                                router.post(
+                                                                    `${effectiveBaseRoute}/${item.id}/restore`,
+                                                                    {},
+                                                                    {
+                                                                        preserveScroll: true,
+                                                                    },
+                                                                )
+                                                            }
+                                                        >
+                                                            <RotateCcw
+                                                                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                                                                aria-hidden="true"
+                                                            />
+                                                            <span>Restore</span>
+                                                        </DropdownMenuItem>
+                                                    )}
+                                                    {allowForceDelete && (
+                                                        <>
+                                                            {(allowShow ||
+                                                                allowRestore) && (
+                                                                <DropdownMenuSeparator />
+                                                            )}
+                                                            <DropdownMenuItem
+                                                                className="text-destructive focus:text-destructive dark:text-red-400 dark:focus:text-red-400 cursor-pointer gap-2"
+                                                                onSelect={() =>
+                                                                    openForceDeleteConfirm(
+                                                                        item,
+                                                                        rowLabel,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <Trash2
+                                                                    className="h-4 w-4"
+                                                                    aria-hidden="true"
+                                                                />
+                                                                <span>
+                                                                    Delete
+                                                                    Permanently
+                                                                </span>
+                                                            </DropdownMenuItem>
+                                                        </>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <>
+                                                    {allowShow &&
+                                                        effectiveBaseRoute && (
+                                                            <DropdownMenuItem
+                                                                asChild
+                                                                className="cursor-pointer gap-2"
+                                                            >
+                                                                <Link
+                                                                    href={`${effectiveBaseRoute}/${item.id}`}
+                                                                >
+                                                                    <Eye
+                                                                        className="h-4 w-4"
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                    <span>
+                                                                        View
+                                                                    </span>
+                                                                </Link>
+                                                            </DropdownMenuItem>
+                                                        )}
+                                                    {allowEdit &&
+                                                        effectiveBaseRoute &&
+                                                        (isEmbeddedFormMode ? (
+                                                            <DropdownMenuItem
+                                                                className="cursor-pointer gap-2"
+                                                                onSelect={() =>
+                                                                    openEmbeddedForm(
+                                                                        'edit',
+                                                                        item.id,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <Pencil
+                                                                    className="h-4 w-4"
+                                                                    aria-hidden="true"
+                                                                />
+                                                                <span>
+                                                                    Edit
+                                                                </span>
+                                                            </DropdownMenuItem>
+                                                        ) : (
+                                                            <DropdownMenuItem
+                                                                asChild
+                                                                className="cursor-pointer gap-2"
+                                                            >
+                                                                <Link
+                                                                    href={`${effectiveBaseRoute}/${item.id}/edit`}
+                                                                >
+                                                                    <Pencil
+                                                                        className="h-4 w-4"
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                    <span>
+                                                                        Edit
+                                                                    </span>
+                                                                </Link>
+                                                            </DropdownMenuItem>
+                                                        ))}
+                                                    {allowDuplicate &&
+                                                        effectiveBaseRoute && (
+                                                            <DropdownMenuItem
+                                                                className="cursor-pointer gap-2"
+                                                                onSelect={() =>
+                                                                    router.post(
+                                                                        `${effectiveBaseRoute}/${item.id}/duplicate`,
+                                                                        {},
+                                                                        {
+                                                                            preserveScroll: true,
+                                                                        },
+                                                                    )
+                                                                }
+                                                            >
+                                                                <Copy
+                                                                    className="h-4 w-4"
+                                                                    aria-hidden="true"
+                                                                />
+                                                                <span>
+                                                                    Make a copy
+                                                                </span>
+                                                            </DropdownMenuItem>
+                                                        )}
+
+                                                    {visibleCustomRowActions.map(
+                                                        (action) => {
+                                                            const Icon =
+                                                                resolveLucideIcon(
+                                                                    action.icon,
+                                                                );
+                                                            const hasFields =
+                                                                Array.isArray(
+                                                                    action.fields,
+                                                                ) &&
+                                                                action.fields
+                                                                    .length > 0;
+                                                            const hasOptions =
+                                                                !hasFields &&
+                                                                Array.isArray(
+                                                                    action.options,
+                                                                ) &&
+                                                                action.options
+                                                                    .length > 0;
+
+                                                            if (hasOptions) {
+                                                                const currentVal =
+                                                                    action.value_key
+                                                                        ? String(
+                                                                              resolveNestedValue(
+                                                                                  item,
+                                                                                  action.value_key,
+                                                                              ) ??
+                                                                                  '',
+                                                                          )
+                                                                        : null;
+                                                                return (
+                                                                    <DropdownMenuSub
+                                                                        key={
+                                                                            action.key
+                                                                        }
+                                                                    >
+                                                                        <DropdownMenuSubTrigger className="cursor-pointer gap-2">
+                                                                            {Icon && (
+                                                                                <Icon
+                                                                                    className="h-4 w-4"
+                                                                                    aria-hidden="true"
+                                                                                />
+                                                                            )}
+                                                                            <span>
+                                                                                {
+                                                                                    action.label
+                                                                                }
+                                                                            </span>
+                                                                        </DropdownMenuSubTrigger>
+                                                                        <DropdownMenuSubContent>
+                                                                            {action.options!.map(
+                                                                                (
+                                                                                    opt,
+                                                                                ) => {
+                                                                                    const OptIcon =
+                                                                                        resolveLucideIcon(
+                                                                                            opt.icon,
+                                                                                        );
+                                                                                    const isCurrent =
+                                                                                        currentVal !==
+                                                                                            null &&
+                                                                                        currentVal ===
+                                                                                            opt.value;
+                                                                                    return (
+                                                                                        <DropdownMenuItem
+                                                                                            key={
+                                                                                                opt.value
+                                                                                            }
+                                                                                            className="cursor-pointer gap-2"
+                                                                                            onSelect={() =>
+                                                                                                triggerCustomAction(
+                                                                                                    action,
+                                                                                                    {
+                                                                                                        item,
+                                                                                                        rowLabel,
+                                                                                                        extraPayload:
+                                                                                                            {
+                                                                                                                value: opt.value,
+                                                                                                            },
+                                                                                                    },
+                                                                                                )
+                                                                                            }
+                                                                                        >
+                                                                                            {OptIcon && (
+                                                                                                <OptIcon
+                                                                                                    className="text-muted-foreground h-3.5 w-3.5"
+                                                                                                    aria-hidden="true"
+                                                                                                />
+                                                                                            )}
+                                                                                            <span className="flex-1">
+                                                                                                {
+                                                                                                    opt.label
+                                                                                                }
+                                                                                            </span>
+                                                                                            {isCurrent && (
+                                                                                                <Check
+                                                                                                    className="text-primary h-3.5 w-3.5"
+                                                                                                    aria-hidden="true"
+                                                                                                />
+                                                                                            )}
+                                                                                        </DropdownMenuItem>
+                                                                                    );
+                                                                                },
+                                                                            )}
+                                                                        </DropdownMenuSubContent>
+                                                                    </DropdownMenuSub>
+                                                                );
+                                                            }
+
+                                                            return (
+                                                                <DropdownMenuItem
+                                                                    key={
+                                                                        action.key
+                                                                    }
+                                                                    className={cn(
+                                                                        'cursor-pointer gap-2',
+                                                                        action.variant ===
+                                                                            'destructive' &&
+                                                                            'text-destructive focus:text-destructive dark:text-red-400 dark:focus:text-red-400',
+                                                                    )}
+                                                                    onSelect={() =>
+                                                                        triggerCustomAction(
+                                                                            action,
+                                                                            {
+                                                                                item,
+                                                                                rowLabel,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    {Icon && (
+                                                                        <Icon
+                                                                            className="h-4 w-4"
+                                                                            aria-hidden="true"
+                                                                        />
+                                                                    )}
+                                                                    <span>
+                                                                        {
+                                                                            action.label
+                                                                        }
+                                                                    </span>
+                                                                </DropdownMenuItem>
+                                                            );
+                                                        },
+                                                    )}
+
+                                                    {allowDelete &&
+                                                        effectiveBaseRoute && (
+                                                            <>
+                                                                {hasNonDestructiveActiveItems && (
+                                                                    <DropdownMenuSeparator />
+                                                                )}
+                                                                <DropdownMenuItem
+                                                                    className="text-destructive focus:text-destructive dark:text-red-400 dark:focus:text-red-400 cursor-pointer gap-2"
+                                                                    onSelect={() =>
+                                                                        openDeleteConfirm(
+                                                                            item,
+                                                                            rowLabel,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    <Trash2
+                                                                        className="h-4 w-4"
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                    <span>
+                                                                        {softDeletes
+                                                                            ? 'Move to Trash'
+                                                                            : 'Delete'}
+                                                                    </span>
+                                                                </DropdownMenuItem>
+                                                            </>
+                                                        )}
+                                                </>
+                                            )}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                )}
+                            </div>
+                        );
+                    }
+
+                    // ── Inline Row Actions Mode (`row_actions_style: 'inline'`, default) ─
                     if (isTrashed && softDeletes && effectiveBaseRoute) {
                         return (
                             <div className="flex items-center justify-end gap-1">
@@ -1195,32 +1794,25 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                     </Button>
                                 )}
                                 {allowForceDelete && (
-                                    <ConfirmDialog
-                                        trigger={
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                title="Delete Permanently"
-                                                aria-label={`Permanently delete ${rowLabel ?? singularName}`}
-                                                className="h-8 w-8 cursor-pointer"
-                                            >
-                                                <Trash2
-                                                    className="text-destructive h-4 w-4"
-                                                    aria-hidden="true"
-                                                />
-                                            </Button>
-                                        }
-                                        title={`Permanently delete ${targetDisplay}?`}
-                                        description="This action cannot be undone and will delete associated files."
-                                        confirmLabel="Delete Permanently"
-                                        onConfirm={() =>
-                                            router.delete(
-                                                `${effectiveBaseRoute}/${item.id}/force`,
-                                                { preserveScroll: true },
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        title="Delete Permanently"
+                                        aria-label={`Permanently delete ${rowLabel ?? singularName}`}
+                                        className="h-8 w-8 cursor-pointer"
+                                        onClick={() =>
+                                            openForceDeleteConfirm(
+                                                item,
+                                                rowLabel,
                                             )
                                         }
-                                    />
+                                    >
+                                        <Trash2
+                                            className="text-destructive h-4 w-4"
+                                            aria-hidden="true"
+                                        />
+                                    </Button>
                                 )}
                             </div>
                         );
@@ -1230,85 +1822,134 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         <div className="flex items-center justify-end gap-1">
                             {rowActions && rowActions(item)}
 
-                            {rowCustomActions
-                                .filter(
-                                    (action) =>
-                                        rowActionVis?.[action.key] !== false,
-                                )
-                                .map((action) => {
-                                    const Icon = resolveLucideIcon(action.icon);
-                                    const trigger = (
-                                        <Button
-                                            key={action.key}
-                                            type="button"
-                                            variant={action.variant ?? 'ghost'}
-                                            size={Icon ? 'icon' : 'sm'}
-                                            title={action.label}
-                                            aria-label={`${action.label} ${rowLabel ?? singularName}`}
-                                            className={cn(
-                                                'cursor-pointer',
-                                                Icon && 'h-8 w-8',
-                                            )}
-                                            onClick={
-                                                action.confirm
-                                                    ? undefined
-                                                    : () =>
-                                                          executeCustomAction(
-                                                              action,
-                                                              { id: item.id },
-                                                              item.id,
-                                                          )
-                                            }
-                                        >
-                                            {Icon ? (
-                                                <Icon
-                                                    className="h-4 w-4"
-                                                    aria-hidden="true"
-                                                />
-                                            ) : (
-                                                action.label
-                                            )}
-                                        </Button>
+                            {visibleCustomRowActions.map((action) => {
+                                const Icon = resolveLucideIcon(action.icon);
+                                const hasFields =
+                                    Array.isArray(action.fields) &&
+                                    action.fields.length > 0;
+                                const hasOptions =
+                                    !hasFields &&
+                                    Array.isArray(action.options) &&
+                                    action.options.length > 0;
+
+                                if (hasOptions) {
+                                    const currentVal = action.value_key
+                                        ? String(
+                                              resolveNestedValue(
+                                                  item,
+                                                  action.value_key,
+                                              ) ?? '',
+                                          )
+                                        : null;
+                                    return (
+                                        <DropdownMenu key={action.key}>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button
+                                                    type="button"
+                                                    variant={
+                                                        action.variant ?? 'ghost'
+                                                    }
+                                                    size="sm"
+                                                    title={action.label}
+                                                    aria-label={`${action.label} ${rowLabel ?? singularName}`}
+                                                    className="h-8 cursor-pointer gap-1 px-2"
+                                                >
+                                                    {Icon ? (
+                                                        <Icon
+                                                            className="h-3.5 w-3.5"
+                                                            aria-hidden="true"
+                                                        />
+                                                    ) : (
+                                                        <span className="text-xs">
+                                                            {action.label}
+                                                        </span>
+                                                    )}
+                                                    <ChevronDown
+                                                        className="h-3 w-3 opacity-60"
+                                                        aria-hidden="true"
+                                                    />
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end">
+                                                {action.options!.map((opt) => {
+                                                    const OptIcon =
+                                                        resolveLucideIcon(
+                                                            opt.icon,
+                                                        );
+                                                    const isCurrent =
+                                                        currentVal !== null &&
+                                                        currentVal === opt.value;
+                                                    return (
+                                                        <DropdownMenuItem
+                                                            key={opt.value}
+                                                            className="cursor-pointer gap-2"
+                                                            onSelect={() =>
+                                                                triggerCustomAction(
+                                                                    action,
+                                                                    {
+                                                                        item,
+                                                                        rowLabel,
+                                                                        extraPayload:
+                                                                            {
+                                                                                value: opt.value,
+                                                                            },
+                                                                    },
+                                                                )
+                                                            }
+                                                        >
+                                                            {OptIcon && (
+                                                                <OptIcon
+                                                                    className="text-muted-foreground h-3.5 w-3.5"
+                                                                    aria-hidden="true"
+                                                                />
+                                                            )}
+                                                            <span className="flex-1">
+                                                                {opt.label}
+                                                            </span>
+                                                            {isCurrent && (
+                                                                <Check
+                                                                    className="text-primary h-3.5 w-3.5"
+                                                                    aria-hidden="true"
+                                                                />
+                                                            )}
+                                                        </DropdownMenuItem>
+                                                    );
+                                                })}
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
                                     );
+                                }
 
-                                    if (action.confirm) {
-                                        return (
-                                            <ConfirmDialog
-                                                key={action.key}
-                                                trigger={trigger}
-                                                title={
-                                                    action.confirm.title ??
-                                                    `${action.label}?`
-                                                }
-                                                description={
-                                                    action.confirm
-                                                        .description ??
-                                                    'Are you sure you want to continue?'
-                                                }
-                                                confirmLabel={
-                                                    action.confirm
-                                                        .confirmLabel ??
-                                                    action.label
-                                                }
-                                                variant={
-                                                    action.variant ===
-                                                    'destructive'
-                                                        ? 'destructive'
-                                                        : 'default'
-                                                }
-                                                onConfirm={() =>
-                                                    executeCustomAction(
-                                                        action,
-                                                        { id: item.id },
-                                                        item.id,
-                                                    )
-                                                }
+                                return (
+                                    <Button
+                                        key={action.key}
+                                        type="button"
+                                        variant={action.variant ?? 'ghost'}
+                                        size={Icon ? 'icon' : 'sm'}
+                                        title={action.label}
+                                        aria-label={`${action.label} ${rowLabel ?? singularName}`}
+                                        className={cn(
+                                            'cursor-pointer',
+                                            Icon && 'h-8 w-8',
+                                        )}
+                                        onClick={() =>
+                                            triggerCustomAction(action, {
+                                                item,
+                                                rowLabel,
+                                            })
+                                        }
+                                    >
+                                        {Icon ? (
+                                            <Icon
+                                                className="h-4 w-4"
+                                                aria-hidden="true"
                                             />
-                                        );
-                                    }
-
-                                    return trigger;
-                                })}
+                                        ) : (
+                                            action.label
+                                        )}
+                                    </Button>
+                                );
+                            })}
 
                             {allowShow && effectiveBaseRoute && (
                                 <Button
@@ -1371,47 +2012,50 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                     </Button>
                                 ))}
 
-                            {allowDelete && effectiveBaseRoute && (
-                                <ConfirmDialog
-                                    trigger={
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            title={
-                                                softDeletes
-                                                    ? 'Move to Trash'
-                                                    : 'Delete'
-                                            }
-                                            aria-label={`Delete ${rowLabel ?? singularName}`}
-                                            className="h-8 w-8 cursor-pointer"
-                                        >
-                                            <Trash2
-                                                className="text-destructive h-4 w-4"
-                                                aria-hidden="true"
-                                            />
-                                        </Button>
-                                    }
-                                    title={
-                                        softDeletes
-                                            ? `Move ${targetDisplay} to trash?`
-                                            : `Delete ${targetDisplay}?`
-                                    }
-                                    description={
-                                        softDeletes
-                                            ? `This ${singularName.toLowerCase()} will be moved to trash and can be restored later.`
-                                            : 'This action cannot be undone.'
-                                    }
-                                    confirmLabel={
-                                        softDeletes ? 'Move to Trash' : 'Delete'
-                                    }
-                                    onConfirm={() =>
-                                        router.delete(
-                                            `${effectiveBaseRoute}/${item.id}`,
+                            {allowDuplicate && effectiveBaseRoute && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    title="Make a copy"
+                                    aria-label={`Duplicate ${rowLabel ?? singularName}`}
+                                    className="h-8 w-8 cursor-pointer"
+                                    onClick={() =>
+                                        router.post(
+                                            `${effectiveBaseRoute}/${item.id}/duplicate`,
+                                            {},
                                             { preserveScroll: true },
                                         )
                                     }
-                                />
+                                >
+                                    <Copy
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                </Button>
+                            )}
+
+                            {allowDelete && effectiveBaseRoute && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    title={
+                                        softDeletes
+                                            ? 'Move to Trash'
+                                            : 'Delete'
+                                    }
+                                    aria-label={`Delete ${rowLabel ?? singularName}`}
+                                    className="h-8 w-8 cursor-pointer"
+                                    onClick={() =>
+                                        openDeleteConfirm(item, rowLabel)
+                                    }
+                                >
+                                    <Trash2
+                                        className="text-destructive h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                </Button>
                             )}
                         </div>
                     );
@@ -1428,11 +2072,16 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         effectiveSort,
         effectiveDirection,
         handleSort,
+        handleSortDirection,
+        columnHeaderMenu,
+        stickyActions,
+        rowActionsStyle,
         cellOverrides,
         renderBuiltInColumn,
         hasRowActions,
         canShow,
         canEdit,
+        canDuplicate,
         canDelete,
         canRestore,
         canForceDelete,
@@ -1441,7 +2090,9 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         singularName,
         rowActions,
         rowCustomActions,
-        executeCustomAction,
+        triggerCustomAction,
+        openDeleteConfirm,
+        openForceDeleteConfirm,
         isEmbeddedFormMode,
         openEmbeddedForm,
         toggleSelect,
@@ -1658,13 +2309,107 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
     return (
         <>
             <Head title={resourceName} />
-            <div className="flex flex-1 flex-col gap-4 p-4 sm:gap-6 sm:p-6">
+            <div
+                className={cn(
+                    'flex flex-1 flex-col gap-4 p-4 sm:gap-6 sm:p-6',
+                    bulkActionsStyle === 'floating' &&
+                        selectedIds.size > 0 &&
+                        'pb-20',
+                )}
+            >
                 <PageHeader
                     title={resourceName}
                     description={pageDescription}
                     actions={headerActionsList}
                 >
                     {headerActions}
+                    {headerCustomActions.map((action) => {
+                        const Icon = resolveLucideIcon(action.icon);
+                        const hasFields =
+                            Array.isArray(action.fields) &&
+                            action.fields.length > 0;
+                        const hasOptions =
+                            !hasFields &&
+                            Array.isArray(action.options) &&
+                            action.options.length > 0;
+
+                        if (hasOptions) {
+                            return (
+                                <DropdownMenu key={action.key}>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            variant={action.variant ?? 'outline'}
+                                            size="sm"
+                                            className="cursor-pointer gap-1.5"
+                                        >
+                                            {Icon && (
+                                                <Icon
+                                                    className="h-4 w-4"
+                                                    aria-hidden="true"
+                                                />
+                                            )}
+                                            <span>{action.label}</span>
+                                            <ChevronDown
+                                                className="h-3.5 w-3.5 opacity-60"
+                                                aria-hidden="true"
+                                            />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        {action.options!.map((opt) => {
+                                            const OptIcon = resolveLucideIcon(
+                                                opt.icon,
+                                            );
+                                            return (
+                                                <DropdownMenuItem
+                                                    key={opt.value}
+                                                    className="cursor-pointer gap-2"
+                                                    onSelect={() =>
+                                                        triggerCustomAction(
+                                                            action,
+                                                            {
+                                                                extraPayload: {
+                                                                    value: opt.value,
+                                                                },
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    {OptIcon && (
+                                                        <OptIcon
+                                                            className="text-muted-foreground h-3.5 w-3.5"
+                                                            aria-hidden="true"
+                                                        />
+                                                    )}
+                                                    <span>{opt.label}</span>
+                                                </DropdownMenuItem>
+                                            );
+                                        })}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            );
+                        }
+
+                        return (
+                            <Button
+                                key={action.key}
+                                type="button"
+                                variant={action.variant ?? 'outline'}
+                                size="sm"
+                                className="cursor-pointer"
+                                onClick={() => triggerCustomAction(action)}
+                            >
+                                {Icon && (
+                                    <Icon
+                                        className="mr-1.5 h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                )}
+                                {action.label}
+                            </Button>
+                        );
+                    })}
                     {effectiveExportRoute && (
                         <ExportButton
                             href={effectiveExportRoute}
@@ -1780,6 +2525,13 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 {meta.row_selection && (
                     <BulkActions
                         selectedCount={selectedIds.size}
+                        variant={bulkActionsStyle}
+                        resourceLabel={
+                            selectedIds.size === 1
+                                ? singularName.toLowerCase()
+                                : resourceName.toLowerCase()
+                        }
+                        onClear={() => setSelectedIds(new Set())}
                         onDelete={
                             canDelete &&
                             effectiveBulkDestroyRoute &&
@@ -1801,10 +2553,17 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                 ? handleBulkForceDelete
                                 : undefined
                         }
+                        forceDeleteConfirm={meta.bulk_force_delete_confirm}
+                        onExport={
+                            canExport && effectiveExportRoute
+                                ? handleBulkExport
+                                : undefined
+                        }
                         customActions={bulkCustomActions}
-                        onCustomAction={(action) =>
-                            executeCustomAction(action, {
-                                ids: Array.from(selectedIds),
+                        onCustomAction={(action, extraPayload) =>
+                            triggerCustomAction(action, {
+                                selected: Array.from(selectedIds),
+                                extraPayload,
                             })
                         }
                     />
@@ -1817,6 +2576,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                     maxPerPage={meta.max_per_page}
                     loading={isNavigating}
                     emptyState={emptyStateNode}
+                    isRowSelected={(item: any) => selectedIds.has(item.id)}
                     rowClassName={(item: any) =>
                         item?.deleted_at
                             ? 'opacity-65 bg-destructive/5'
@@ -2005,6 +2765,40 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                     </div>
                 </div>
             )}
+            {/* Controlled Confirmation Dialog (Row/Header/Dropdown/Tiered Delete) */}
+            {pendingConfirm && (
+                <ConfirmDialog
+                    open={true}
+                    onOpenChange={(open) => {
+                        if (!open) setPendingConfirm(null);
+                    }}
+                    title={pendingConfirm.title}
+                    description={pendingConfirm.description}
+                    confirmLabel={pendingConfirm.confirmLabel}
+                    variant={pendingConfirm.variant}
+                    confirmText={pendingConfirm.confirmText}
+                    confirmPlaceholder={pendingConfirm.confirmPlaceholder}
+                    warning={pendingConfirm.warning}
+                    onConfirm={pendingConfirm.onConfirm}
+                />
+            )}
+
+            {/* Controlled Action Form Modal (Header/Row/Bulk custom actions with fields) */}
+            <ActionFormDialog
+                open={Boolean(pendingActionForm)}
+                onOpenChange={(open) => {
+                    if (!open) setPendingActionForm(null);
+                }}
+                action={pendingActionForm?.action ?? null}
+                targetId={pendingActionForm?.targetId ?? null}
+                selectedIds={pendingActionForm?.selectedIds}
+                recordLabel={pendingActionForm?.recordLabel ?? null}
+                onSuccess={() => {
+                    if (pendingActionForm?.action.scope === 'bulk') {
+                        setSelectedIds(new Set());
+                    }
+                }}
+            />
         </>
     );
 }

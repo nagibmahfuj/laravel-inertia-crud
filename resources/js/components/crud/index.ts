@@ -15,11 +15,13 @@ export {
 export { StatCard } from './StatCard';
 export { StatusBadge } from './StatusBadge';
 export { ConfirmDialog } from './ConfirmDialog';
+export { ActionFormDialog } from './ActionFormDialog';
 export { CopyButton } from './CopyButton';
 export { BulkActions } from './BulkActions';
 export { ExportButton } from './ExportButton';
 export { FileImport } from './FileImport';
 export { DataTable } from './DataTable';
+export { DataTableColumnHeader } from './DataTableColumnHeader';
 export { DataTableFacetedFilter } from './DataTableFacetedFilter';
 export { DatePicker } from './DatePicker';
 export { DatePickerWithRange } from './DatePickerWithRange';
@@ -33,6 +35,7 @@ export {
     parseLocalDate,
     renderMarkdownSafe,
     resolveBooleanLabels,
+    resolveConfirmText,
     resolveNestedValue,
     resolveRecordLabel,
     resolveStorageUrl,
@@ -41,8 +44,10 @@ export {
 
 // Shared TypeScript types
 export type {
+    ActionOptionConfig,
     ChunkedUploadedFile,
     ColumnConfig,
+    ConfirmConfig,
     CrudBreadcrumbItem,
     CustomActionConfig,
     ExistingFile,

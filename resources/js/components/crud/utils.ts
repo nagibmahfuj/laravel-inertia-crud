@@ -264,6 +264,40 @@ export function resolveBooleanLabels(
     return { trueLabel: 'Yes', falseLabel: 'No' };
 }
 
+/**
+ * Resolve the required typed confirmation string for tiered destructive confirmations,
+ * supporting both literal `confirm_text` and dynamic per-record `confirm_field`.
+ */
+export function resolveConfirmText(
+    confirm:
+        | {
+              confirm_text?: string | null;
+              confirmText?: string | null;
+              confirm_field?: string | null;
+              confirmField?: string | null;
+          }
+        | null
+        | undefined,
+    record?: Record<string, unknown> | null,
+): string | null {
+    if (!confirm) return null;
+
+    const field = confirm.confirm_field ?? confirm.confirmField;
+    if (field && record) {
+        const val = resolveNestedValue(record, field);
+        if (val !== null && val !== undefined && String(val).trim() !== '') {
+            return String(val).trim();
+        }
+    }
+
+    const literal = confirm.confirm_text ?? confirm.confirmText;
+    if (literal && literal.trim() !== '') {
+        return literal.trim();
+    }
+
+    return null;
+}
+
 function escapeHtml(text: string): string {
     return text
         .replace(/&/g, '&amp;')

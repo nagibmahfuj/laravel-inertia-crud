@@ -11,16 +11,18 @@ All frontend assets are published to your application via `php artisan vendor:pu
 | `ResourceShow.tsx` | `default` (`ResourceShow`) | Config-driven detail view with grouped section cards, formatted field rendering, Edit/Delete header actions, and `fieldOverrides` |
 | `FormField.tsx` | `FormField`, `evaluateVisibleWhen`, `formatDateInput`, `formatDateTimeLocal`, `slugifyText` | Renders all 22 field types including `image`/`file` preview & remove, async `select`, `slug`, `tags`, `radio`, `color`, `key-value`, zero-dependency `rich-text`, `repeater`, and `chunked-file` |
 | `ChunkedFileInput.tsx` | `default` (`ChunkedFileInput`) | Drag-and-drop chunked uploader with retry logic, progress bar, cancel cleanup, and edit-mode preview |
-| `DataTable.tsx` | `DataTable` | Paginated shadcn/ui table with `localStorage`-persisted column visibility toggle, bottom pagination per-page selector, contextual empty states, loading state, and First/Prev/Next/Last controls |
+| `DataTable.tsx` | `DataTable` | Paginated shadcn/ui table with `localStorage`-persisted column visibility toggle, opt-in sticky columns with scroll-edge shadows, selected-row highlight, numbered ellipsis pagination, bottom per-page selector, contextual empty states, and loading bar |
+| `DataTableColumnHeader.tsx` | `DataTableColumnHeader` | Sortable column header dropdown (`Asc` / `Desc` / `Hide`) with optional 1-click toggle mode |
+| `ActionFormDialog.tsx` | `ActionFormDialog` | Inertia-powered modal dialog for `custom_actions` declaring `fields` across `header`, `row`, and `bulk` scopes |
 | `FilterBar.tsx` | `FilterBar` | Debounced search, SoftDeletes trashed selector, select/faceted multi-select, boolean, text, date, and date-range filters |
 | `FileImport.tsx` | `FileImport` | Standard & chunked CSV uploader with sample template link, live background polling progress, error sample preview, and failed-row CSV download |
-| `BulkActions.tsx` | `BulkActions` | Selection count bar with bulk delete, restore, force-delete, export, and declarative custom bulk actions |
+| `BulkActions.tsx` | `BulkActions` | Configurable `inline` (default) or `floating` bottom selection toolbar with `Esc`/clear button, bulk delete, restore, tiered force-delete, selected-row export, option dropdown actions, and custom modal actions |
 | `icon-map.ts` | `crudIconMap`, `resolveLucideIcon` | Shared string-to-`LucideIcon` resolver for stats and custom actions |
 | `DataTableFacetedFilter.tsx` | `DataTableFacetedFilter` | Searchable multi-select dropdown filter |
 | `DatePicker.tsx` / `DatePickerWithRange.tsx` | `DatePicker`, `DatePickerWithRange` | `react-day-picker` v9/v10 compatible date pickers |
-| `PageHeader.tsx`, `ExportButton.tsx`, `ConfirmDialog.tsx`, `CopyButton.tsx`, `StatusBadge.tsx`, `StatCard.tsx` | Named exports | Reusable dashboard building blocks |
-| `utils.ts` | Pure TS helpers | Zero-dependency nested value resolver (`resolveNestedValue`), local date parser/formatters, URL sanitizer, Markdown renderer, `humanizeLabel`, `containsFile`, and CSRF helper |
-| `types.ts` | Shared TypeScript interfaces | `ResourceMeta`, `ResourceRoutes`, `ResourceIndexProps`, `ResourceFormProps`, `ResourceShowProps`, `RowPermissions`, `SoftDeleteAbilities`, `ShowFieldConfig`, `StatItem`, `CustomActionConfig`, `ImportProgressState`, `ColumnConfig`, `FilterConfig`, `FieldConfig`, `VisibleWhenRule`, `FormSectionConfig`, `ChunkedUploadedFile`, `ExistingFile`, `CrudBreadcrumbItem`, `PaginatedData` |
+| `PageHeader.tsx`, `ExportButton.tsx`, `ConfirmDialog.tsx`, `CopyButton.tsx`, `StatusBadge.tsx`, `StatCard.tsx` | Named exports | Reusable dashboard building blocks (`ConfirmDialog` supports uncontrolled/controlled modes + `confirmText` & `warning` callouts) |
+| `utils.ts` | Pure TS helpers | Zero-dependency nested value resolver (`resolveNestedValue`), local date parser/formatters, URL sanitizer, Markdown renderer, `humanizeLabel`, `containsFile`, `resolveConfirmText`, and CSRF helper |
+| `types.ts` | Shared TypeScript interfaces | `ResourceMeta`, `ResourceRoutes`, `ResourceIndexProps`, `ResourceFormProps`, `ResourceShowProps`, `RowPermissions`, `SoftDeleteAbilities`, `ConfirmConfig`, `ActionOptionConfig`, `ShowFieldConfig`, `StatItem`, `CustomActionConfig`, `ImportProgressState`, `ColumnConfig`, `FilterConfig`, `FieldConfig`, `VisibleWhenRule`, `FormSectionConfig`, `ChunkedUploadedFile`, `ExistingFile`, `CrudBreadcrumbItem`, `PaginatedData` |
 | `index.ts` | Barrel re-exports | Re-exports all components, helpers, and types from `@/components/crud` |
 
 ## Barrel Import Example

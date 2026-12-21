@@ -20,9 +20,16 @@
 | `default_sort` / `default_direction` | `string` | Direction whitelisted to `asc`/`desc` |
 | `with` / `with_count` | `string[]` | Eloquent eager loads / counts |
 | `stats` | `array\|Closure` | `fn ($baseQuery) => [['title', 'value', 'change?', 'description?', 'icon?']]` |
-| `actions` | `string[]` | `'create'`, `'edit'`, `'delete'`, `'show'`, `'export'`, `'import'` |
-| `custom_actions` | `array[]` | Declarative row & bulk handlers (`POST {uri}/action/{key}`) |
-| `row_selection` | `bool` | Enables checkboxes & `BulkActions` |
+| `actions` | `string[]` | `'create'`, `'edit'`, `'duplicate'`, `'delete'`, `'show'`, `'export'`, `'import'` |
+| `custom_actions` | `array[]` | Declarative `row`, `bulk`, & `header` handlers (`POST {uri}/action/{key}`) with `options`, `fields`, & tiered `confirm` |
+| `row_selection` | `bool` | Enables checkboxes, selected-row CSV export (`?ids=...`), & `BulkActions` |
+| `bulk_actions_style` | `'inline'\|'floating'` | Bulk toolbar layout (default `'inline'` in `config/crud.php`; `'floating'` = bottom-center bar) |
+| `row_actions_style` | `'inline'\|'dropdown'` | Row actions layout (default `'inline'` in `config/crud.php`; `'dropdown'` = `⋯` menu) |
+| `column_header_menu` | `bool` | Sortable header `Asc`/`Desc`/`Hide` dropdown (default `true`) |
+| `sticky_actions` | `bool` | Pin `Actions` column on right edge (default `false`) |
+| `delete_confirm` | `array\|null` | Optional tiered delete confirm (`field`, `confirm_text`, `warning`) |
+| `bulk_force_delete_confirm` | `array\|false` | Tiered confirm for bulk permanent delete (defaults to typing `DELETE`; `false` to disable) |
+| `duplicate_except` | `string[]` | Extra attributes excluded when cloning via `duplicate` |
 | `row_permissions` | `bool` | Evaluates per-record `_can` flags on rows (default `true`; set `false` to opt out) |
 | `breadcrumbs` | `array\|null` | Base trail; Create/Edit/Details auto-appended |
 | `columns` / `show_fields` / `filters` / `fields` | `array[]` | UI schemas |
@@ -32,7 +39,7 @@
 
 `text`, `number`, `serial`, `boolean`, `toggle` (inline PATCH), `badge`, `status` (inline PATCH dropdown), `copyable`, `currency` (`currency`, `locale`), `link`, `tags`, `truncate` (`max_length`), `date`, `datetime`, `image`.
 
-Common column keys: `key`, `label`, `sortable`, `type`, `className`, `default_hidden`, `hideable`, `true_label`, `false_label`, `display_format` (`Closure`), `export_format` (`Closure`).
+Common column keys: `key`, `label`, `sortable`, `type`, `className`, `default_hidden`, `hideable`, `sticky` (`'left'`|`'right'`|`true`), `true_label`, `false_label`, `display_format` (`Closure`), `export_format` (`Closure`).
 
 ## Field Types (22)
 
@@ -51,13 +58,15 @@ Layout & UX field keys: `help`, `help_on_create`, `help_on_edit`, `section`, `co
     [
         'key'        => 'approve',
         'label'      => 'Approve',
-        'scope'      => 'row', // or 'bulk'
+        'scope'      => 'row', // 'row' | 'bulk' | 'header'
         'icon'       => 'CheckCircle',
         'variant'    => 'ghost',
         'permission' => 'update',
-        'visible'    => fn ($record) => $record->status !== 'approved', // optional per-row predicate (stripped from Inertia meta)
-        'confirm'    => ['title' => 'Approve record?', 'description' => 'This marks it approved.'],
-        'handler'    => fn ($recordOrCollection, \Illuminate\Http\Request $request) => ...,
+        'visible'    => fn ($record) => $record->status !== 'approved', // row predicate or 0-arg header predicate (stripped from Inertia meta)
+        'options'    => [['label' => 'Approved', 'value' => 'approved']], // optional dropdown / submenu options (validated via Rule::in)
+        'fields'     => [['key' => 'note', 'label' => 'Note', 'type' => 'textarea', 'rules' => 'nullable|string']], // optional ActionFormDialog modal
+        'confirm'    => ['title' => 'Approve record?', 'confirm_text' => 'APPROVE', 'warning' => 'Cannot be reversed.'],
+        'handler'    => fn ($target, \Illuminate\Http\Request $request, array $validated) => ...,
     ],
 ],
 ```

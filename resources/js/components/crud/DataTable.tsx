@@ -34,13 +34,19 @@ import {
     RotateCcw,
     SlidersHorizontal,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveNestedValue } from './utils';
 
 const DEFAULT_PER_PAGE_OPTIONS = [10, 15, 25, 50, 100];
 
+export interface DataTableColumnHeaderContext {
+    hideColumn: () => void;
+}
+
 export interface DataTableColumn<T> {
-    header: React.ReactNode;
+    header:
+        | React.ReactNode
+        | ((ctx: DataTableColumnHeaderContext) => React.ReactNode);
     accessorKey?: keyof T | string;
     cell?: (item: T, index: number) => React.ReactNode;
     className?: string;
@@ -48,6 +54,7 @@ export interface DataTableColumn<T> {
     columnLabel?: string;
     hideable?: boolean;
     defaultHidden?: boolean;
+    sticky?: 'left' | 'right' | false;
     sortDirection?: 'ascending' | 'descending' | 'none';
 }
 
@@ -79,6 +86,7 @@ interface DataTableProps<T> {
     emptyState?: React.ReactNode;
     getRowKey?: (item: T, index: number) => string | number;
     rowClassName?: (item: T) => string | undefined;
+    isRowSelected?: (item: T) => boolean;
     // Retained optional props for backward compatibility with older host callers
     onSearch?: (query: string) => void;
     onPageChange?: (page: number) => void;
@@ -106,6 +114,34 @@ function readHiddenColumns(
     return new Set(defaultHiddenKeys);
 }
 
+function buildPaginationRange(
+    currentPage: number,
+    lastPage: number,
+): (number | 'ellipsis')[] {
+    if (lastPage <= 1) return [1];
+    if (lastPage <= 5) {
+        return Array.from({ length: lastPage }, (_, i) => i + 1);
+    }
+
+    if (currentPage <= 3) {
+        return [1, 2, 3, 4, 'ellipsis', lastPage];
+    }
+
+    if (currentPage >= lastPage - 2) {
+        return [1, 'ellipsis', lastPage - 3, lastPage - 2, lastPage - 1, lastPage];
+    }
+
+    return [
+        1,
+        'ellipsis',
+        currentPage - 1,
+        currentPage,
+        currentPage + 1,
+        'ellipsis',
+        lastPage,
+    ];
+}
+
 export function DataTable<T>({
     data,
     columns,
@@ -118,7 +154,18 @@ export function DataTable<T>({
     emptyState,
     getRowKey,
     rowClassName,
+    isRowSelected,
 }: DataTableProps<T>) {
+    const tableWrapperRef = useRef<HTMLDivElement>(null);
+    const headerCellRefs = useRef<(HTMLTableCellElement | null)[]>([]);
+    const [stickyOffsets, setStickyOffsets] = useState<Record<number, number>>(
+        {},
+    );
+    const [scrollEdges, setScrollEdges] = useState<{
+        left: boolean;
+        right: boolean;
+    }>({ left: false, right: false });
+
     const hideableColumns = useMemo(
         () => columns.filter((c) => c.columnKey && c.hideable !== false),
         [columns],
@@ -141,25 +188,28 @@ export function DataTable<T>({
         setHiddenColumns(readHiddenColumns(storageKey, defaultHiddenKeys));
     }, [storageKey]);
 
-    const toggleColumn = (key: string) => {
-        setHiddenColumns((prev) => {
-            const next = new Set(prev);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
+    const toggleColumn = useCallback(
+        (key: string) => {
+            setHiddenColumns((prev) => {
+                const next = new Set(prev);
+                if (next.has(key)) next.delete(key);
+                else next.add(key);
 
-            if (storageKey && typeof window !== 'undefined') {
-                try {
-                    window.localStorage.setItem(
-                        `crud:cols:${storageKey}`,
-                        JSON.stringify(Array.from(next)),
-                    );
-                } catch {
-                    // Ignore storage errors
+                if (storageKey && typeof window !== 'undefined') {
+                    try {
+                        window.localStorage.setItem(
+                            `crud:cols:${storageKey}`,
+                            JSON.stringify(Array.from(next)),
+                        );
+                    } catch {
+                        // Ignore storage errors
+                    }
                 }
-            }
-            return next;
-        });
-    };
+                return next;
+            });
+        },
+        [storageKey],
+    );
 
     const resetColumns = () => {
         const next = new Set(defaultHiddenKeys);
@@ -180,6 +230,114 @@ export function DataTable<T>({
             ),
         [columns, hiddenColumns],
     );
+
+    const hasStickyColumns = useMemo(
+        () =>
+            visibleColumns.some(
+                (col) => col.sticky === 'left' || col.sticky === 'right',
+            ),
+        [visibleColumns],
+    );
+
+    const lastStickyLeftIndex = useMemo(() => {
+        let last = -1;
+        visibleColumns.forEach((col, i) => {
+            if (col.sticky === 'left') last = i;
+        });
+        return last;
+    }, [visibleColumns]);
+
+    const firstStickyRightIndex = useMemo(() => {
+        return visibleColumns.findIndex((col) => col.sticky === 'right');
+    }, [visibleColumns]);
+
+    // Measure sticky column pixel offsets & horizontal scroll state dynamically
+    useEffect(() => {
+        if (!hasStickyColumns || typeof window === 'undefined') {
+            setStickyOffsets({});
+            setScrollEdges({ left: false, right: false });
+            return;
+        }
+
+        const measure = () => {
+            const nextOffsets: Record<number, number> = {};
+            let leftAcc = 0;
+
+            visibleColumns.forEach((col, idx) => {
+                if (col.sticky === 'left') {
+                    nextOffsets[idx] = leftAcc;
+                    const el = headerCellRefs.current[idx];
+                    if (el) {
+                        leftAcc += Math.round(
+                            el.getBoundingClientRect().width,
+                        );
+                    }
+                }
+            });
+
+            let rightAcc = 0;
+            for (let idx = visibleColumns.length - 1; idx >= 0; idx--) {
+                if (visibleColumns[idx].sticky === 'right') {
+                    nextOffsets[idx] = rightAcc;
+                    const el = headerCellRefs.current[idx];
+                    if (el) {
+                        rightAcc += Math.round(
+                            el.getBoundingClientRect().width,
+                        );
+                    }
+                }
+            }
+
+            setStickyOffsets(nextOffsets);
+        };
+
+        const container = tableWrapperRef.current?.querySelector(
+            '[data-slot="table-container"]',
+        ) as HTMLElement | null;
+
+        const updateScrollEdges = () => {
+            if (!container) return;
+            const left = container.scrollLeft > 1;
+            const right =
+                container.scrollWidth -
+                    container.clientWidth -
+                    container.scrollLeft >
+                1;
+            setScrollEdges((prev) =>
+                prev.left === left && prev.right === right
+                    ? prev
+                    : { left, right },
+            );
+        };
+
+        measure();
+        updateScrollEdges();
+
+        let ro: ResizeObserver | null = null;
+        if (typeof ResizeObserver !== 'undefined') {
+            ro = new ResizeObserver(() => {
+                measure();
+                updateScrollEdges();
+            });
+            if (container) ro.observe(container);
+            headerCellRefs.current.forEach((el, idx) => {
+                if (el && visibleColumns[idx]?.sticky) {
+                    ro!.observe(el);
+                }
+            });
+        }
+
+        container?.addEventListener('scroll', updateScrollEdges, {
+            passive: true,
+        });
+        window.addEventListener('resize', measure);
+
+        return () => {
+            ro?.disconnect();
+            container?.removeEventListener('scroll', updateScrollEdges);
+            window.removeEventListener('resize', measure);
+        };
+    }, [hasStickyColumns, visibleColumns, data.length]);
 
     const perPageOptions = useMemo(() => {
         const limit =
@@ -206,6 +364,30 @@ export function DataTable<T>({
             preserveScroll: true,
         });
     };
+
+    const resolvePageUrl = (pageNumber: number): string | null => {
+        const matched = pagination.links.find(
+            (l) => l.label.trim() === String(pageNumber),
+        );
+        if (matched?.url) return matched.url;
+
+        if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            url.searchParams.set('page', String(pageNumber));
+            return `${url.pathname}${url.search}`;
+        }
+
+        return null;
+    };
+
+    const pageItems = useMemo(
+        () =>
+            buildPaginationRange(
+                pagination.current_page,
+                Math.max(1, pagination.last_page),
+            ),
+        [pagination.current_page, pagination.last_page],
+    );
 
     const firstPageUrl =
         pagination.first_page_url ??
@@ -236,6 +418,43 @@ export function DataTable<T>({
     const hiddenCount = hideableColumns.filter((c) =>
         hiddenColumns.has(c.columnKey!),
     ).length;
+
+    const getStickyCellProps = (
+        col: DataTableColumn<T>,
+        colIndex: number,
+        isHeader: boolean,
+    ): { className?: string; style?: React.CSSProperties } => {
+        if (col.sticky !== 'left' && col.sticky !== 'right') {
+            return {};
+        }
+
+        const offset = stickyOffsets[colIndex] ?? 0;
+        const isLastLeft =
+            col.sticky === 'left' &&
+            colIndex === lastStickyLeftIndex &&
+            scrollEdges.left;
+        const isFirstRight =
+            col.sticky === 'right' &&
+            colIndex === firstStickyRightIndex &&
+            scrollEdges.right;
+
+        return {
+            style:
+                col.sticky === 'left'
+                    ? { left: `${offset}px` }
+                    : { right: `${offset}px` },
+            className: cn(
+                'sticky bg-background',
+                isHeader
+                    ? 'z-20'
+                    : 'z-10 transition-colors group-hover/row:bg-[color-mix(in_oklab,var(--background)_55%,var(--muted))] group-data-[state=selected]/row:bg-muted group-data-[state=selected]/row:group-hover/row:bg-muted',
+                isLastLeft &&
+                    'shadow-[inset_-1px_0_0_var(--border),6px_0_10px_-6px_rgb(0_0_0_/_0.14)] dark:shadow-[inset_-1px_0_0_var(--border),6px_0_12px_-6px_rgb(0_0_0_/_0.5)]',
+                isFirstRight &&
+                    'shadow-[inset_1px_0_0_var(--border),-6px_0_10px_-6px_rgb(0_0_0_/_0.14)] dark:shadow-[inset_1px_0_0_var(--border),-6px_0_12px_-6px_rgb(0_0_0_/_0.5)]',
+            ),
+        };
+    };
 
     return (
         <div className="flex flex-col gap-4 max-sm:has-[div[role='toolbar']]:mb-16">
@@ -315,12 +534,13 @@ export function DataTable<T>({
             )}
 
             <div
+                ref={tableWrapperRef}
                 className="relative overflow-hidden rounded-md border"
                 aria-busy={loading}
             >
                 {loading && (
                     <div
-                        className="bg-primary/80 absolute inset-x-0 top-0 z-10 h-0.5 animate-pulse"
+                        className="bg-primary/80 absolute inset-x-0 top-0 z-30 h-0.5 animate-pulse"
                         role="status"
                         aria-label="Loading table data"
                     />
@@ -332,16 +552,43 @@ export function DataTable<T>({
                     )}
                 >
                     <TableHeader>
-                        <TableRow>
-                            {visibleColumns.map((column, index) => (
-                                <TableHead
-                                    key={column.columnKey ?? index}
-                                    className={column.className}
-                                    aria-sort={column.sortDirection}
-                                >
-                                    {column.header}
-                                </TableHead>
-                            ))}
+                        <TableRow className="group/row hover:bg-transparent">
+                            {visibleColumns.map((column, index) => {
+                                const stickyProps = getStickyCellProps(
+                                    column,
+                                    index,
+                                    true,
+                                );
+                                const renderedHeader =
+                                    typeof column.header === 'function'
+                                        ? column.header({
+                                              hideColumn: () => {
+                                                  if (column.columnKey) {
+                                                      toggleColumn(
+                                                          column.columnKey,
+                                                      );
+                                                  }
+                                              },
+                                          })
+                                        : column.header;
+
+                                return (
+                                    <TableHead
+                                        key={column.columnKey ?? index}
+                                        ref={(el) => {
+                                            headerCellRefs.current[index] = el;
+                                        }}
+                                        style={stickyProps.style}
+                                        className={cn(
+                                            column.className,
+                                            stickyProps.className,
+                                        )}
+                                        aria-sort={column.sortDirection}
+                                    >
+                                        {renderedHeader}
+                                    </TableHead>
+                                );
+                            })}
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -353,33 +600,66 @@ export function DataTable<T>({
                                           | string
                                           | number
                                           | undefined) ?? rowIndex;
+                                const selected = Boolean(isRowSelected?.(item));
+
                                 return (
                                     <TableRow
                                         key={rowKey}
-                                        className={rowClassName?.(item)}
+                                        data-state={
+                                            selected ? 'selected' : undefined
+                                        }
+                                        className={cn(
+                                            'group/row hover:bg-[color-mix(in_oklab,var(--background)_55%,var(--muted))] data-[state=selected]:bg-muted data-[state=selected]:hover:bg-muted',
+                                            rowClassName?.(item),
+                                        )}
                                     >
                                         {visibleColumns.map(
-                                            (column, colIndex) => (
-                                                <TableCell
-                                                    key={
-                                                        column.columnKey ??
-                                                        colIndex
-                                                    }
-                                                    className={column.className}
-                                                >
-                                                    {column.cell
-                                                        ? column.cell(
-                                                              item,
-                                                              rowIndex,
-                                                          )
-                                                        : column.accessorKey
-                                                          ? (resolveNestedValue(
-                                                                item,
-                                                                column.accessorKey as string,
-                                                            ) as React.ReactNode)
-                                                          : null}
-                                                </TableCell>
-                                            ),
+                                            (column, colIndex) => {
+                                                const stickyProps =
+                                                    getStickyCellProps(
+                                                        column,
+                                                        colIndex,
+                                                        false,
+                                                    );
+                                                const cellContent = column.cell
+                                                    ? column.cell(
+                                                          item,
+                                                          rowIndex,
+                                                      )
+                                                    : column.accessorKey
+                                                      ? (resolveNestedValue(
+                                                            item,
+                                                            column.accessorKey as string,
+                                                        ) as React.ReactNode)
+                                                      : null;
+                                                const constrainMobileSticky =
+                                                    column.sticky === 'left' &&
+                                                    Boolean(column.columnKey);
+
+                                                return (
+                                                    <TableCell
+                                                        key={
+                                                            column.columnKey ??
+                                                            colIndex
+                                                        }
+                                                        style={
+                                                            stickyProps.style
+                                                        }
+                                                        className={cn(
+                                                            column.className,
+                                                            stickyProps.className,
+                                                        )}
+                                                    >
+                                                        {constrainMobileSticky ? (
+                                                            <div className="max-w-[136px] truncate sm:max-w-[220px] lg:max-w-none [&>*]:max-w-full [&>*]:truncate">
+                                                                {cellContent}
+                                                            </div>
+                                                        ) : (
+                                                            cellContent
+                                                        )}
+                                                    </TableCell>
+                                                );
+                                            },
                                         )}
                                     </TableRow>
                                 );
@@ -422,7 +702,7 @@ export function DataTable<T>({
                     )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
+                <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5">
                     <div className="flex items-center gap-2">
                         <span className="text-muted-foreground text-sm whitespace-nowrap">
                             Rows per page
@@ -470,11 +750,14 @@ export function DataTable<T>({
                         {Math.max(1, pagination.last_page)}
                     </div>
 
-                    <div className="flex items-center space-x-1.5">
+                    <nav
+                        aria-label="Pagination"
+                        className="flex items-center gap-1"
+                    >
                         <Button
                             type="button"
                             variant="outline"
-                            className="h-8 w-8 cursor-pointer p-0"
+                            className="hidden h-8 w-8 cursor-pointer p-0 sm:inline-flex"
                             aria-label="Go to first page"
                             onClick={() => handlePageChange(firstPageUrl)}
                             disabled={
@@ -505,6 +788,52 @@ export function DataTable<T>({
                                 aria-hidden="true"
                             />
                         </Button>
+
+                        {pagination.last_page > 1 &&
+                            pageItems.map((item, idx) => {
+                                if (item === 'ellipsis') {
+                                    return (
+                                        <span
+                                            key={`ellipsis-${idx}`}
+                                            aria-hidden="true"
+                                            className="text-muted-foreground inline-flex h-8 w-6 items-center justify-center text-sm select-none"
+                                        >
+                                            …
+                                        </span>
+                                    );
+                                }
+
+                                const isCurrent =
+                                    item === pagination.current_page;
+                                return (
+                                    <Button
+                                        key={item}
+                                        type="button"
+                                        variant={
+                                            isCurrent ? 'default' : 'outline'
+                                        }
+                                        className={cn(
+                                            'h-8 min-w-8 cursor-pointer px-2 text-xs tabular-nums',
+                                            isCurrent && 'pointer-events-none',
+                                        )}
+                                        aria-label={`Go to page ${item}`}
+                                        aria-current={
+                                            isCurrent ? 'page' : undefined
+                                        }
+                                        disabled={loading}
+                                        onClick={() => {
+                                            if (!isCurrent) {
+                                                handlePageChange(
+                                                    resolvePageUrl(item),
+                                                );
+                                            }
+                                        }}
+                                    >
+                                        {item}
+                                    </Button>
+                                );
+                            })}
+
                         <Button
                             type="button"
                             variant="outline"
@@ -525,7 +854,7 @@ export function DataTable<T>({
                         <Button
                             type="button"
                             variant="outline"
-                            className="h-8 w-8 cursor-pointer p-0"
+                            className="hidden h-8 w-8 cursor-pointer p-0 sm:inline-flex"
                             aria-label="Go to last page"
                             onClick={() => handlePageChange(lastPageUrl)}
                             disabled={
@@ -539,7 +868,7 @@ export function DataTable<T>({
                                 aria-hidden="true"
                             />
                         </Button>
-                    </div>
+                    </nav>
                 </div>
             </div>
         </div>

@@ -5,17 +5,37 @@ Control standard actions, CSV export, sync/queued background CSV imports, SoftDe
 ## Action-Driven Visibility
 
 ```php
-'actions' => ['create', 'edit', 'delete', 'show', 'export', 'import'],
+'actions' => ['create', 'edit', 'duplicate', 'delete', 'show', 'export', 'import'],
 ```
 
 | Action | Placement | Policy Ability | Behavior |
 | --- | --- | --- | --- |
 | `create` | PageHeader (`Add {Resource}`) | `create` | Navigates to `/create` (or opens modal/drawer when `form_mode` is `modal`/`drawer`) |
-| `export` | PageHeader (`Export`) | `export` | Streams filtered CSV (`GET /{uri}/export`); returns `403` when omitted |
+| `export` | PageHeader (`Export`) & `BulkActions` | `export` | Streams filtered CSV (`GET /{uri}/export`); accepts optional `?ids=1,2,3` for selected-row export; returns `403` when omitted |
 | `import` | PageHeader (`Import`) | `import` | Opens `FileImport` dialog posting to `POST /{uri}/import`; both `POST /{uri}/import` and `GET /{uri}/import-sample` return `403` when omitted |
 | `show` | Row action (`Eye`) | `view` | Opens `ResourceShow` (`GET /{uri}/{id}`) |
 | `edit` | Row action (`Pencil`) | `update` | Opens edit form + enables inline `status` & `toggle` columns |
-| `delete` | Row action & `BulkActions` | `delete` | Single delete, `bulkDestroy`, plus `restore` / `forceDestroy` on `SoftDeletes` models |
+| `duplicate` | Row action (`Copy`) & Show (`Make a copy`) | `view` + `create` | Opt-in record cloning (`POST /{uri}/{id}/duplicate`) with automatic `(Copy)` title suffix, unique slug generation, file column exclusion, and overridable `prepareDuplicate($replica, $original)` hook; returns `403` when omitted |
+| `delete` | Row action & `BulkActions` | `delete` | Single delete (with optional tiered `delete_confirm`), `bulkDestroy`, plus `restore` / `forceDestroy` on `SoftDeletes` models |
+
+### Configurable Bulk & Row Action Layouts + Tiered Confirmations
+
+Both new layout modes are **strictly opt-in** (defaulting to `'inline'` globally in `config/crud.php` and per resource):
+
+```php
+'bulk_actions_style' => 'floating', // 'inline' (default) | 'floating' (elevated bottom bar with Esc clear)
+'row_actions_style'  => 'dropdown', // 'inline' (default icon buttons) | 'dropdown' (compact ⋯ menu)
+'sticky_actions'     => true,       // false (default) | true (pin Actions column right on horizontal scroll)
+
+// Optional tiered destructive confirmation (type record field or literal keyword + warning callout)
+'delete_confirm' => [
+    'field'   => 'email', // or 'confirm_text' => 'DELETE'
+    'warning' => 'Deleting this user permanently removes their account and dashboard access.',
+],
+
+// Bulk permanent delete defaults to typing 'DELETE'; set to false to allow 1-click confirmation
+'bulk_force_delete_confirm' => false,
+```
 
 ---
 
@@ -115,37 +135,60 @@ When your model uses `Illuminate\Database\Eloquent\SoftDeletes`, the package ena
 
 ---
 
-## Declarative Custom Row & Bulk Actions
+## Declarative Custom Row, Bulk & Header Actions
 
-Define custom actions in `resourceConfig()['custom_actions']` without writing extra routes or JSX:
+Define custom actions in `resourceConfig()['custom_actions']` without writing extra routes or JSX — including **header modal form actions** (`scope: 'header'` + `fields`), **row submenus / bulk option dropdowns** (`options`), and **tiered confirmations**:
 
 ```php
 'custom_actions' => [
     [
+        'key'               => 'quick_draft',
+        'label'             => 'Quick Draft',
+        'scope'             => 'header',       // 'row' | 'bulk' | 'header'
+        'icon'              => 'FilePlus2',
+        'variant'           => 'outline',
+        'permission'        => 'create',
+        'modal_title'       => 'Create Quick Draft',
+        'modal_description' => 'Capture a post idea immediately without leaving the table.',
+        'submit_label'      => 'Save Draft',
+        'fields'            => [
+            ['key' => 'title',   'label' => 'Title',   'type' => 'text',     'rules' => 'required|string|max:255'],
+            ['key' => 'excerpt', 'label' => 'Excerpt', 'type' => 'textarea', 'rules' => 'nullable|string|max:500'],
+        ],
+        'handler' => function ($_, \Illuminate\Http\Request $request, array $validated) {
+            Post::create(['title' => $validated['title'], 'status' => 'draft', 'excerpt' => $validated['excerpt'] ?? null]);
+            return back()->with('success', 'Draft created.');
+        },
+    ],
+    [
         'key'        => 'resend_sms',
         'label'      => 'Resend SMS',
-        'scope'      => 'row',        // 'row' | 'bulk'
+        'scope'      => 'row',
         'icon'       => 'Send',
         'variant'    => 'ghost',
-        'permission' => 'update',     // Policy ability checked per model
+        'permission' => 'update',
         'confirm'    => [
             'title'       => 'Resend SMS?',
             'description' => 'Dispatch the performance link SMS again?',
         ],
         'handler' => function ($record, \Illuminate\Http\Request $request) {
-            // Your action logic
             return back()->with('success', 'SMS queued.');
         },
     ],
     [
-        'key'        => 'mark_featured',
-        'label'      => 'Mark Featured',
+        'key'        => 'update_status',
+        'label'      => 'Update Status',
         'scope'      => 'bulk',
-        'icon'       => 'Star',
+        'icon'       => 'CircleArrowUp',
         'variant'    => 'outline',
         'permission' => 'update',
-        'handler'    => function ($records, \Illuminate\Http\Request $request) {
-            $records->each->update(['is_featured' => true]);
+        'options'    => [
+            ['label' => 'Draft',     'value' => 'draft',     'icon' => 'FileEdit'],
+            ['label' => 'Published', 'value' => 'published', 'icon' => 'CheckCircle'],
+            ['label' => 'Archived',  'value' => 'archived',  'icon' => 'Archive'],
+        ],
+        'handler' => function ($records, \Illuminate\Http\Request $request) {
+            $records->each->update(['status' => $request->input('value')]);
         },
     ],
 ],
@@ -159,12 +202,16 @@ Define custom actions in `resourceConfig()['custom_actions']` without writing ex
 | --- | --- | --- | --- |
 | `key` | `string` | **Required** | Unique action identifier used in `/action/{key}` |
 | `label` | `string` | **Required** | Button label / tooltip |
-| `scope` | `'row'\|'bulk'` | `'row'` | Renders per row in `DataTable` or in `BulkActions` bar when rows are selected |
-| `icon` | `string\|null` | `null` | Lucide icon name from `icon-map.ts` (e.g. `Send`, `Star`, `CheckCircle`) |
-| `variant` | `string` | `'ghost'` | `'default'`, `'outline'`, `'secondary'`, `'ghost'`, or `'destructive'` |
+| `scope` | `'row'\|'bulk'\|'header'` | `'row'` | Renders per row in `DataTable`/`ResourceShow`, in `BulkActions`, or in `PageHeader` |
+| `icon` | `string\|null` | `null` | Lucide icon name from `icon-map.ts` (e.g. `Send`, `Star`, `FilePlus2`, `CircleArrowUp`) |
+| `variant` | `string` | `'ghost'` (row) / `'outline'` (bulk/header) | `'default'`, `'outline'`, `'secondary'`, `'ghost'`, or `'destructive'` |
 | `method` | `string` | `'post'` | HTTP method (`post`, `put`, `patch`, `delete`, `get`) |
 | `url` | `string` | `"{baseRoute}/action/{key}"` | Optional custom endpoint override (supports `{id}` interpolation for row actions) |
 | `permission` | `string\|null` | `null` | Policy ability checked before rendering and before executing `handler` |
-| `visible` | `bool\|Closure` | `true` | Optional per-record visibility check `fn ($record) => bool` for row actions (e.g., hide `Publish` when already published; stripped before Inertia response) |
-| `confirm` | `array\|null` | `null` | Optional `ConfirmDialog` config (`title`, `description`, `confirmLabel`) |
-| `handler` | `Closure` | — | `fn ($record, Request $request)` (row) or `fn (Collection $records, Request $request)` (bulk); return a response or `null` for default `back()->with('success', ...)` |
+| `visible` | `bool\|Closure` | `true` | Optional visibility predicate: `fn ($record) => bool` for row actions or `fn () => bool` for header actions (stripped before Inertia response) |
+| `options` | `array\|Closure` | `null` | Option menu items (`[['label', 'value', 'icon?']]` or `['val' => 'Label']`); renders as a dropdown menu / row submenu and automatically validates `value` via `Rule::in(...)` |
+| `value_key` | `string\|null` | `null` | Optional model attribute compared against `options[].value` to display a checkmark on the active item in row option menus |
+| `fields` | `array[]` | `null` | Renders an `<ActionFormDialog />` using `FormField` and validates submitted values via `CrudService::buildValidationRules()` before invoking `handler` |
+| `modal_title` / `modal_description` / `submit_label` / `modal_columns` | `string\|int` | Auto-derived | Optional presentation overrides for modal form actions (`modal_columns`: `1` or `2`) |
+| `confirm` | `array\|null` | `null` | Optional `ConfirmDialog` config (`title`, `description`, `confirm_label`, `confirm_text`, `confirm_field`, `confirm_placeholder`, `warning`) |
+| `handler` | `Closure` | — | `fn ($record, Request $request, array $validated)` (row), `fn (Collection $records, Request $request, array $validated)` (bulk), or `fn ($null, Request $request, array $validated)` (header); return a response or `null` for default `back()->with('success', ...)` |
