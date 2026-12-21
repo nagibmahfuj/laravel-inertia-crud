@@ -62,6 +62,7 @@ const sidebarGroups = [
       { text: 'React Components & Types', link: '/reference/components-and-types' },
       { text: 'Artisan Commands & Publish Tags', link: '/reference/artisan-commands' },
       { text: 'AI Code Editors & Laravel Boost', link: '/guide/ai-editors' },
+      { text: 'Local Development & Testing', link: '/guide/local-development' },
     ],
   },
   {

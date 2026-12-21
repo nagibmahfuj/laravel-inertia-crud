@@ -9,9 +9,16 @@ Use this skill whenever working on CRUD resources powered by `nagibmahfuj/larave
 
 ## Quick Workflow
 
-1. **Scaffold first when adding a new resource:**
+1. **Scaffold or update via the interactive CRUD studio (`crud:generate`):**
    ```bash
-   php artisan crud:generate --model=Product --all --actions=create,edit,delete,show,export,import
+   # Interactive studio: inspect models & CRUD status, generate, update in-place, or create a new Model + Migration
+   php artisan crud:generate
+
+   # Scriptable full scaffold (with optional Phase 1 UX flags & auto-route wiring)
+   php artisan crud:generate --model=Product --all --register-route --actions=create,edit,duplicate,delete,show,export,import
+
+   # Safe in-place feature update on an existing CRUD controller (preserves custom code & closures)
+   php artisan crud:generate --model=Product --update --bulk-style=floating --row-style=dropdown --sticky-column=name --sync-columns
    ```
 2. **Register the route** in `routes/web.php`:
    ```php

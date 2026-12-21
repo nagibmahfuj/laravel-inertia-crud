@@ -6,10 +6,13 @@ use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use NagibMahfuj\Crud\Contracts\RoleResolver;
 use NagibMahfuj\Crud\CrudController;
 use NagibMahfuj\Crud\Services\ChunkUploadService;
+use NagibMahfuj\Crud\Support\Console\CrudBanner;
+use NagibMahfuj\Crud\Support\SpatieRoleResolver;
 use ReflectionClass;
 
 class CrudDoctorCommand extends Command
@@ -20,10 +23,12 @@ class CrudDoctorCommand extends Command
 
     public function handle(Filesystem $files, ChunkUploadService $chunkUploads): int
     {
-        $this->newLine();
-        $this->line('  <bg=blue;fg=white;options=bold>  LARAVEL INERTIA CRUD — DOCTOR  </>');
-        $this->line('  <fg=gray>Auditing package configuration, routes, storage, queues, and controllers...</>');
-        $this->newLine();
+        CrudBanner::render(
+            command: $this,
+            mode: 'DOCTOR',
+            subtitle: 'Configuration, Routes, Storage & Controller Health Audit',
+            interactive: $this->input->isInteractive(),
+        );
 
         $rows     = [];
         $hasError = false;
@@ -41,6 +46,41 @@ class CrudDoctorCommand extends Command
         $rows[]   = ['Role Resolver', $resolver !== 'Not bound' ? 'OK' : 'FAIL', $resolver];
         if ($resolver === 'Not bound') {
             $hasError = true;
+        }
+
+        // 2b. Spatie User model & roles table check when SpatieRoleResolver is active
+        if (app()->bound(RoleResolver::class) && app(RoleResolver::class) instanceof SpatieRoleResolver) {
+            $userModel = (string) config('auth.providers.users.model', 'App\\Models\\User');
+            $hasTrait  = class_exists($userModel)
+                && in_array('Spatie\\Permission\\Traits\\HasRoles', class_uses_recursive($userModel), true);
+
+            $rolesTable       = (string) config('permission.table_names.roles', 'roles');
+            $rolesTableExists = false;
+            try {
+                $rolesTableExists = Schema::hasTable($rolesTable);
+            } catch (\Throwable) {
+                $rolesTableExists = false;
+            }
+
+            if (!$hasTrait) {
+                $rows[] = [
+                    'Spatie User Model',
+                    'WARN',
+                    class_basename($userModel) . ' missing Spatie HasRoles trait (policies will return 403)',
+                ];
+            } elseif (!$rolesTableExists) {
+                $rows[] = [
+                    'Spatie User Model',
+                    'WARN',
+                    class_basename($userModel) . " uses HasRoles, but '{$rolesTable}' table is missing (run php artisan migrate)",
+                ];
+            } else {
+                $rows[] = [
+                    'Spatie User Model',
+                    'OK',
+                    class_basename($userModel) . " uses HasRoles & '{$rolesTable}' table migrated",
+                ];
+            }
         }
 
         // 3. Native package routes
@@ -250,7 +290,7 @@ class CrudDoctorCommand extends Command
                         $issues[] = "Route '{$routePrefix}.index' not registered";
                     }
                     if (!config("crud.resources.{$routePrefix}")) {
-                        $issues[] = "Missing config('crud.resources.{$routePrefix}')";
+                        $issues[] = "Missing config('crud.resources.{$routePrefix}') (BaseCrudPolicy will return 403)";
                     }
                 }
 

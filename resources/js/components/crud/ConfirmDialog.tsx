@@ -98,7 +98,7 @@ export function ConfirmDialog({
                 </DialogHeader>
 
                 {(warning || requiredText) && (
-                    <div className="space-y-3 py-1">
+                    <div className="space-y-4 py-1">
                         {warning && (
                             <div
                                 role="alert"
@@ -113,10 +113,10 @@ export function ConfirmDialog({
                         )}
 
                         {requiredText && (
-                            <div className="space-y-1.5">
+                            <div className="flex flex-col gap-2.5">
                                 <Label
                                     htmlFor={confirmInputId}
-                                    className="text-muted-foreground text-xs font-normal"
+                                    className="text-muted-foreground block text-xs leading-relaxed font-normal"
                                 >
                                     Type{' '}
                                     <code className="bg-muted text-foreground rounded px-1.5 py-0.5 font-mono font-semibold">

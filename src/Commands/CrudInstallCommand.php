@@ -4,6 +4,7 @@ namespace NagibMahfuj\Crud\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
+use NagibMahfuj\Crud\Support\Console\CrudBanner;
 use NagibMahfuj\Crud\Support\StarterBootstrapper;
 use Symfony\Component\Process\Process;
 
@@ -53,10 +54,12 @@ class CrudInstallCommand extends Command
 
     public function handle(Filesystem $files): int
     {
-        $this->newLine();
-        $this->line('  <bg=blue;fg=white;options=bold>  LARAVEL INERTIA CRUD — INSTALLER  </>');
-        $this->line('  <fg=gray>nagibmahfuj/laravel-inertia-crud</>');
-        $this->newLine();
+        CrudBanner::render(
+            command: $this,
+            mode: 'INSTALLER',
+            subtitle: 'Guided Installer & Turnkey Starter Bootstrapper',
+            interactive: $this->input->isInteractive(),
+        );
 
         $force                   = (bool) $this->option('force');
         $starterMode             = (bool) $this->option('starter');
@@ -103,10 +106,16 @@ class CrudInstallCommand extends Command
             );
         }
 
-        // 0. If Spatie role mode + auto-install was requested, install Spatie BEFORE
-        //    StarterBootstrapper modifies User.php (HasRoles) or routes/web.php.
-        if ($roleMode === 'spatie' && $installDeps && !$this->isSpatieInstalled($files)) {
-            $this->installSpatiePermission($files);
+        // 0. If Spatie role mode is selected:
+        //    - Install Spatie via Composer when missing + --install-deps
+        //    - Always publish Spatie's config & create_permission_tables migration when Spatie is
+        //      already installed in vendor/ but its migration has not been published yet.
+        if ($roleMode === 'spatie') {
+            if (!$this->isSpatieInstalled($files) && $installDeps) {
+                $this->installSpatiePermission($files);
+            } elseif ($this->isSpatieInstalled($files) && !$this->hasSpatieMigrationPublished($files)) {
+                $this->publishSpatieMigrations($files);
+            }
         }
 
         // 1. Publish config
@@ -170,9 +179,10 @@ class CrudInstallCommand extends Command
             $requiredUi[]  = 'sonner';
         }
 
-        $missingNpm  = $this->findMissingNpmPackages($files, $requiredNpm);
-        $missingUi   = $this->findMissingShadcnComponents($files, $requiredUi);
-        $needsSpatie = $roleMode === 'spatie' && !$this->isSpatieInstalled($files);
+        $missingNpm             = $this->findMissingNpmPackages($files, $requiredNpm);
+        $missingUi              = $this->findMissingShadcnComponents($files, $requiredUi);
+        $needsSpatie            = $roleMode === 'spatie' && !$this->isSpatieInstalled($files);
+        $missingSpatieMigration = $roleMode === 'spatie' && !$needsSpatie && !$this->hasSpatieMigrationPublished($files);
 
         if ($installDeps && (!empty($missingNpm) || !empty($missingUi))) {
             $this->installFrontendDependencies($files, $missingNpm, $missingUi);
@@ -189,8 +199,11 @@ class CrudInstallCommand extends Command
             $this->line('  <fg=yellow>!</> Spatie Permission package not yet installed.');
             $this->line('    Run: <fg=yellow>composer require spatie/laravel-permission</>');
             $this->line('    And: <fg=yellow>php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider"</>');
+        } elseif ($missingSpatieMigration) {
+            $this->line('  <fg=yellow>!</> Spatie Permission is installed, but its migration (*_create_permission_tables.php) was not found.');
+            $this->line('    Run: <fg=yellow>php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider"</>');
         } elseif ($roleMode === 'spatie') {
-            $this->line('  <fg=green>✓</> spatie/laravel-permission detected.');
+            $this->line('  <fg=green>✓</> spatie/laravel-permission detected (migrations published).');
         }
 
         if (empty($missingNpm)) {
@@ -214,6 +227,9 @@ class CrudInstallCommand extends Command
         if ($needsSpatie) {
             $this->line("  <fg=cyan>{$step}.</> Install Spatie Permission:         <fg=yellow>composer require spatie/laravel-permission</>");
             $this->line('     And publish its migrations:        <fg=yellow>php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider"</>');
+            $step++;
+        } elseif ($missingSpatieMigration) {
+            $this->line("  <fg=cyan>{$step}.</> Publish Spatie migrations:         <fg=yellow>php artisan vendor:publish --provider=\"Spatie\\Permission\\PermissionServiceProvider\"</>");
             $step++;
         }
 
@@ -375,6 +391,35 @@ class CrudInstallCommand extends Command
                 'Installing shadcn/ui components (' . count($missingUi) . ')'
             );
         }
+    }
+
+    protected function publishSpatieMigrations(Filesystem $files): void
+    {
+        if ($this->hasSpatieMigrationPublished($files)) {
+            return;
+        }
+
+        if (class_exists(\Spatie\Permission\PermissionServiceProvider::class)) {
+            $this->call('vendor:publish', [
+                '--provider' => 'Spatie\\Permission\\PermissionServiceProvider',
+            ]);
+            return;
+        }
+
+        $this->runShellProcess(
+            [PHP_BINARY, 'artisan', 'vendor:publish', '--provider=Spatie\\Permission\\PermissionServiceProvider'],
+            'Publishing Spatie Permission config & migrations'
+        );
+    }
+
+    protected function hasSpatieMigrationPublished(Filesystem $files): bool
+    {
+        $migrationsDir = database_path('migrations');
+        if (!$files->isDirectory($migrationsDir)) {
+            return false;
+        }
+
+        return !empty($files->glob("{$migrationsDir}/*_create_permission_tables.php"));
     }
 
     protected function isSpatieInstalled(Filesystem $files): bool

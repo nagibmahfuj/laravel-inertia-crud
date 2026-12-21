@@ -429,6 +429,50 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         setEmbeddedForm((prev) => ({ ...prev, open: false }));
     }, []);
 
+    // Slide-over drawer enter/exit lifecycle (interruptible CSS transition on transform + opacity)
+    const isDrawerOpen = formMode === 'drawer' && embeddedForm.open;
+    const [drawerMounted, setDrawerMounted] = useState(false);
+    const [drawerVisible, setDrawerVisible] = useState(false);
+
+    useEffect(() => {
+        if (isDrawerOpen) {
+            setDrawerMounted(true);
+            let raf2 = 0;
+            const raf1 = window.requestAnimationFrame(() => {
+                raf2 = window.requestAnimationFrame(() => {
+                    setDrawerVisible(true);
+                });
+            });
+            return () => {
+                window.cancelAnimationFrame(raf1);
+                if (raf2) window.cancelAnimationFrame(raf2);
+            };
+        }
+
+        setDrawerVisible(false);
+        const timer = window.setTimeout(() => {
+            setDrawerMounted(false);
+        }, 380);
+        return () => window.clearTimeout(timer);
+    }, [isDrawerOpen]);
+
+    useEffect(() => {
+        if (!isDrawerOpen) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            if (
+                document.querySelector(
+                    '[data-slot="dialog-content"], [role="menu"]',
+                )
+            ) {
+                return;
+            }
+            closeEmbeddedForm();
+        };
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [isDrawerOpen, closeEmbeddedForm]);
+
     // ── Navigation helpers ────────────────────────────────────
 
     const navigateWithFilters = useCallback(
@@ -2525,12 +2569,16 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 {meta.row_selection && (
                     <BulkActions
                         selectedCount={selectedIds.size}
+                        selectedItems={data.data.filter((item: any) =>
+                            selectedIds.has(item.id),
+                        )}
                         variant={bulkActionsStyle}
                         resourceLabel={
                             selectedIds.size === 1
                                 ? singularName.toLowerCase()
                                 : resourceName.toLowerCase()
                         }
+                        softDeletes={softDeletes}
                         onClear={() => setSelectedIds(new Set())}
                         onDelete={
                             canDelete &&
@@ -2539,6 +2587,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                 ? handleBulkDelete
                                 : undefined
                         }
+                        deleteConfirm={meta.delete_confirm}
                         onRestore={
                             canRestore &&
                             viewingTrashed &&
@@ -2665,7 +2714,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         setEmbeddedForm((prev) => ({ ...prev, open }))
                     }
                 >
-                    <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+                    <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto duration-250 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:zoom-in-100 motion-reduce:zoom-out-100">
                         <DialogHeader>
                             <DialogTitle>
                                 {embeddedForm.meta?.title ??
@@ -2704,20 +2753,34 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 </Dialog>
             )}
 
-            {/* Embedded Slide-Over Drawer Form Mode (upgraded to Sheet in Phase 2) */}
-            {formMode === 'drawer' && embeddedForm.open && (
+            {/* Embedded Slide-Over Drawer Form Mode */}
+            {formMode === 'drawer' && drawerMounted && (
                 <div
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby={drawerTitleId}
-                    className="fixed inset-0 z-50 flex justify-end"
+                    data-state={drawerVisible ? 'open' : 'closed'}
+                    className={cn(
+                        'fixed inset-0 z-50 flex justify-end',
+                        !drawerVisible && 'pointer-events-none',
+                    )}
                 >
                     <div
-                        className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+                        className={cn(
+                            'fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]',
+                            drawerVisible ? 'opacity-100' : 'opacity-0',
+                        )}
                         aria-hidden="true"
                         onClick={closeEmbeddedForm}
                     />
-                    <div className="bg-background relative z-10 flex h-full w-full max-w-xl flex-col border-l shadow-xl">
+                    <div
+                        className={cn(
+                            'bg-background relative z-10 flex h-full w-full max-w-xl flex-col border-l shadow-xl transition-[transform,translate,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[transform,translate] motion-reduce:duration-200',
+                            drawerVisible
+                                ? 'translate-x-0 opacity-100'
+                                : 'translate-x-full opacity-100 motion-reduce:translate-x-0 motion-reduce:opacity-0',
+                        )}
+                    >
                         <div className="flex items-center justify-between border-b px-6 py-4">
                             <h2
                                 id={drawerTitleId}

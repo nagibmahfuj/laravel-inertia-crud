@@ -1,0 +1,303 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 270" width="960" height="270" role="img" aria-label="Laravel Inertia CRUD — Interactive CRUD Studio CLI Banner">
+  <title>Laravel Inertia CRUD — Interactive CRUD Studio</title>
+  <defs>
+    <linearGradient id="term-bg" x1="0" y1="0" x2="960" y2="270" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0d111a" />
+      <stop offset="55%" stop-color="#0f1524" />
+      <stop offset="100%" stop-color="#0b101b" />
+    </linearGradient>
+
+    <radialGradient id="ambient-glow" cx="22%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.14" />
+      <stop offset="55%" stop-color="#ff2d20" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#0d111a" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="crud-brand-grad" x1="32" y1="68" x2="363.2" y2="176" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff2d20" />
+      <stop offset="35%" stop-color="#ec4899" />
+      <stop offset="70%" stop-color="#8b5cf6" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+
+    <linearGradient id="sheen-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+      <stop offset="44%" stop-color="#ffffff" stop-opacity="0" />
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.40" />
+      <stop offset="56%" stop-color="#ffffff" stop-opacity="0" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+
+    <clipPath id="crud-blocks-clip">
+      <rect x="41.2" y="68" width="9.65" height="18.45" />
+      <rect x="50.4" y="68" width="9.65" height="18.45" />
+      <rect x="59.6" y="68" width="9.65" height="18.45" />
+      <rect x="68.8" y="68" width="9.65" height="18.45" />
+      <rect x="78" y="68" width="9.65" height="18.45" />
+      <rect x="87.2" y="68" width="9.65" height="18.45" />
+      <rect x="114.8" y="68" width="9.65" height="18.45" />
+      <rect x="124" y="68" width="9.65" height="18.45" />
+      <rect x="133.2" y="68" width="9.65" height="18.45" />
+      <rect x="142.4" y="68" width="9.65" height="18.45" />
+      <rect x="151.6" y="68" width="9.65" height="18.45" />
+      <rect x="160.8" y="68" width="9.65" height="18.45" />
+      <rect x="197.6" y="68" width="9.65" height="18.45" />
+      <rect x="206.8" y="68" width="9.65" height="18.45" />
+      <rect x="252.8" y="68" width="9.65" height="18.45" />
+      <rect x="262" y="68" width="9.65" height="18.45" />
+      <rect x="289.6" y="68" width="9.65" height="18.45" />
+      <rect x="298.8" y="68" width="9.65" height="18.45" />
+      <rect x="308" y="68" width="9.65" height="18.45" />
+      <rect x="317.2" y="68" width="9.65" height="18.45" />
+      <rect x="326.4" y="68" width="9.65" height="18.45" />
+      <rect x="335.6" y="68" width="9.65" height="18.45" />
+      <rect x="32" y="86" width="9.65" height="18.45" />
+      <rect x="41.2" y="86" width="9.65" height="18.45" />
+      <rect x="114.8" y="86" width="9.65" height="18.45" />
+      <rect x="124" y="86" width="9.65" height="18.45" />
+      <rect x="160.8" y="86" width="9.65" height="18.45" />
+      <rect x="170" y="86" width="9.65" height="18.45" />
+      <rect x="197.6" y="86" width="9.65" height="18.45" />
+      <rect x="206.8" y="86" width="9.65" height="18.45" />
+      <rect x="252.8" y="86" width="9.65" height="18.45" />
+      <rect x="262" y="86" width="9.65" height="18.45" />
+      <rect x="289.6" y="86" width="9.65" height="18.45" />
+      <rect x="298.8" y="86" width="9.65" height="18.45" />
+      <rect x="335.6" y="86" width="9.65" height="18.45" />
+      <rect x="344.8" y="86" width="9.65" height="18.45" />
+      <rect x="32" y="104" width="9.65" height="18.45" />
+      <rect x="41.2" y="104" width="9.65" height="18.45" />
+      <rect x="114.8" y="104" width="9.65" height="18.45" />
+      <rect x="124" y="104" width="9.65" height="18.45" />
+      <rect x="133.2" y="104" width="9.65" height="18.45" />
+      <rect x="142.4" y="104" width="9.65" height="18.45" />
+      <rect x="151.6" y="104" width="9.65" height="18.45" />
+      <rect x="160.8" y="104" width="9.65" height="18.45" />
+      <rect x="197.6" y="104" width="9.65" height="18.45" />
+      <rect x="206.8" y="104" width="9.65" height="18.45" />
+      <rect x="252.8" y="104" width="9.65" height="18.45" />
+      <rect x="262" y="104" width="9.65" height="18.45" />
+      <rect x="289.6" y="104" width="9.65" height="18.45" />
+      <rect x="298.8" y="104" width="9.65" height="18.45" />
+      <rect x="335.6" y="104" width="9.65" height="18.45" />
+      <rect x="344.8" y="104" width="9.65" height="18.45" />
+      <rect x="32" y="122" width="9.65" height="18.45" />
+      <rect x="41.2" y="122" width="9.65" height="18.45" />
+      <rect x="114.8" y="122" width="9.65" height="18.45" />
+      <rect x="124" y="122" width="9.65" height="18.45" />
+      <rect x="160.8" y="122" width="9.65" height="18.45" />
+      <rect x="170" y="122" width="9.65" height="18.45" />
+      <rect x="197.6" y="122" width="9.65" height="18.45" />
+      <rect x="206.8" y="122" width="9.65" height="18.45" />
+      <rect x="252.8" y="122" width="9.65" height="18.45" />
+      <rect x="262" y="122" width="9.65" height="18.45" />
+      <rect x="289.6" y="122" width="9.65" height="18.45" />
+      <rect x="298.8" y="122" width="9.65" height="18.45" />
+      <rect x="335.6" y="122" width="9.65" height="18.45" />
+      <rect x="344.8" y="122" width="9.65" height="18.45" />
+      <rect x="41.2" y="140" width="9.65" height="18.45" />
+      <rect x="50.4" y="140" width="9.65" height="18.45" />
+      <rect x="59.6" y="140" width="9.65" height="18.45" />
+      <rect x="68.8" y="140" width="9.65" height="18.45" />
+      <rect x="78" y="140" width="9.65" height="18.45" />
+      <rect x="87.2" y="140" width="9.65" height="18.45" />
+      <rect x="114.8" y="140" width="9.65" height="18.45" />
+      <rect x="124" y="140" width="9.65" height="18.45" />
+      <rect x="160.8" y="140" width="9.65" height="18.45" />
+      <rect x="170" y="140" width="9.65" height="18.45" />
+      <rect x="206.8" y="140" width="9.65" height="18.45" />
+      <rect x="216" y="140" width="9.65" height="18.45" />
+      <rect x="225.2" y="140" width="9.65" height="18.45" />
+      <rect x="234.4" y="140" width="9.65" height="18.45" />
+      <rect x="243.6" y="140" width="9.65" height="18.45" />
+      <rect x="252.8" y="140" width="9.65" height="18.45" />
+      <rect x="289.6" y="140" width="9.65" height="18.45" />
+      <rect x="298.8" y="140" width="9.65" height="18.45" />
+      <rect x="308" y="140" width="9.65" height="18.45" />
+      <rect x="317.2" y="140" width="9.65" height="18.45" />
+      <rect x="326.4" y="140" width="9.65" height="18.45" />
+      <rect x="335.6" y="140" width="9.65" height="18.45" />
+    </clipPath>
+  </defs>
+
+  <style>
+    .mono {
+      font-family: 'SF Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .ui {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
+    }
+  </style>
+
+  <!-- Outer terminal card -->
+  <rect x="1" y="1" width="958" height="268" rx="14" fill="url(#term-bg)" stroke="#1e293b" stroke-width="1.5" />
+  <rect x="1" y="1" width="958" height="268" rx="14" fill="url(#ambient-glow)" />
+
+  <!-- Terminal titlebar -->
+  <path d="M15 1 H945 A14 14 0 0 1 959 15 V38 H1 V15 A14 14 0 0 1 15 1 Z" fill="#131926" />
+  <line x1="1" y1="38" x2="959" y2="38" stroke="#1e293b" stroke-width="1" />
+
+  <!-- macOS traffic lights -->
+  <circle cx="24" cy="20" r="5.5" fill="#ff5f56" />
+  <circle cx="42" cy="20" r="5.5" fill="#ffbd2e" />
+  <circle cx="60" cy="20" r="5.5" fill="#27c93f" />
+
+  <!-- Terminal command title -->
+  <text x="480" y="24" text-anchor="middle" fill="#64748b" font-size="12" class="mono">
+    php artisan crud:generate  —  nagibmahfuj/laravel-inertia-crud
+  </text>
+
+  <!-- Left column: 3D ANSI Shadow CRUD wordmark -->
+  <g stroke="url(#crud-brand-grad)" stroke-opacity="0.52" stroke-width="1.55" stroke-linecap="square" stroke-linejoin="miter" fill="none">
+    <path d="M96.4 74.12H102.84V86 M96.4 79.88H99.16V86 M170 74.12H176.44V86 M170 79.88H172.76V86 M216 74.12H222.44V86 M216 79.88H218.76V86 M271.2 74.12H277.64V86 M271.2 79.88H273.96V86 M344.8 74.12H351.24V86 M344.8 79.88H347.56V86 M53.16 104V92.12H59.6 M56.84 104V97.88H59.6 M59.6 92.12H68.8 M59.6 97.88H68.8 M68.8 92.12H78 M68.8 97.88H78 M78 92.12H87.2 M78 97.88H87.2 M87.2 92.12H96.4 M87.2 97.88H96.4 M96.4 97.88H102.84V86 M96.4 92.12H99.16V86 M135.96 104V92.12H142.4 M139.64 104V97.88H142.4 M142.4 92.12H151.6 M142.4 97.88H151.6 M151.6 92.12H160.8 M151.6 97.88H160.8 M179.2 92.12H185.64V104 M179.2 97.88H181.96V104 M218.76 86V104 M222.44 86V104 M273.96 86V104 M277.64 86V104 M310.76 104V92.12H317.2 M314.44 104V97.88H317.2 M317.2 92.12H326.4 M317.2 97.88H326.4 M326.4 92.12H335.6 M326.4 97.88H335.6 M354 92.12H360.44V104 M354 97.88H356.76V104 M53.16 104V122 M56.84 104V122 M172.76 122V110.12H179.2 M176.44 122V115.88H179.2 M179.2 115.88H185.64V104 M179.2 110.12H181.96V104 M218.76 104V122 M222.44 104V122 M273.96 104V122 M277.64 104V122 M310.76 104V122 M314.44 104V122 M356.76 104V122 M360.44 104V122 M53.16 122V140 M56.84 122V140 M135.96 140V128.12H142.4 M139.64 140V133.88H142.4 M142.4 128.12H151.6 M142.4 133.88H151.6 M151.6 128.12H160.8 M151.6 133.88H160.8 M179.2 128.12H185.64V140 M179.2 133.88H181.96V140 M218.76 122V140 M222.44 122V140 M273.96 122V140 M277.64 122V140 M310.76 122V140 M314.44 122V140 M356.76 122V140 M360.44 122V140 M34.76 140V151.88H41.2 M38.44 140V146.12H41.2 M96.4 146.12H102.84V158 M96.4 151.88H99.16V158 M135.96 140V158 M139.64 140V158 M181.96 140V158 M185.64 140V158 M200.36 140V151.88H206.8 M204.04 140V146.12H206.8 M264.76 158V146.12H271.2 M268.44 158V151.88H271.2 M271.2 151.88H277.64V140 M271.2 146.12H273.96V140 M347.56 158V146.12H354 M351.24 158V151.88H354 M354 151.88H360.44V140 M354 146.12H356.76V140 M43.96 158V169.88H50.4 M47.64 158V164.12H50.4 M50.4 164.12H59.6 M50.4 169.88H59.6 M59.6 164.12H68.8 M59.6 169.88H68.8 M68.8 164.12H78 M68.8 169.88H78 M78 164.12H87.2 M78 169.88H87.2 M87.2 164.12H96.4 M87.2 169.88H96.4 M96.4 169.88H102.84V158 M96.4 164.12H99.16V158 M117.56 158V169.88H124 M121.24 158V164.12H124 M124 164.12H133.2 M124 169.88H133.2 M133.2 169.88H139.64V158 M133.2 164.12H135.96V158 M163.56 158V169.88H170 M167.24 158V164.12H170 M170 164.12H179.2 M170 169.88H179.2 M179.2 169.88H185.64V158 M179.2 164.12H181.96V158 M209.56 158V169.88H216 M213.24 158V164.12H216 M216 164.12H225.2 M216 169.88H225.2 M225.2 164.12H234.4 M225.2 169.88H234.4 M234.4 164.12H243.6 M234.4 169.88H243.6 M243.6 164.12H252.8 M243.6 169.88H252.8 M252.8 164.12H262 M252.8 169.88H262 M262 169.88H268.44V158 M262 164.12H264.76V158 M292.36 158V169.88H298.8 M296.04 158V164.12H298.8 M298.8 164.12H308 M298.8 169.88H308 M308 164.12H317.2 M308 169.88H317.2 M317.2 164.12H326.4 M317.2 169.88H326.4 M326.4 164.12H335.6 M326.4 169.88H335.6 M335.6 164.12H344.8 M335.6 169.88H344.8 M344.8 169.88H351.24V158 M344.8 164.12H347.56V158" />
+  </g>
+
+  <g fill="url(#crud-brand-grad)">
+    <rect x="41.2" y="68" width="9.65" height="18.45" />
+      <rect x="50.4" y="68" width="9.65" height="18.45" />
+      <rect x="59.6" y="68" width="9.65" height="18.45" />
+      <rect x="68.8" y="68" width="9.65" height="18.45" />
+      <rect x="78" y="68" width="9.65" height="18.45" />
+      <rect x="87.2" y="68" width="9.65" height="18.45" />
+      <rect x="114.8" y="68" width="9.65" height="18.45" />
+      <rect x="124" y="68" width="9.65" height="18.45" />
+      <rect x="133.2" y="68" width="9.65" height="18.45" />
+      <rect x="142.4" y="68" width="9.65" height="18.45" />
+      <rect x="151.6" y="68" width="9.65" height="18.45" />
+      <rect x="160.8" y="68" width="9.65" height="18.45" />
+      <rect x="197.6" y="68" width="9.65" height="18.45" />
+      <rect x="206.8" y="68" width="9.65" height="18.45" />
+      <rect x="252.8" y="68" width="9.65" height="18.45" />
+      <rect x="262" y="68" width="9.65" height="18.45" />
+      <rect x="289.6" y="68" width="9.65" height="18.45" />
+      <rect x="298.8" y="68" width="9.65" height="18.45" />
+      <rect x="308" y="68" width="9.65" height="18.45" />
+      <rect x="317.2" y="68" width="9.65" height="18.45" />
+      <rect x="326.4" y="68" width="9.65" height="18.45" />
+      <rect x="335.6" y="68" width="9.65" height="18.45" />
+      <rect x="32" y="86" width="9.65" height="18.45" />
+      <rect x="41.2" y="86" width="9.65" height="18.45" />
+      <rect x="114.8" y="86" width="9.65" height="18.45" />
+      <rect x="124" y="86" width="9.65" height="18.45" />
+      <rect x="160.8" y="86" width="9.65" height="18.45" />
+      <rect x="170" y="86" width="9.65" height="18.45" />
+      <rect x="197.6" y="86" width="9.65" height="18.45" />
+      <rect x="206.8" y="86" width="9.65" height="18.45" />
+      <rect x="252.8" y="86" width="9.65" height="18.45" />
+      <rect x="262" y="86" width="9.65" height="18.45" />
+      <rect x="289.6" y="86" width="9.65" height="18.45" />
+      <rect x="298.8" y="86" width="9.65" height="18.45" />
+      <rect x="335.6" y="86" width="9.65" height="18.45" />
+      <rect x="344.8" y="86" width="9.65" height="18.45" />
+      <rect x="32" y="104" width="9.65" height="18.45" />
+      <rect x="41.2" y="104" width="9.65" height="18.45" />
+      <rect x="114.8" y="104" width="9.65" height="18.45" />
+      <rect x="124" y="104" width="9.65" height="18.45" />
+      <rect x="133.2" y="104" width="9.65" height="18.45" />
+      <rect x="142.4" y="104" width="9.65" height="18.45" />
+      <rect x="151.6" y="104" width="9.65" height="18.45" />
+      <rect x="160.8" y="104" width="9.65" height="18.45" />
+      <rect x="197.6" y="104" width="9.65" height="18.45" />
+      <rect x="206.8" y="104" width="9.65" height="18.45" />
+      <rect x="252.8" y="104" width="9.65" height="18.45" />
+      <rect x="262" y="104" width="9.65" height="18.45" />
+      <rect x="289.6" y="104" width="9.65" height="18.45" />
+      <rect x="298.8" y="104" width="9.65" height="18.45" />
+      <rect x="335.6" y="104" width="9.65" height="18.45" />
+      <rect x="344.8" y="104" width="9.65" height="18.45" />
+      <rect x="32" y="122" width="9.65" height="18.45" />
+      <rect x="41.2" y="122" width="9.65" height="18.45" />
+      <rect x="114.8" y="122" width="9.65" height="18.45" />
+      <rect x="124" y="122" width="9.65" height="18.45" />
+      <rect x="160.8" y="122" width="9.65" height="18.45" />
+      <rect x="170" y="122" width="9.65" height="18.45" />
+      <rect x="197.6" y="122" width="9.65" height="18.45" />
+      <rect x="206.8" y="122" width="9.65" height="18.45" />
+      <rect x="252.8" y="122" width="9.65" height="18.45" />
+      <rect x="262" y="122" width="9.65" height="18.45" />
+      <rect x="289.6" y="122" width="9.65" height="18.45" />
+      <rect x="298.8" y="122" width="9.65" height="18.45" />
+      <rect x="335.6" y="122" width="9.65" height="18.45" />
+      <rect x="344.8" y="122" width="9.65" height="18.45" />
+      <rect x="41.2" y="140" width="9.65" height="18.45" />
+      <rect x="50.4" y="140" width="9.65" height="18.45" />
+      <rect x="59.6" y="140" width="9.65" height="18.45" />
+      <rect x="68.8" y="140" width="9.65" height="18.45" />
+      <rect x="78" y="140" width="9.65" height="18.45" />
+      <rect x="87.2" y="140" width="9.65" height="18.45" />
+      <rect x="114.8" y="140" width="9.65" height="18.45" />
+      <rect x="124" y="140" width="9.65" height="18.45" />
+      <rect x="160.8" y="140" width="9.65" height="18.45" />
+      <rect x="170" y="140" width="9.65" height="18.45" />
+      <rect x="206.8" y="140" width="9.65" height="18.45" />
+      <rect x="216" y="140" width="9.65" height="18.45" />
+      <rect x="225.2" y="140" width="9.65" height="18.45" />
+      <rect x="234.4" y="140" width="9.65" height="18.45" />
+      <rect x="243.6" y="140" width="9.65" height="18.45" />
+      <rect x="252.8" y="140" width="9.65" height="18.45" />
+      <rect x="289.6" y="140" width="9.65" height="18.45" />
+      <rect x="298.8" y="140" width="9.65" height="18.45" />
+      <rect x="308" y="140" width="9.65" height="18.45" />
+      <rect x="317.2" y="140" width="9.65" height="18.45" />
+      <rect x="326.4" y="140" width="9.65" height="18.45" />
+      <rect x="335.6" y="140" width="9.65" height="18.45" />
+  </g>
+
+  <!-- Periodic diagonal light glint across CRUD blocks -->
+  <g clip-path="url(#crud-blocks-clip)">
+    <rect x="-260" y="58" width="240" height="128" fill="url(#sheen-grad)" transform="skewX(-18)">
+      <animate attributeName="x" values="-260;520;520" keyTimes="0;0.35;1" dur="4.2s" repeatCount="indefinite" />
+    </rect>
+  </g>
+
+  <!-- Vertical lockup divider -->
+  <line x1="388" y1="66" x2="388" y2="178" stroke="#263248" stroke-width="1.2" />
+
+  <!-- Right column: Brand lockup & metadata -->
+  <rect x="412" y="66" width="234" height="24" rx="5" fill="#4f46e5" />
+  <text x="529" y="82" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700" letter-spacing="0.4" class="mono">
+    LARAVEL INERTIA CRUD — STUDIO
+  </text>
+  <text x="660" y="82" fill="#22d3ee" font-size="12.5" font-weight="700" class="mono">
+    v2
+  </text>
+
+  <text x="412" y="108" fill="#f8fafc" font-size="14" font-weight="600" class="mono">
+    nagibmahfuj/laravel-inertia-crud
+  </text>
+  <text x="412" y="127" fill="#94a3b8" font-size="12.5" class="ui">
+    Interactive CRUD Studio for Laravel + Inertia (React / TypeScript)
+  </text>
+
+  <line x1="412" y1="140" x2="928" y2="140" stroke="#1e293b" stroke-width="1" />
+
+  <text x="412" y="159" font-size="12" class="mono">
+    <tspan fill="#94a3b8">PHP </tspan><tspan fill="#f1f5f9" font-weight="600">^8.2</tspan>
+    <tspan fill="#475569">  •  </tspan>
+    <tspan fill="#94a3b8">Laravel </tspan><tspan fill="#f1f5f9" font-weight="600">11 / 12 / 13</tspan>
+    <tspan fill="#475569">  •  </tspan>
+    <tspan fill="#38bdf8">Inertia v1–v3</tspan>
+  </text>
+  <text x="412" y="177" fill="#64748b" font-size="11.5" class="mono">
+    https://nagibmahfuj.github.io/laravel-inertia-crud/
+  </text>
+
+  <!-- Bottom defaults & chunk upload bar -->
+  <line x1="32" y1="199" x2="928" y2="199" stroke="#1e293b" stroke-width="1" />
+
+  <text x="32" y="222" font-size="12" class="mono">
+    <tspan fill="#22d3ee" font-weight="600">Defaults</tspan>
+    <tspan fill="#94a3b8" x="148">Controllers: </tspan><tspan fill="#e2e8f0" font-weight="600">App\Http\Controllers\Dashboard</tspan>
+    <tspan fill="#475569">  •  </tspan>
+    <tspan fill="#94a3b8">Pages: </tspan><tspan fill="#e2e8f0" font-weight="600">resources/js/pages</tspan>
+  </text>
+
+  <text x="32" y="244" font-size="12" class="mono">
+    <tspan fill="#22d3ee" font-weight="600">Chunk Upload</tspan>
+    <tspan fill="#4ade80" font-weight="600" x="148">Enabled</tspan>
+    <tspan fill="#64748b"> (POST /crud/chunk-upload)</tspan>
+    <tspan fill="#475569">  •  </tspan>
+    <tspan fill="#94a3b8">Config: </tspan><tspan fill="#4ade80" font-weight="600">Published</tspan>
+    <tspan fill="#64748b"> (config/crud.php)</tspan>
+  </text>
+</svg>

@@ -30,6 +30,8 @@ Your Laravel React/TypeScript app should include:
 composer require nagibmahfuj/laravel-inertia-crud:^2.0
 ```
 
+> Developing or testing a local checkout of the package? See [Local Development & Testing](/guide/local-development) to symlink it via a Composer `path` repository.
+
 ::: tip Fresh Laravel Starter Kits with Laravel Boost
 Recent Laravel starter kits include `laravel/boost` with `@php artisan boost:update --ansi` in `composer.json`'s `post-update-cmd`. On a brand-new project where Boost hasn't been initialized yet, `composer require` may stop with `Please set up Boost with [php artisan boost:install] first.` (and leave `"*"` in `composer.json` if no version constraint was passed).
 
@@ -138,6 +140,7 @@ Route::middleware(['auth', 'verified'])->prefix('dashboard')->group(function () 
 | `POST` | `{uri}/bulk-restore` | `bulkRestore` | `{name}.bulk-restore` |
 | `POST` | `{uri}/bulk-force-destroy` | `bulkForceDestroy` | `{name}.bulk-force-destroy` |
 | `POST` | `{uri}/action/{action}` | `handleAction` | `{name}.action` |
+| `POST` | `{uri}/{id}/duplicate` | `duplicate` | `{name}.duplicate` |
 | `POST` | `{uri}/{id}/restore` | `restore` | `{name}.restore` |
 | `DELETE` | `{uri}/{id}/force` | `forceDestroy` | `{name}.force-destroy` |
 | Standard | `Route::resource(...)` | `index`, `create`, `store`, `show`, `edit`, `update`, `destroy` | `{name}.*` |

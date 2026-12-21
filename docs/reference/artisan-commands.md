@@ -33,17 +33,20 @@ php artisan crud:install --starter --roles=column --examples=users,posts --wire-
 
 ### `php artisan crud:generate`
 
-Generates config-driven CRUD scaffolding (controller, policy, normalized `Index.tsx`, `Form.tsx`, and `Show.tsx` when `'show'` is selected, plus `config/crud.php` permissions entry).
+Interactive CRUD studio & scriptable generator: displays all discovered models and their CRUD status (`✓ CRUD Ready` vs `○ Not scaffolded`), scaffolds new CRUD resources with customizable old/new features, safely updates features on existing CRUD controllers in-place (`--update`), and creates brand-new Models + Migrations + Factories/Seeders (`--new-model`) before generating CRUD.
 
 ```bash
-# Interactive 7-step wizard
+# Interactive CRUD studio (model status table + generate / update / new model)
 php artisan crud:generate
 
-# Non-interactive full scaffold (generates Show.tsx automatically when 'show' is in --actions)
-php artisan crud:generate --model=Product --all --actions=create,edit,delete,show,export,import
+# Non-interactive full scaffold with Phase 1 features & route registration
+php artisan crud:generate --model=Product --all --register-route --actions=create,edit,duplicate,delete,show,export,import --row-selection=true --bulk-style=floating --row-style=dropdown
+
+# Safely update features on an existing CRUD controller in-place (preserves custom code)
+php artisan crud:generate --model=Post --update --bulk-style=floating --row-style=dropdown --sticky-column=title --sticky-actions --sync-columns
 ```
 
-See the [Interactive Generator guide](/guide/generator) for all CLI options.
+See the [Interactive CRUD Studio guide](/guide/generator) for all CLI options.
 
 ---
 

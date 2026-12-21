@@ -366,3 +366,41 @@ it('guards against self-uninstalling when composer.json omits this package durin
         }
     }
 });
+
+it('detects published vs missing Spatie permission migrations when vendor/spatie/laravel-permission is already installed', function () {
+    $spatieVendorDir = base_path('vendor/spatie/laravel-permission');
+    $spatieMigPath   = database_path('migrations/2026_01_01_000000_create_permission_tables.php');
+    $hadVendorDir    = File::isDirectory($spatieVendorDir);
+
+    File::ensureDirectoryExists($spatieVendorDir);
+
+    try {
+        // 1. Installed in vendor/, but migration NOT published yet -> flags missing migration
+        $this->artisan('crud:install', [
+            '--starter'   => true,
+            '--roles'     => 'spatie',
+            '--examples'  => 'none',
+            '--no-assets' => true,
+        ])
+            ->assertSuccessful()
+            ->expectsOutputToContain('create_permission_tables.php');
+
+        // 2. Once migration exists -> reports migrations published cleanly
+        File::ensureDirectoryExists(database_path('migrations'));
+        File::put($spatieMigPath, "<?php\nreturn new class {};\n");
+
+        $this->artisan('crud:install', [
+            '--starter'   => true,
+            '--roles'     => 'spatie',
+            '--examples'  => 'none',
+            '--no-assets' => true,
+        ])
+            ->assertSuccessful()
+            ->expectsOutputToContain('spatie/laravel-permission detected (migrations published)');
+    } finally {
+        File::delete($spatieMigPath);
+        if (!$hadVendorDir) {
+            File::deleteDirectory(base_path('vendor/spatie'));
+        }
+    }
+});

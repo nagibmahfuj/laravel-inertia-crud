@@ -1,3 +1,9 @@
+<p align="center">
+  <a href="https://nagibmahfuj.github.io/laravel-inertia-crud/">
+    <img src="docs/public/crud-banner.svg" alt="Laravel Inertia CRUD — Interactive CRUD Studio CLI Banner" width="100%" />
+  </a>
+</p>
+
 # Laravel Inertia CRUD
 
 [![Latest Version](https://img.shields.io/packagist/v/nagibmahfuj/laravel-inertia-crud.svg)](https://packagist.org/packages/nagibmahfuj/laravel-inertia-crud)
@@ -20,7 +26,7 @@ A **config-driven CRUD scaffolding** package for **Laravel + Inertia.js (React/T
 - **Sync & Background Queued CSV Imports**: Streaming CSV import engine with `sync`/`queued`/`auto` modes, chunked-upload CSV support, Cache progress polling (`/crud/imports/{id}/status`), downloadable failed-rows CSV (`/crud/imports/{id}/errors`), auto sample CSV (`GET {uri}/import-sample`), and `CrudImportCompleted`/`CrudImportFailed` events
 - **Rich Form Layouts & 22 Field Types**: Card sections, 2-column grid (`form_columns` / `col_span`), `help` text, conditional `visible_when`, Modal/Drawer form mode (`form_mode`), lazy Closure options, signed async relationship selects (`/crud/options`), plus `image`, `slug`, `tags`, `radio`, `color`, `key-value`, and zero-dependency Markdown `rich-text`
 - **Soft Deletes & Table UX**: Auto-detected `SoftDeletes` trash filter + `restore`/`forceDestroy`/`bulkRestore`/`bulkForceDestroy`, `localStorage`-persisted column visibility toggle (`default_hidden`), KPI `StatCard` stats row, and 15 column types (`copyable`, `currency`, `link`, `tags`, `truncate`, `toggle`, etc.)
-- **Full Artisan CLI Toolkit**: `crud:install` (with interactive `--starter` bootstrapper for column/Spatie roles, `Users`/`Posts` starter CRUDs, app wiring & dependency install), `crud:generate` (scaffolds controllers, policies, `Index.tsx`, `Form.tsx`, `Show.tsx`), `crud:doctor` (health audit), and `crud:cleanup-chunks`
+- **Full Artisan CLI Toolkit**: `crud:install` (with interactive `--starter` bootstrapper for column/Spatie roles, `Users`/`Posts` starter CRUDs, app wiring & dependency install), `crud:generate` (interactive studio: model/CRUD status dashboard, customizable old/new feature wizard, safe in-place `--update` preserving custom hooks/closures, and in-wizard `--new-model` + migration builder), `crud:doctor` (health audit), and `crud:cleanup-chunks`
 - **Role-Based Permissions & Spatie**: Configurable per-resource `roles`, `read_only`, `create_only`, and `no_delete` overrides with automatic `spatie/laravel-permission` detection
 - **Laravel 11 / 12 / 13 & Inertia v1 / v2 / v3** compatible
 
@@ -1059,21 +1065,61 @@ See the full **[UPGRADE.md](UPGRADE.md)** guide for every breaking change, befor
 
 ---
 
-## 🧪 Testing
+## 🧪 Testing & Local Package Development
+
+### Package Test Suite
 
 ```bash
 composer install
 composer test
 ```
 
+### Testing Locally in a Host Laravel App (Composer Path Symlink)
+
+Clone this repository next to your host Laravel app (e.g., `../laravel-inertia-crud`) and add a `path` repository in the host app's `composer.json`:
+
+```json
+{
+    "require": {
+        "nagibmahfuj/laravel-inertia-crud": "@dev",
+        "spatie/laravel-permission": "^8.6"
+    },
+    "repositories": {
+        "local-crud": {
+            "type": "path",
+            "url": "../laravel-inertia-crud",
+            "options": {
+                "symlink": true
+            }
+        }
+    }
+}
+```
+
+Or via the Composer CLI inside your host app:
+
+```bash
+composer config repositories.local-crud '{"type":"path","url":"../laravel-inertia-crud","options":{"symlink":true}}'
+composer require nagibmahfuj/laravel-inertia-crud:@dev
+```
+
+- **PHP edits (`src/`, `stubs/`)** apply immediately through the symlink (run `php artisan optimize:clear` after route/config changes).
+- **Frontend edits (`resources/js/`)** require republishing assets into the host app:
+  ```bash
+  php artisan vendor:publish --tag=crud-assets --force && npm run build
+  ```
+- **Switch back to Packagist:** `composer config --unset repositories.local-crud && composer require nagibmahfuj/laravel-inertia-crud:^2.0`
+
+See the full **[Local Development & Testing Guide](https://nagibmahfuj.github.io/laravel-inertia-crud/guide/local-development)** for bootstrapping a fresh test app, TypeScript checks, and troubleshooting.
+
 ---
 
 ## 🤝 Contributing
 
 1. Fork the repository and create a feature branch (`git checkout -b feature/my-feature`).
-2. Link locally via a Composer `path` repository to test in a Laravel app.
+2. Link locally via a Composer `path` repository to test in a Laravel app (see [Local Development & Testing](https://nagibmahfuj.github.io/laravel-inertia-crud/guide/local-development)).
 3. Run `composer test` and ensure all tests pass.
-4. Update `README.md` / `UPGRADE.md` for any new options or breaking changes.
+4. Update `README.md` / `docs/` / `UPGRADE.md` for any new options or breaking changes.
 5. Submit a Pull Request against `main`.
 
 ---

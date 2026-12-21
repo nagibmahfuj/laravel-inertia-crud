@@ -19,6 +19,7 @@ Guidance for AI coding agents working directly inside this package repository.
 - **Lint PHP syntax:** `find src config tests -name '*.php' -exec php -l {} +`
 - **Build & verify docs (+ dead-link check & `llms.txt` generation):** `cd docs && npm run build`
 - **Preview docs locally:** `cd docs && npm run dev`
+- **Symlink-test in a sibling Laravel app:** Add `repositories.local-crud` (`{"type":"path","url":"../laravel-inertia-crud","options":{"symlink":true}}`) + `composer require nagibmahfuj/laravel-inertia-crud:@dev` in the host app; PHP edits apply live, while `resources/js/` edits require `php artisan vendor:publish --tag=crud-assets --force && npm run build` (see `docs/guide/local-development.md`).
 
 ## Coding Conventions
 

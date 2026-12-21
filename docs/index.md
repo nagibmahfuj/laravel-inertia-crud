@@ -40,6 +40,8 @@ features:
     details: Run crud:install --starter to pick a role system (column or Spatie), scaffold Users/Posts CRUDs, and wire React Starter Kit files automatically — plus crud:generate, crud:doctor, and crud:cleanup-chunks.
 ---
 
+![Laravel Inertia CRUD — Interactive CRUD Studio](/crud-banner.svg)
+
 ## Quick Install
 
 ```bash

@@ -19,10 +19,13 @@ import { useEffect, useState } from 'react';
 
 export interface BulkActionsProps {
     selectedCount: number;
+    selectedItems?: Record<string, unknown>[];
     variant?: 'inline' | 'floating';
     resourceLabel?: string;
+    softDeletes?: boolean;
     onClear?: () => void;
     onDelete?: () => void;
+    deleteConfirm?: ConfirmConfig | null;
     onRestore?: () => void;
     onForceDelete?: () => void;
     forceDeleteConfirm?: ConfirmConfig | false | null;
@@ -42,10 +45,13 @@ interface PendingBulkConfirm {
 
 export function BulkActions({
     selectedCount,
+    selectedItems,
     variant = 'inline',
     resourceLabel,
+    softDeletes = false,
     onClear,
     onDelete,
+    deleteConfirm,
     onRestore,
     onForceDelete,
     forceDeleteConfirm,
@@ -56,6 +62,41 @@ export function BulkActions({
 }: BulkActionsProps) {
     const [pendingConfirm, setPendingConfirm] =
         useState<PendingBulkConfirm | null>(null);
+
+    // Interruptible enter/exit lifecycle: retain last non-zero count during exit
+    // so the badge never flashes "0 selected" while gliding out.
+    const isActive = selectedCount > 0;
+    const [mounted, setMounted] = useState(isActive);
+    const [visible, setVisible] = useState(isActive);
+    const [displayCount, setDisplayCount] = useState(selectedCount);
+
+    useEffect(() => {
+        if (selectedCount > 0) {
+            setDisplayCount(selectedCount);
+        }
+    }, [selectedCount]);
+
+    useEffect(() => {
+        if (isActive) {
+            setMounted(true);
+            let raf2 = 0;
+            const raf1 = window.requestAnimationFrame(() => {
+                raf2 = window.requestAnimationFrame(() => {
+                    setVisible(true);
+                });
+            });
+            return () => {
+                window.cancelAnimationFrame(raf1);
+                if (raf2) window.cancelAnimationFrame(raf2);
+            };
+        }
+
+        setVisible(false);
+        const timer = window.setTimeout(() => {
+            setMounted(false);
+        }, 240);
+        return () => window.clearTimeout(timer);
+    }, [isActive]);
 
     // Clear selection on Escape when no Radix dialog or dropdown menu is currently open
     useEffect(() => {
@@ -73,11 +114,30 @@ export function BulkActions({
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, [selectedCount, onClear]);
 
-    if (selectedCount === 0) return null;
+    if (!mounted && !pendingConfirm) return null;
 
+    const shownCount = isActive ? selectedCount : displayCount;
     const recordNoun =
-        resourceLabel ?? (selectedCount === 1 ? 'record' : 'records');
+        resourceLabel ?? (shownCount === 1 ? 'record' : 'records');
     const isFloating = variant === 'floating';
+
+    const singleSelectedRecord =
+        selectedCount === 1 && selectedItems?.length === 1
+            ? selectedItems[0]
+            : null;
+
+    const resolvedDeleteConfirmText = (() => {
+        if (!deleteConfirm) return null;
+        const resolved = resolveConfirmText(
+            deleteConfirm,
+            singleSelectedRecord,
+        );
+        if (resolved) return resolved;
+        if (deleteConfirm.confirm_field || deleteConfirm.confirmField) {
+            return 'DELETE';
+        }
+        return null;
+    })();
 
     const resolvedForceConfirm =
         forceDeleteConfirm === false
@@ -93,11 +153,23 @@ export function BulkActions({
             role="toolbar"
             aria-label="Bulk actions"
             aria-live="polite"
+            aria-hidden={!visible}
+            data-state={visible ? 'open' : 'closed'}
             className={cn(
-                'flex flex-wrap items-center gap-2',
+                'flex flex-wrap items-center gap-2 transition-[transform,translate,scale,opacity] ease-[cubic-bezier(0.23,1,0.32,1)] will-change-[transform,translate,scale,opacity]',
                 isFloating
-                    ? 'bg-background/95 supports-[backdrop-filter]:bg-background/85 pointer-events-auto max-w-full rounded-xl border px-3 py-2 shadow-lg backdrop-blur-md'
-                    : 'bg-muted rounded-md border p-2',
+                    ? cn(
+                          'bg-background/95 supports-[backdrop-filter]:bg-background/85 max-w-full rounded-xl border px-3 py-2 shadow-lg backdrop-blur-md duration-250',
+                          visible
+                              ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
+                              : 'pointer-events-none translate-y-full scale-[0.97] opacity-0 motion-reduce:translate-y-0 motion-reduce:scale-100',
+                      )
+                    : cn(
+                          'bg-muted rounded-md border p-2 duration-200',
+                          visible
+                              ? 'pointer-events-auto translate-y-0 opacity-100'
+                              : 'pointer-events-none -translate-y-2 opacity-0 motion-reduce:translate-y-0',
+                      ),
             )}
         >
             <div className="flex items-center gap-1.5">
@@ -118,12 +190,12 @@ export function BulkActions({
                     {isFloating ? (
                         <>
                             <span className="bg-primary text-primary-foreground mr-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold">
-                                {selectedCount}
+                                {shownCount}
                             </span>
                             <span>selected</span>
                         </>
                     ) : (
-                        `${selectedCount} selected`
+                        `${shownCount} selected`
                     )}
                 </span>
             </div>
@@ -162,9 +234,30 @@ export function BulkActions({
                             Delete
                         </Button>
                     }
-                    title={`Delete ${selectedCount} selected ${recordNoun}?`}
-                    description={`This will remove the selected ${recordNoun}.`}
-                    confirmLabel="Delete"
+                    title={
+                        deleteConfirm?.title ??
+                        (softDeletes
+                            ? `Move ${shownCount} selected ${recordNoun} to trash?`
+                            : `Delete ${shownCount} selected ${recordNoun}?`)
+                    }
+                    description={
+                        deleteConfirm?.description ??
+                        (softDeletes
+                            ? `The selected ${recordNoun} will be moved to trash and can be restored later.`
+                            : `This will remove the selected ${recordNoun}. This action cannot be undone.`)
+                    }
+                    confirmLabel={
+                        deleteConfirm?.confirmLabel ??
+                        deleteConfirm?.confirm_label ??
+                        (softDeletes ? 'Move to Trash' : 'Delete')
+                    }
+                    confirmText={resolvedDeleteConfirmText}
+                    confirmPlaceholder={
+                        deleteConfirm?.confirm_placeholder ??
+                        deleteConfirm?.confirmPlaceholder ??
+                        undefined
+                    }
+                    warning={deleteConfirm?.warning ?? undefined}
                     onConfirm={onDelete}
                 />
             )}
@@ -187,7 +280,7 @@ export function BulkActions({
                     }
                     title={
                         resolvedForceConfirm?.title ??
-                        `Permanently delete ${selectedCount} ${recordNoun}?`
+                        `Permanently delete ${shownCount} ${recordNoun}?`
                     }
                     description={
                         resolvedForceConfirm?.description ??
@@ -325,7 +418,7 @@ export function BulkActions({
                             trigger={triggerBtn}
                             title={
                                 action.confirm.title ??
-                                `${action.label} (${selectedCount} selected)?`
+                                `${action.label} (${shownCount} selected)?`
                             }
                             description={
                                 action.confirm.description ??
@@ -362,13 +455,14 @@ export function BulkActions({
 
     return (
         <>
-            {isFloating ? (
-                <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
-                    {toolbarContent}
-                </div>
-            ) : (
-                toolbarContent
-            )}
+            {mounted &&
+                (isFloating ? (
+                    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+                        {toolbarContent}
+                    </div>
+                ) : (
+                    toolbarContent
+                ))}
 
             {pendingConfirm && (
                 <ConfirmDialog
@@ -378,7 +472,7 @@ export function BulkActions({
                     }}
                     title={
                         pendingConfirm.action.confirm?.title ??
-                        `${pendingConfirm.action.label}${pendingConfirm.option ? `: ${pendingConfirm.option.label}` : ''} (${selectedCount} selected)?`
+                        `${pendingConfirm.action.label}${pendingConfirm.option ? `: ${pendingConfirm.option.label}` : ''} (${shownCount} selected)?`
                     }
                     description={
                         pendingConfirm.action.confirm?.description ??
