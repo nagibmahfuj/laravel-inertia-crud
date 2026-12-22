@@ -14,9 +14,15 @@ php artisan vendor:publish --tag=crud-config
 <?php
 
 return [
-    'default_separator' => '--',
-    'url_prefix'        => '/dashboard',
-    'max_per_page'      => 100,
+    'default_separator'  => '--',
+    'url_prefix'         => '/dashboard',
+    'max_per_page'       => 100,
+    'bulk_actions_style' => 'inline',   // 'inline' (default) | 'floating'
+    'row_actions_style'  => 'inline',   // 'inline' (default) | 'dropdown'
+    'column_header_menu' => true,       // true (Asc/Desc/Hide menu) | false (1-click sort)
+    'sticky_actions'     => false,      // false (default) | true (pin Actions column right)
+    'toggle_style'       => 'checkbox', // 'checkbox' (default) | 'switch' (inline table toggles)
+    'date_field_picker'  => true,       // true (shadcn Calendar DatePicker) | false (native date input)
 
     'breadcrumbs' => [
         'root' => [

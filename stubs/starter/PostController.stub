@@ -182,7 +182,7 @@ class PostController extends CrudController
                 ['key' => 'cover_path',  'label' => 'Cover',    'sortable' => false, 'type' => 'image'],
                 ['key' => 'slug',        'label' => 'Slug',     'sortable' => true,  'type' => 'copyable', 'default_hidden' => true],
                 ['key' => 'status',      'label' => 'Status',   'sortable' => true,  'type' => 'status'],
-                ['key' => 'is_featured', 'label' => 'Featured', 'sortable' => true,  'type' => 'toggle'],
+                ['key' => 'is_featured', 'label' => 'Featured', 'sortable' => true,  'type' => 'toggle', 'toggle_style' => 'switch'],
                 ['key' => 'tags',        'label' => 'Tags',     'sortable' => false, 'type' => 'tags'],
                 ['key' => 'created_at',  'label' => 'Created',  'sortable' => true,  'type' => 'datetime'],
             ],
@@ -201,13 +201,15 @@ class PostController extends CrudController
 
             'filters' => [
                 [
-                    'key'     => 'status',
-                    'label'   => 'Status',
-                    'type'    => 'select',
-                    'options' => [
-                        ['label' => 'Draft',     'value' => 'draft'],
-                        ['label' => 'Published', 'value' => 'published'],
-                        ['label' => 'Archived',  'value' => 'archived'],
+                    'key'      => 'status',
+                    'label'    => 'Status',
+                    'type'     => 'select',
+                    'multiple' => true,
+                    'counts'   => true,
+                    'options'  => [
+                        ['label' => 'Draft',     'value' => 'draft',     'icon' => 'FileEdit'],
+                        ['label' => 'Published', 'value' => 'published', 'icon' => 'CheckCircle'],
+                        ['label' => 'Archived',  'value' => 'archived',  'icon' => 'Archive'],
                     ],
                 ],
                 ['key' => 'is_featured', 'label' => 'Featured', 'type' => 'boolean'],

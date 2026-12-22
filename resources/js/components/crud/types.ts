@@ -34,6 +34,8 @@ export interface ColumnConfig {
         | 'date'
         | 'datetime'
         | 'image'
+        | 'avatar'
+        | 'user'
         | 'serial'
         | 'copyable'
         | 'currency'
@@ -49,17 +51,39 @@ export interface ColumnConfig {
     max_length?: number;
     true_label?: string | null;
     false_label?: string | null;
+    toggle_style?: 'checkbox' | 'switch';
+    avatar_key?: string | null;
+    image_key?: string | null;
+    subtitle_key?: string | null;
+    prefix_badge_key?: string | null;
+    prefix_badge_variant?:
+        | 'default'
+        | 'secondary'
+        | 'outline'
+        | 'success'
+        | 'warning'
+        | 'danger'
+        | 'info'
+        | null;
+}
+
+export interface FilterOption {
+    label: string;
+    value: string;
+    icon?: string | null;
+    count?: number | null;
 }
 
 export interface FilterConfig {
     key: string;
     type: 'select' | 'boolean' | 'date_range' | 'date' | 'text';
     label: string;
-    options?: { label: string; value: string }[];
+    options?: FilterOption[];
     options_endpoint?: string;
     options_config?: string;
     column?: string;
     multiple?: boolean;
+    counts?: boolean;
     separator?: string;
     placeholder?: string;
     all_label?: string;
@@ -121,6 +145,7 @@ export interface FieldConfig {
         | 'key-value'
         | 'rich-text'
         | 'options-builder'
+        | 'string-list'
         | 'hidden'
         | 'repeater';
     placeholder?: string;
@@ -129,12 +154,18 @@ export interface FieldConfig {
     section?: string;
     col_span?: 1 | 2;
     visible_when?: VisibleWhenRule | null;
-    options?: { label: string; value: string }[];
+    disabled_when?: VisibleWhenRule | null;
+    options?: { label: string; value: string; icon?: string | null }[];
     options_endpoint?: string;
     options_config?: string;
     multiple?: boolean;
     required?: boolean;
     disabled?: boolean;
+    revealable?: boolean;
+    picker?: boolean;
+    add_label?: string;
+    max_items?: number;
+    input_type?: 'text' | 'url' | 'email';
     default?: any;
     accept?: string;
     slug_from?: string;
@@ -162,6 +193,14 @@ export interface ShowFieldConfig {
     locale?: string | null;
     true_label?: string | null;
     false_label?: string | null;
+    max_length?: number | null;
+    avatar_key?: string | null;
+    avatar_value?: string | null;
+    subtitle_key?: string | null;
+    subtitle_value?: string | null;
+    prefix_badge_key?: string | null;
+    prefix_badge_value?: string | null;
+    prefix_badge_variant?: string | null;
 }
 
 export interface RowPermissions {
@@ -264,6 +303,8 @@ export interface ResourceMeta {
     row_actions_style?: 'inline' | 'dropdown';
     column_header_menu?: boolean;
     sticky_actions?: boolean;
+    toggle_style?: 'checkbox' | 'switch';
+    date_field_picker?: boolean;
     delete_confirm?: ConfirmConfig | null;
     bulk_force_delete_confirm?: ConfirmConfig | false | null;
     routes?: ResourceRoutes;
@@ -336,6 +377,7 @@ export interface ResourceFormProps {
         | 'breadcrumbs'
         | 'form_columns'
         | 'form_sections'
+        | 'date_field_picker'
     >;
     fields: FieldConfig[];
     record?: Record<string, any> | null;

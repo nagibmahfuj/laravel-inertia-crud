@@ -71,6 +71,42 @@ class CrudService
      */
     public function buildIndexQuery(Builder $query, Request $request, array $config): Builder
     {
+        $this->applyIndexConstraints($query, $request, $config);
+
+        // ── Sorting ───────────────────────────────────────────
+        $requestedSort = $request->filled('sort') ? (string) $request->input('sort') : null;
+        $sortKey       = $requestedSort ?? ($config['default_sort'] ?? null);
+        $rawDirection  = strtolower((string) $request->input('direction', $config['default_direction'] ?? 'desc'));
+        $sortDirection = $rawDirection === 'asc' ? 'asc' : 'desc';
+
+        $sortableColumns = collect($config['columns'] ?? [])
+            ->filter(fn ($col) => $col['sortable'] ?? false)
+            ->pluck('key')
+            ->toArray();
+
+        if ($requestedSort !== null && in_array($requestedSort, $sortableColumns, true)) {
+            $query->orderBy($requestedSort, $sortDirection);
+        } elseif ($requestedSort === null && !empty($sortKey)) {
+            $query->orderBy($sortKey, $sortDirection);
+        } else {
+            $model          = $query->getModel();
+            $fallbackColumn = $model->usesTimestamps() ? $model->getCreatedAtColumn() : $model->getKeyName();
+            $query->orderBy($fallbackColumn, $sortDirection);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Apply SoftDeletes trashed scope, search, and configured filters to a query.
+     * Optionally excludes one filter key (used when computing live faceted option counts).
+     */
+    public function applyIndexConstraints(
+        Builder $query,
+        Request $request,
+        array $config,
+        ?string $excludeFilterKey = null,
+    ): Builder {
         $separator = config('crud.default_separator', '--');
 
         // ── SoftDeletes Trashed Scope ─────────────────────────
@@ -102,7 +138,11 @@ class CrudService
 
         // ── Filters ───────────────────────────────────────────
         foreach ($config['filters'] ?? [] as $filter) {
-            $key      = $filter['key'];
+            $key = $filter['key'];
+            if ($excludeFilterKey !== null && $key === $excludeFilterKey) {
+                continue;
+            }
+
             $type     = $filter['type'] ?? 'select';
             $column   = $filter['column'] ?? $key;
             $relation = $filter['relation'] ?? null;
@@ -142,27 +182,6 @@ class CrudService
                 $date = $request->input("filter_{$key}");
                 $this->applyWhere($query, $relation, fn (Builder $q) => $q->whereDate($column, $date));
             }
-        }
-
-        // ── Sorting ───────────────────────────────────────────
-        $requestedSort = $request->filled('sort') ? (string) $request->input('sort') : null;
-        $sortKey       = $requestedSort ?? ($config['default_sort'] ?? null);
-        $rawDirection  = strtolower((string) $request->input('direction', $config['default_direction'] ?? 'desc'));
-        $sortDirection = $rawDirection === 'asc' ? 'asc' : 'desc';
-
-        $sortableColumns = collect($config['columns'] ?? [])
-            ->filter(fn ($col) => $col['sortable'] ?? false)
-            ->pluck('key')
-            ->toArray();
-
-        if ($requestedSort !== null && in_array($requestedSort, $sortableColumns, true)) {
-            $query->orderBy($requestedSort, $sortDirection);
-        } elseif ($requestedSort === null && !empty($sortKey)) {
-            $query->orderBy($sortKey, $sortDirection);
-        } else {
-            $model          = $query->getModel();
-            $fallbackColumn = $model->usesTimestamps() ? $model->getCreatedAtColumn() : $model->getKeyName();
-            $query->orderBy($fallbackColumn, $sortDirection);
         }
 
         return $query;
@@ -292,6 +311,14 @@ class CrudService
                 $subRules = $this->buildValidationRules($field['fields'], $model, $action, "{$key}.*", $request);
                 $rules    = array_merge($rules, $subRules);
             }
+
+            // Expand per-item validation rules for `string-list` fields (`item_rules`)
+            if ($type === 'string-list' && !empty($field['item_rules'])) {
+                $itemRules = is_string($field['item_rules'])
+                    ? array_values(array_filter(explode('|', $field['item_rules']), fn ($r) => $r !== ''))
+                    : array_values((array) $field['item_rules']);
+                $rules["{$key}.*"] = $itemRules;
+            }
         }
 
         return $rules;
@@ -323,6 +350,10 @@ class CrudService
                     $attributes,
                     $this->buildValidationAttributes($field['fields'], "{$key}.*")
                 );
+            }
+
+            if (($field['type'] ?? '') === 'string-list' && !empty($field['label'])) {
+                $attributes["{$key}.*"] = (string) $field['label'];
             }
         }
 
@@ -475,17 +506,32 @@ class CrudService
                 : data_get($record, $key);
 
             $entry = [
-                'key'         => $key,
-                'label'       => $item['label'] ?? Str::title(str_replace(['_', '.'], ' ', $key)),
-                'type'        => $item['type'] ?? 'text',
-                'value'       => $value,
-                'section'     => $item['section'] ?? null,
-                'col_span'    => $item['col_span'] ?? 1,
-                'currency'    => $item['currency'] ?? null,
-                'locale'      => $item['locale'] ?? null,
-                'true_label'  => $item['true_label'] ?? null,
-                'false_label' => $item['false_label'] ?? null,
+                'key'                  => $key,
+                'label'                => $item['label'] ?? Str::title(str_replace(['_', '.'], ' ', $key)),
+                'type'                 => $item['type'] ?? 'text',
+                'value'                => $value,
+                'section'              => $item['section'] ?? null,
+                'col_span'             => $item['col_span'] ?? 1,
+                'currency'             => $item['currency'] ?? null,
+                'locale'               => $item['locale'] ?? null,
+                'true_label'           => $item['true_label'] ?? null,
+                'false_label'          => $item['false_label'] ?? null,
+                'max_length'           => $item['max_length'] ?? null,
+                'avatar_key'           => $item['avatar_key'] ?? ($item['image_key'] ?? null),
+                'subtitle_key'         => $item['subtitle_key'] ?? null,
+                'prefix_badge_key'     => $item['prefix_badge_key'] ?? null,
+                'prefix_badge_variant' => $item['prefix_badge_variant'] ?? null,
             ];
+
+            if (!empty($entry['avatar_key'])) {
+                $entry['avatar_value'] = data_get($record, $entry['avatar_key']);
+            }
+            if (!empty($entry['subtitle_key'])) {
+                $entry['subtitle_value'] = data_get($record, $entry['subtitle_key']);
+            }
+            if (!empty($entry['prefix_badge_key'])) {
+                $entry['prefix_badge_value'] = data_get($record, $entry['prefix_badge_key']);
+            }
 
             $prepared[] = $entry;
         }
@@ -494,16 +540,21 @@ class CrudService
     }
 
     /**
-     * Prepare filters for frontend rendering (lazily resolves Closure options & relationship tokens).
+     * Prepare filters for frontend rendering (lazily resolves Closure options, relationship tokens,
+     * option icons, and opt-in live faceted counts).
      */
-    public function prepareFiltersForFrontend(array $filters, ?Request $request = null): array
-    {
+    public function prepareFiltersForFrontend(
+        array $filters,
+        ?Request $request = null,
+        ?Builder $baseQuery = null,
+        array $config = [],
+    ): array {
         $prepared = [];
 
         foreach ($filters as $filter) {
             $clean = [];
             foreach ($filter as $k => $v) {
-                if ($v instanceof Closure || $k === 'relationship') {
+                if ($v instanceof Closure || in_array($k, ['relationship', 'count_query'], true)) {
                     continue;
                 }
                 $clean[$k] = $v;
@@ -519,12 +570,85 @@ class CrudService
                 }
                 $resolved = $this->options->prepareForFrontend($filter, $selectedVal);
                 $clean    = array_merge($clean, $resolved);
+
+                // Opt-in live faceted option counts (`'counts' => true`)
+                if (!empty($filter['counts']) && $baseQuery !== null && !empty($clean['options']) && is_array($clean['options'])) {
+                    $counts = $this->computeFilterCounts($baseQuery, $request, $config, $filter);
+                    if ($counts !== null) {
+                        $clean['options'] = array_map(function (array $opt) use ($counts) {
+                            $val          = (string) ($opt['value'] ?? '');
+                            $opt['count'] = (int) ($counts[$val] ?? 0);
+                            return $opt;
+                        }, $clean['options']);
+                    }
+                }
             }
 
             $prepared[] = $clean;
         }
 
         return $prepared;
+    }
+
+    /**
+     * Compute live facet counts for a select filter against a cloned base query
+     * constrained by SoftDeletes, search, and all sibling filters (excluding this filter).
+     *
+     * @return array<string, int>|null
+     */
+    protected function computeFilterCounts(
+        Builder $baseQuery,
+        ?Request $request,
+        array $config,
+        array $filter,
+    ): ?array {
+        $countQuery = clone $baseQuery;
+
+        if ($request !== null && !empty($config)) {
+            $this->applyIndexConstraints($countQuery, $request, $config, excludeFilterKey: (string) $filter['key']);
+        }
+
+        $countQuery->setEagerLoads([])->reorder();
+
+        // Allow custom count aggregation (e.g. for BelongsToMany or computed relations)
+        if (isset($filter['count_query']) && is_callable($filter['count_query'])) {
+            $raw = call_user_func($filter['count_query'], $countQuery);
+            if (!is_array($raw)) {
+                return null;
+            }
+
+            $normalized = [];
+            foreach ($raw as $k => $v) {
+                $normalized[(string) $k] = (int) $v;
+            }
+
+            return $normalized;
+        }
+
+        // Standard column GROUP BY cannot query a separate whereHas relation without a custom count_query
+        if (!empty($filter['relation'])) {
+            return null;
+        }
+
+        $column          = (string) ($filter['column'] ?? $filter['key']);
+        $table           = $countQuery->getModel()->getTable();
+        $qualifiedColumn = str_contains($column, '.') ? $column : "{$table}.{$column}";
+        $wrapped         = $countQuery->getQuery()->getGrammar()->wrap($qualifiedColumn);
+
+        $rows = $countQuery
+            ->selectRaw("{$wrapped} as _facet_val, COUNT(*) as _facet_cnt")
+            ->groupBy($qualifiedColumn)
+            ->toBase()
+            ->get();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            if ($row->_facet_val !== null) {
+                $counts[(string) $row->_facet_val] = (int) $row->_facet_cnt;
+            }
+        }
+
+        return $counts;
     }
 
     /**
@@ -586,6 +710,7 @@ class CrudService
         string $context = 'index',
         ?Model $record = null,
         ?Request $request = null,
+        ?Builder $baseQuery = null,
     ): array {
         // Strip any closures from columns and normalize sticky flags before sending to frontend
         $columns = array_map(function ($col) {
@@ -679,9 +804,9 @@ class CrudService
                 : "{$baseRoute}/{$record->getKey()}";
         }
 
-        // Only evaluate lazy filter options on index renders
+        // Only evaluate lazy filter options (& optional live facet counts) on index renders
         $filters = $context === 'index'
-            ? $this->prepareFiltersForFrontend($config['filters'] ?? [], $request)
+            ? $this->prepareFiltersForFrontend($config['filters'] ?? [], $request, $baseQuery, $config)
             : [];
 
         $customActions = $this->prepareCustomActions($config, $baseRoute, $record);
@@ -693,6 +818,8 @@ class CrudService
         $rowActionsStyle   = ($config['row_actions_style'] ?? config('crud.row_actions_style', 'inline')) === 'dropdown' ? 'dropdown' : 'inline';
         $columnHeaderMenu  = (bool) ($config['column_header_menu'] ?? config('crud.column_header_menu', true));
         $stickyActions     = (bool) ($config['sticky_actions'] ?? config('crud.sticky_actions', false));
+        $toggleStyle       = ($config['toggle_style'] ?? config('crud.toggle_style', 'checkbox')) === 'switch' ? 'switch' : 'checkbox';
+        $dateFieldPicker   = (bool) ($config['date_field_picker'] ?? config('crud.date_field_picker', true));
         $deleteConfirm     = $this->normalizeConfirmConfig($config['delete_confirm'] ?? null);
         $bulkForceConfirm  = array_key_exists('bulk_force_delete_confirm', $config)
             ? ($config['bulk_force_delete_confirm'] === false
@@ -725,6 +852,8 @@ class CrudService
             'row_actions_style'         => $rowActionsStyle,
             'column_header_menu'        => $columnHeaderMenu,
             'sticky_actions'            => $stickyActions,
+            'toggle_style'              => $toggleStyle,
+            'date_field_picker'         => $dateFieldPicker,
             'delete_confirm'            => $deleteConfirm,
             'bulk_force_delete_confirm' => $bulkForceConfirm,
             'routes'                => [
@@ -881,7 +1010,7 @@ class CrudService
                 continue;
             }
             if (in_array($k, [
-                'rules', 'rules_update', 'ignore_on_save', 'disk', 'directory',
+                'rules', 'rules_update', 'item_rules', 'ignore_on_save', 'disk', 'directory',
                 'filename', 'visibility', 'delete_old', 'preserve_filename',
                 'auto_handle', 'relationship', 'help_on_create', 'help_on_edit',
             ], true)) {
@@ -913,6 +1042,11 @@ class CrudService
         }
 
         $type = $field['type'] ?? 'text';
+
+        // Apply global default Calendar DatePicker preference for `date` fields
+        if ($type === 'date' && !array_key_exists('picker', $sanitized)) {
+            $sanitized['picker'] = (bool) config('crud.date_field_picker', true);
+        }
 
         // Lazy options or declarative relationship options for select / radio fields
         if (in_array($type, ['select', 'radio'], true)) {

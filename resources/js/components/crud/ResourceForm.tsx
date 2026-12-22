@@ -60,7 +60,11 @@ export default function ResourceForm({
     // Build initial form data from fields + record
     const initialData: Record<string, any> = {};
     for (const field of fields) {
-        if (field.type === 'repeater' || field.type === 'tags') {
+        if (
+            field.type === 'repeater' ||
+            field.type === 'tags' ||
+            field.type === 'string-list'
+        ) {
             initialData[field.key] = record?.[field.key] ?? field.default ?? [];
         } else if (field.type === 'key-value') {
             initialData[field.key] = record?.[field.key] ?? field.default ?? {};

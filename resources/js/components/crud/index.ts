@@ -17,6 +17,9 @@ export { StatusBadge } from './StatusBadge';
 export { ConfirmDialog } from './ConfirmDialog';
 export { ActionFormDialog } from './ActionFormDialog';
 export { CopyButton } from './CopyButton';
+export { CrudDrawer } from './CrudDrawer';
+export { CrudSwitch } from './CrudSwitch';
+export { LongText } from './LongText';
 export { BulkActions } from './BulkActions';
 export { ExportButton } from './ExportButton';
 export { FileImport } from './FileImport';
@@ -53,6 +56,7 @@ export type {
     ExistingFile,
     FieldConfig,
     FilterConfig,
+    FilterOption,
     FormSectionConfig,
     ImportProgressState,
     PaginatedData,

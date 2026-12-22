@@ -726,7 +726,7 @@ export function DataTable<T>({
                         >
                             <SelectTrigger
                                 aria-label="Rows per page"
-                                className="h-8 w-[72px] cursor-pointer data-[size=default]:h-8"
+                                className="h-8 w-auto min-w-[82px] cursor-pointer whitespace-nowrap tabular-nums data-[size=default]:h-8"
                             >
                                 <SelectValue
                                     placeholder={String(pagination.per_page)}

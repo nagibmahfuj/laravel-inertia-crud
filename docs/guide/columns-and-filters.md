@@ -27,33 +27,37 @@ Configure table presentation, column visibility, CSV export formatting, relation
 | `key` | `string` | Model attribute or dot-notated relationship path (e.g. `category.name`) |
 | `label` | `string` | Column header text & CSV export header |
 | `sortable` | `bool` | Whitelists this column for `?sort=` ordering |
-| `type` | `string` | Display renderer (see the 15 types below) |
+| `type` | `string` | Display renderer (see the 16 types below) |
 | `className` | `string` | Optional Tailwind classes applied to `<th>` and `<td>` |
 | `default_hidden` | `bool` | Hide column by default until toggled on in the **Columns** menu |
 | `hideable` | `bool` | Set `false` to prevent hiding this column (default `true`) |
 | `sticky` | `'left'\|'right'\|bool` | Pin this column horizontally on wide tables (`true` aliases `'left'`; off by default). Place `'left'`-pinned columns at the beginning of `columns` and `'right'`-pinned columns at the end |
 | `currency` / `locale` | `string` | Formatting options for `type => 'currency'` (e.g. `'USD'`, `'en-US'`) |
 | `true_label` / `false_label` | `string` | Custom labels for `type => 'boolean'` (defaults to `Active`/`Inactive` for `active`/`is_active` keys and `Yes`/`No` otherwise) |
+| `toggle_style` | `'checkbox'\|'switch'` | Inline control style for `type => 'toggle'` (defaults to `config('crud.toggle_style', 'checkbox')`) |
 | `max_length` | `int` | Character limit for `type => 'truncate'` (default `40`) |
+| `avatar_key` / `image_key` / `subtitle_key` | `string` | Optional image attribute and muted second-line attribute for `type => 'avatar'` (alias `'user'`) |
+| `prefix_badge_key` / `prefix_badge_variant` | `string` | Prepends an inline badge (e.g. `[Bug] Fix auth flow`) on `text` or `truncate` columns |
 | `display_format` | `Closure` | Server-side formatter `fn ($record) => ...` applied before rendering (stripped from Inertia meta) |
 | `export_format` | `Closure` | Custom CSV export formatter `fn ($record) => ...` (stripped from Inertia meta) |
 
-### Supported Column Types (15)
+### Supported Column Types (16)
 
 | Type | Rendered UI | Extra Options |
 | --- | --- | --- |
-| `text` (default) | Direct or dot-notated attribute value | — |
+| `text` (default) | Direct or dot-notated attribute value | `prefix_badge_key`, `prefix_badge_variant` |
 | `number` | Numeric value | — |
 | `serial` | Paginated row number | — |
 | `boolean` | Semantic badge (`Active`/`Inactive` for active keys, `Yes`/`No` otherwise) | `true_label`, `false_label` |
-| `toggle` | Inline `<Checkbox>` calling `PATCH {baseRoute}/{id}` (falls back to badge if user lacks `edit`) | — |
+| `toggle` | Inline `<Checkbox>` or `<CrudSwitch>` calling `PATCH {baseRoute}/{id}` (falls back to badge if user lacks `edit`) | `toggle_style` (`'checkbox'` \| `'switch'`) |
 | `badge` | Auto-colored `StatusBadge` | — |
 | `status` | Inline `PATCH` status dropdown (when matching filter options exist + user has `edit`) | — |
 | `copyable` | Monospace text + one-click copy button with checkmark feedback | — |
 | `currency` | `Intl.NumberFormat` formatted currency | `currency` (`'USD'`), `locale` |
 | `link` | Clickable anchor with external link icon | — |
 | `tags` | Chip badges (shows first 3 + `+N` overflow badge) | — |
-| `truncate` | Clamped text with full hover tooltip | `max_length` (default `40`) |
+| `truncate` | Clamped text with accessible `<LongText>` click/focus popover + Copy action | `max_length` (default `40`), `prefix_badge_key` |
+| `avatar` / `user` | Circular avatar (with initials fallback) + bold primary label + muted subtitle | `avatar_key` (`image_key`), `subtitle_key` |
 | `date` | Localized date string | — |
 | `datetime` | Localized date & time string | — |
 | `image` | Thumbnail preview (supports full `http(s)://`, `/`, and `/storage/` paths) | — |
@@ -108,9 +112,11 @@ Define `'options'` as a `Closure` so dropdown queries execute **only** on `index
 | `type` | `string` | `select`, `boolean`, `text`, `date`, or `date_range` |
 | `column` | `string` | Database column (defaults to `key`) |
 | `relation` | `string` | Filter via relationship (`whereHas`) — works on all filter types |
-| `options` | `array\|Closure` | Static array (`[['label' => ..., 'value' => ...]]` or `['val' => 'Label']`) or lazy `Closure` |
-| `relationship` | `array` | Declarative model options (`model`, `value`, `label`, `search_columns`, `order_by`, `order_dir`, `limit`, `query` Closure, `async`, `endpoint`) |
-| `multiple` | `bool` | Searchable `DataTableFacetedFilter` multi-select |
+| `options` | `array\|Closure` | Static array (`[['label' => ..., 'value' => ..., 'icon' => 'CheckCircle']]` or `['val' => 'Label']`) or lazy `Closure` |
+| `counts` | `bool` | Opt-in live faceted counts per option (`SELECT col, COUNT(*) GROUP BY col`, respecting `SoftDeletes`, search, and sibling filters while excluding the counted filter) |
+| `count_query` | `Closure` | Optional custom count aggregator `fn ($query) => ['value' => count]` for relationship or computed facets (stripped from Inertia meta) |
+| `relationship` | `array` | Declarative model options (`model`, `value`, `label`, `search_columns`, `order_by`, `order_dir`, `limit`, `query` Closure, `async`, `endpoint`) — async search works in both single and multi-select filters |
+| `multiple` | `bool` | Searchable `DataTableFacetedFilter` multi-select with icons, live counts, and async search |
 | `separator` | `string` | Multi-select URL delimiter (defaults to `config('crud.default_separator')`) |
 | `placeholder` | `string` | Optional input placeholder for `text` filters |
 | `all_label` | `string` | Custom label for the reset/all item in `select` & `boolean` filters (default `'All'`) |

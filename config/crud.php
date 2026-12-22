@@ -29,19 +29,23 @@ return [
     | Table & Action UI Defaults
     |--------------------------------------------------------------------------
     |
-    | Global defaults for table interactions (all overridable per resource in
-    | CrudController::resourceConfig()).
+    | Global defaults for table & form interactions (all overridable per
+    | resource in CrudController::resourceConfig()).
     |
     |  - 'bulk_actions_style' — 'inline' (default) | 'floating'
     |  - 'row_actions_style'  — 'inline' (default) | 'dropdown'
     |  - 'column_header_menu' — true (Asc/Desc/Hide menu) | false (1-click sort)
     |  - 'sticky_actions'     — false (default) | true (pin Actions column right)
+    |  - 'toggle_style'       — 'checkbox' (default) | 'switch' (inline table toggles)
+    |  - 'date_field_picker'  — true (shadcn Calendar DatePicker) | false (native date input)
     |
     */
     'bulk_actions_style' => 'inline',
     'row_actions_style'  => 'inline',
     'column_header_menu' => true,
     'sticky_actions'     => false,
+    'toggle_style'       => 'checkbox',
+    'date_field_picker'  => true,
 
     /*
     |--------------------------------------------------------------------------

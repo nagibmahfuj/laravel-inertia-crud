@@ -27,6 +27,8 @@
 | `row_actions_style` | `'inline'\|'dropdown'` | Row actions layout (default `'inline'` in `config/crud.php`; `'dropdown'` = `⋯` menu) |
 | `column_header_menu` | `bool` | Sortable header `Asc`/`Desc`/`Hide` dropdown (default `true`) |
 | `sticky_actions` | `bool` | Pin `Actions` column on right edge (default `false`) |
+| `toggle_style` | `'checkbox'\|'switch'` | Inline table `toggle` column control style (default `'checkbox'` in `config/crud.php`) |
+| `date_field_picker` | `bool` | Render Calendar `<DatePicker />` for `date` fields (default `true`; `false` uses native `<input type="date">`) |
 | `delete_confirm` | `array\|null` | Optional tiered delete confirm (`field`, `confirm_text`, `warning`) |
 | `bulk_force_delete_confirm` | `array\|false` | Tiered confirm for bulk permanent delete (defaults to typing `DELETE`; `false` to disable) |
 | `duplicate_except` | `string[]` | Extra attributes excluded when cloning via `duplicate` |
@@ -35,21 +37,21 @@
 | `columns` / `show_fields` / `filters` / `fields` | `array[]` | UI schemas |
 | `import` | `array` | Built-in CSV import config |
 
-## Column Types (15)
+## Column Types (16)
 
-`text`, `number`, `serial`, `boolean`, `toggle` (inline PATCH), `badge`, `status` (inline PATCH dropdown), `copyable`, `currency` (`currency`, `locale`), `link`, `tags`, `truncate` (`max_length`), `date`, `datetime`, `image`.
+`text`, `number`, `serial`, `boolean`, `toggle` (inline PATCH checkbox or `toggle_style => 'switch'`), `badge`, `status` (inline PATCH dropdown), `copyable`, `currency` (`currency`, `locale`), `link`, `tags`, `truncate` (`max_length`, `<LongText>` popover), `avatar` / `user` (`avatar_key`, `subtitle_key`), `date`, `datetime`, `image`.
 
-Common column keys: `key`, `label`, `sortable`, `type`, `className`, `default_hidden`, `hideable`, `sticky` (`'left'`|`'right'`|`true`), `true_label`, `false_label`, `display_format` (`Closure`), `export_format` (`Closure`).
+Common column keys: `key`, `label`, `sortable`, `type`, `className`, `default_hidden`, `hideable`, `sticky` (`'left'`|`'right'`|`true`), `true_label`, `false_label`, `toggle_style`, `avatar_key`, `subtitle_key`, `prefix_badge_key`, `prefix_badge_variant`, `display_format` (`Closure`), `export_format` (`Closure`).
 
-## Field Types (22)
+## Field Types (23)
 
-`text`, `email`, `password`, `number`, `textarea`, `rich-text` (Markdown + toolbar + preview), `select` (`multiple`, lazy `options` Closure, `relationship`), `radio`, `date`, `datetime`, `toggle`, `checkbox`, `file`, `image`, `chunked-file`, `slug` (`slug_from`), `tags`, `color`, `key-value`, `options-builder`, `repeater` (`fields`), `hidden`.
+`text`, `email`, `password` (with Eye reveal toggle; `'revealable' => false` to disable), `number`, `textarea`, `rich-text` (Markdown + toolbar + preview), `select` (`multiple`, lazy `options` Closure, `relationship`), `radio`, `date` (Calendar `<DatePicker />`, `'picker' => false` for native input), `datetime`, `toggle` (right-aligned `<CrudSwitch />` card), `checkbox`, `file`, `image`, `chunked-file`, `slug` (`slug_from`), `tags`, `string-list` (`item_rules`, `add_label`, `max_items`, `input_type`), `color`, `key-value`, `options-builder`, `repeater` (`fields`), `hidden`.
 
-Layout & UX field keys: `help`, `help_on_create`, `help_on_edit`, `section`, `col_span` (`1`|`2`), `visible_when` (`['field' => '...', 'equals'|'not_equals'|'in'|'not_in'|'truthy'|'falsy'|'empty'|'not_empty' => ...]`), `rules`, `rules_update`, `required` (auto-derived from `rules` when omitted), `optional_on_update`, `default`, `disabled`, `hide_on_create`, `hide_on_edit`, `hidden`, `ignore_on_save`.
+Layout & UX field keys: `help`, `help_on_create`, `help_on_edit`, `section`, `col_span` (`1`|`2`), `visible_when`, `disabled_when` (`['field' => '...', 'equals'|'not_equals'|'in'|'not_in'|'truthy'|'falsy'|'empty'|'not_empty' => ...]`), `rules`, `rules_update`, `item_rules`, `required` (auto-derived from `rules` when omitted), `optional_on_update`, `default`, `disabled`, `hide_on_create`, `hide_on_edit`, `hidden`, `ignore_on_save`.
 
 ## Filter Types (5)
 
-`select` (`multiple`, `separator`, `all_label`, lazy `options`, `relationship`), `boolean` (`all_label`), `text`, `date`, `date_range`. All support `column` and `relation` (`whereHas`).
+`select` (`multiple`, `counts`, `count_query` Closure, option `'icon'`, `separator`, `all_label`, lazy `options`, `relationship` with live async search), `boolean` (`all_label`), `text`, `date`, `date_range`. All support `column` and `relation` (`whereHas`).
 
 ## Declarative `custom_actions`
 

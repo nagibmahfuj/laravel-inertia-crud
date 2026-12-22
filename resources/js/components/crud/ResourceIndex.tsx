@@ -2,11 +2,14 @@ import { ActionFormDialog } from '@/components/crud/ActionFormDialog';
 import { BulkActions } from '@/components/crud/BulkActions';
 import { ConfirmDialog } from '@/components/crud/ConfirmDialog';
 import { CopyButton } from '@/components/crud/CopyButton';
+import { CrudDrawer } from '@/components/crud/CrudDrawer';
+import { CrudSwitch } from '@/components/crud/CrudSwitch';
 import { DataTable, type DataTableColumn } from '@/components/crud/DataTable';
 import { DataTableColumnHeader } from '@/components/crud/DataTableColumnHeader';
 import { ExportButton } from '@/components/crud/ExportButton';
 import { FileImport } from '@/components/crud/FileImport';
 import { FilterBar } from '@/components/crud/FilterBar';
+import { LongText } from '@/components/crud/LongText';
 import { PageHeader, type PageHeaderAction } from '@/components/crud/PageHeader';
 import ResourceForm from '@/components/crud/ResourceForm';
 import { StatCard } from '@/components/crud/StatCard';
@@ -76,7 +79,7 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 export type { ColumnConfig, ResourceIndexProps, ResourceMeta };
 
@@ -118,6 +121,91 @@ interface EmbeddedFormState {
     fields: FieldConfig[];
     record?: Record<string, any> | null;
     meta?: ResourceMeta;
+}
+
+function getInitials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function AvatarCell({
+    name,
+    avatar,
+    subtitle,
+}: {
+    name: string;
+    avatar: string | null;
+    subtitle: string | null;
+}) {
+    const [failed, setFailed] = useState(false);
+
+    return (
+        <div className="flex min-w-0 items-center gap-2.5">
+            {avatar && !failed ? (
+                <img
+                    src={avatar}
+                    alt={name}
+                    width={32}
+                    height={32}
+                    loading="lazy"
+                    onError={() => setFailed(true)}
+                    className="h-8 w-8 shrink-0 rounded-full border object-cover"
+                />
+            ) : (
+                <span
+                    aria-hidden="true"
+                    className="bg-primary/10 text-primary border-primary/20 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold"
+                >
+                    {getInitials(name)}
+                </span>
+            )}
+            <div className="min-w-0">
+                <div className="truncate text-sm font-medium">{name}</div>
+                {subtitle && (
+                    <div className="text-muted-foreground truncate text-xs">
+                        {subtitle}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+function PrefixBadge({
+    value,
+    variant,
+}: {
+    value: string;
+    variant?: ColumnConfig['prefix_badge_variant'];
+}) {
+    if (
+        variant === 'success' ||
+        variant === 'warning' ||
+        variant === 'danger' ||
+        variant === 'info'
+    ) {
+        return (
+            <StatusBadge
+                status={value}
+                variant={variant}
+                className="shrink-0 text-[11px]"
+            />
+        );
+    }
+
+    const badgeVariant: 'default' | 'secondary' | 'outline' =
+        variant === 'default' || variant === 'secondary' ? variant : 'outline';
+
+    return (
+        <Badge
+            variant={badgeVariant}
+            className="shrink-0 text-[11px] font-medium"
+        >
+            {humanizeLabel(value)}
+        </Badge>
+    );
 }
 
 function ThumbnailImage({ src, alt }: { src: string; alt: string }) {
@@ -188,7 +276,6 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         useState<PendingConfirmState | null>(null);
     const [pendingActionForm, setPendingActionForm] =
         useState<PendingActionFormState | null>(null);
-    const drawerTitleId = useId();
 
     // Guard against empty PHP arrays (`[]`) serialized as JSON arrays (where `[].sort` is `Array.prototype.sort`)
     const currentFilters = useMemo<Record<string, string>>(() => {
@@ -428,50 +515,6 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
     const closeEmbeddedForm = useCallback(() => {
         setEmbeddedForm((prev) => ({ ...prev, open: false }));
     }, []);
-
-    // Slide-over drawer enter/exit lifecycle (interruptible CSS transition on transform + opacity)
-    const isDrawerOpen = formMode === 'drawer' && embeddedForm.open;
-    const [drawerMounted, setDrawerMounted] = useState(false);
-    const [drawerVisible, setDrawerVisible] = useState(false);
-
-    useEffect(() => {
-        if (isDrawerOpen) {
-            setDrawerMounted(true);
-            let raf2 = 0;
-            const raf1 = window.requestAnimationFrame(() => {
-                raf2 = window.requestAnimationFrame(() => {
-                    setDrawerVisible(true);
-                });
-            });
-            return () => {
-                window.cancelAnimationFrame(raf1);
-                if (raf2) window.cancelAnimationFrame(raf2);
-            };
-        }
-
-        setDrawerVisible(false);
-        const timer = window.setTimeout(() => {
-            setDrawerMounted(false);
-        }, 380);
-        return () => window.clearTimeout(timer);
-    }, [isDrawerOpen]);
-
-    useEffect(() => {
-        if (!isDrawerOpen) return;
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key !== 'Escape' || e.defaultPrevented) return;
-            if (
-                document.querySelector(
-                    '[data-slot="dialog-content"], [role="menu"]',
-                )
-            ) {
-                return;
-            }
-            closeEmbeddedForm();
-        };
-        document.addEventListener('keydown', handleKeyDown);
-        return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [isDrawerOpen, closeEmbeddedForm]);
 
     // ── Navigation helpers ────────────────────────────────────
 
@@ -904,21 +947,42 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                             );
                         }
 
+                        const useSwitch =
+                            (col.toggle_style ??
+                                meta.toggle_style ??
+                                'checkbox') === 'switch';
+
                         return (
                             <div className="inline-flex items-center gap-1.5">
-                                <Checkbox
-                                    checked={val}
-                                    disabled={isBusy}
-                                    aria-label={`Toggle ${col.label} for ${rowLabel}`}
-                                    className={TABLE_CHECKBOX_CLASS}
-                                    onCheckedChange={(checked) =>
-                                        mutateInlineCell(
-                                            item.id,
-                                            col.key,
-                                            Boolean(checked),
-                                        )
-                                    }
-                                />
+                                {useSwitch ? (
+                                    <CrudSwitch
+                                        size="sm"
+                                        checked={val}
+                                        disabled={isBusy}
+                                        aria-label={`Toggle ${col.label} for ${rowLabel}`}
+                                        onCheckedChange={(checked) =>
+                                            mutateInlineCell(
+                                                item.id,
+                                                col.key,
+                                                checked,
+                                            )
+                                        }
+                                    />
+                                ) : (
+                                    <Checkbox
+                                        checked={val}
+                                        disabled={isBusy}
+                                        aria-label={`Toggle ${col.label} for ${rowLabel}`}
+                                        className={TABLE_CHECKBOX_CLASS}
+                                        onCheckedChange={(checked) =>
+                                            mutateInlineCell(
+                                                item.id,
+                                                col.key,
+                                                Boolean(checked),
+                                            )
+                                        }
+                                    />
+                                )}
                                 {isBusy && (
                                     <Loader2
                                         className="text-muted-foreground h-3.5 w-3.5 animate-spin"
@@ -1182,17 +1246,101 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                             );
                         }
                         const str = String(val);
-                        const limit = col.max_length ?? 40;
-                        const truncated =
-                            str.length > limit
-                                ? `${str.slice(0, limit)}…`
-                                : str;
+                        const prefixVal = col.prefix_badge_key
+                            ? resolveNestedValue(item, col.prefix_badge_key)
+                            : null;
+                        const content = (
+                            <LongText
+                                text={str}
+                                maxLength={col.max_length ?? 40}
+                                label={col.label}
+                            />
+                        );
+                        if (prefixVal !== null && prefixVal !== undefined && String(prefixVal).trim() !== '') {
+                            return (
+                                <div className="flex items-center gap-2">
+                                    <PrefixBadge
+                                        value={String(prefixVal)}
+                                        variant={col.prefix_badge_variant}
+                                    />
+                                    {content}
+                                </div>
+                            );
+                        }
+                        return content;
+                    };
+
+                case 'avatar':
+                case 'user':
+                    return (item: any) => {
+                        const nameVal = resolveNestedValue(item, col.key);
+                        const avatarKey = col.avatar_key ?? col.image_key;
+                        const avatarRaw = avatarKey
+                            ? resolveNestedValue(item, avatarKey)
+                            : null;
+                        const subtitleRaw = col.subtitle_key
+                            ? resolveNestedValue(item, col.subtitle_key)
+                            : null;
+                        if (!nameVal && !subtitleRaw) {
+                            return (
+                                <span className="text-muted-foreground">—</span>
+                            );
+                        }
                         return (
-                            <span title={str} className="text-sm">
-                                {truncated}
-                            </span>
+                            <AvatarCell
+                                name={nameVal ? String(nameVal) : '—'}
+                                avatar={
+                                    avatarRaw
+                                        ? resolveStorageUrl(String(avatarRaw))
+                                        : null
+                                }
+                                subtitle={
+                                    subtitleRaw ? String(subtitleRaw) : null
+                                }
+                            />
                         );
                     };
+
+                case 'text':
+                    if (col.prefix_badge_key) {
+                        return (item: any) => {
+                            const val = resolveNestedValue(item, col.key);
+                            const prefixVal = resolveNestedValue(
+                                item,
+                                col.prefix_badge_key!,
+                            );
+                            if (
+                                (val === null || val === undefined || val === '') &&
+                                !prefixVal
+                            ) {
+                                return (
+                                    <span className="text-muted-foreground">
+                                        —
+                                    </span>
+                                );
+                            }
+                            return (
+                                <div className="flex items-center gap-2">
+                                    {prefixVal !== null &&
+                                        prefixVal !== undefined &&
+                                        String(prefixVal).trim() !== '' && (
+                                            <PrefixBadge
+                                                value={String(prefixVal)}
+                                                variant={
+                                                    col.prefix_badge_variant
+                                                }
+                                            />
+                                        )}
+                                    <span className="truncate text-sm">
+                                        {val !== null && val !== undefined && val !== ''
+                                            ? String(val)
+                                            : '—'}
+                                    </span>
+                                </div>
+                            );
+                        };
+                    }
+                    return undefined;
 
                 case 'date':
                     return (item: any) => {
@@ -1246,6 +1394,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
             canEdit,
             effectiveBaseRoute,
             meta.filters,
+            meta.toggle_style,
             mutatingCells,
             mutateInlineCell,
             singularName,
@@ -2754,79 +2903,46 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
             )}
 
             {/* Embedded Slide-Over Drawer Form Mode */}
-            {formMode === 'drawer' && drawerMounted && (
-                <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby={drawerTitleId}
-                    data-state={drawerVisible ? 'open' : 'closed'}
-                    className={cn(
-                        'fixed inset-0 z-50 flex justify-end',
-                        !drawerVisible && 'pointer-events-none',
-                    )}
+            {formMode === 'drawer' && (
+                <CrudDrawer
+                    open={embeddedForm.open}
+                    onOpenChange={(open) => {
+                        if (!open) closeEmbeddedForm();
+                    }}
+                    title={
+                        embeddedForm.meta?.title ??
+                        `${embeddedForm.mode === 'create' ? 'Create' : 'Edit'} ${singularName}`
+                    }
+                    description={
+                        embeddedForm.mode === 'create'
+                            ? `Create a new ${singularName.toLowerCase()}`
+                            : `Edit ${singularName.toLowerCase()} details`
+                    }
                 >
-                    <div
-                        className={cn(
-                            'fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]',
-                            drawerVisible ? 'opacity-100' : 'opacity-0',
-                        )}
-                        aria-hidden="true"
-                        onClick={closeEmbeddedForm}
-                    />
-                    <div
-                        className={cn(
-                            'bg-background relative z-10 flex h-full w-full max-w-xl flex-col border-l shadow-xl transition-[transform,translate,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[transform,translate] motion-reduce:duration-200',
-                            drawerVisible
-                                ? 'translate-x-0 opacity-100'
-                                : 'translate-x-full opacity-100 motion-reduce:translate-x-0 motion-reduce:opacity-0',
-                        )}
-                    >
-                        <div className="flex items-center justify-between border-b px-6 py-4">
-                            <h2
-                                id={drawerTitleId}
-                                className="text-lg font-semibold"
-                            >
-                                {embeddedForm.meta?.title ??
-                                    `${embeddedForm.mode === 'create' ? 'Create' : 'Edit'} ${singularName}`}
-                            </h2>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Close drawer"
-                                className="cursor-pointer"
-                                onClick={closeEmbeddedForm}
-                            >
-                                <X className="h-4 w-4" aria-hidden="true" />
-                            </Button>
+                    {embeddedForm.loading ? (
+                        <div
+                            className="flex items-center justify-center py-12"
+                            role="status"
+                            aria-label="Loading form"
+                        >
+                            <Loader2
+                                className="text-primary h-6 w-6 animate-spin"
+                                aria-hidden="true"
+                            />
                         </div>
-                        <div className="flex-1 overflow-y-auto p-6">
-                            {embeddedForm.loading ? (
-                                <div
-                                    className="flex items-center justify-center py-12"
-                                    role="status"
-                                    aria-label="Loading form"
-                                >
-                                    <Loader2
-                                        className="text-primary h-6 w-6 animate-spin"
-                                        aria-hidden="true"
-                                    />
-                                </div>
-                            ) : (
-                                <ResourceForm
-                                    key={`${embeddedForm.mode}-${embeddedForm.record?.id ?? 'new'}`}
-                                    meta={embeddedForm.meta ?? meta}
-                                    fields={embeddedForm.fields}
-                                    record={embeddedForm.record}
-                                    mode={embeddedForm.mode}
-                                    embedded
-                                    onSuccess={closeEmbeddedForm}
-                                    onCancel={closeEmbeddedForm}
-                                />
-                            )}
-                        </div>
-                    </div>
-                </div>
+                    ) : (
+                        <ResourceForm
+                            key={`${embeddedForm.mode}-${embeddedForm.record?.id ?? 'new'}`}
+                            meta={embeddedForm.meta ?? meta}
+                            fields={embeddedForm.fields}
+                            record={embeddedForm.record}
+                            mode={embeddedForm.mode}
+                            embedded
+                            onSuccess={closeEmbeddedForm}
+                            onCancel={closeEmbeddedForm}
+                        />
+                    )}
+                </CrudDrawer>
             )}
             {/* Controlled Confirmation Dialog (Row/Header/Dropdown/Tiered Delete) */}
             {pendingConfirm && (

@@ -254,10 +254,17 @@ class OptionsService
         $normalized = [];
         foreach ($options as $key => $item) {
             if (is_array($item) && array_key_exists('value', $item) && array_key_exists('label', $item)) {
-                $normalized[] = [
+                $entry = [
                     'value' => (string) $item['value'],
                     'label' => (string) $item['label'],
                 ];
+                if (!empty($item['icon']) && is_string($item['icon'])) {
+                    $entry['icon'] = $item['icon'];
+                }
+                if (array_key_exists('count', $item) && is_numeric($item['count'])) {
+                    $entry['count'] = (int) $item['count'];
+                }
+                $normalized[] = $entry;
             } else {
                 $normalized[] = [
                     'value' => (string) $key,

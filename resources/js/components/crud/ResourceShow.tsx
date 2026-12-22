@@ -1,6 +1,7 @@
 import { ActionFormDialog } from '@/components/crud/ActionFormDialog';
 import { ConfirmDialog } from '@/components/crud/ConfirmDialog';
 import { CopyButton } from '@/components/crud/CopyButton';
+import { LongText } from '@/components/crud/LongText';
 import { PageHeader } from '@/components/crud/PageHeader';
 import { StatusBadge } from '@/components/crud/StatusBadge';
 import { resolveLucideIcon } from '@/components/crud/icon-map';
@@ -46,6 +47,56 @@ import {
 import { useState } from 'react';
 
 export type { ResourceShowProps };
+
+function getInitials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function ShowAvatarField({
+    name,
+    avatar,
+    subtitle,
+}: {
+    name: string;
+    avatar: string | null;
+    subtitle: string | null;
+}) {
+    const [failed, setFailed] = useState(false);
+
+    return (
+        <div className="flex items-center gap-3">
+            {avatar && !failed ? (
+                <img
+                    src={avatar}
+                    alt={name}
+                    width={40}
+                    height={40}
+                    loading="lazy"
+                    onError={() => setFailed(true)}
+                    className="h-10 w-10 shrink-0 rounded-full border object-cover"
+                />
+            ) : (
+                <span
+                    aria-hidden="true"
+                    className="bg-primary/10 text-primary border-primary/20 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-xs font-semibold"
+                >
+                    {getInitials(name)}
+                </span>
+            )}
+            <div className="min-w-0">
+                <div className="truncate font-medium">{name}</div>
+                {subtitle && (
+                    <div className="text-muted-foreground truncate text-xs">
+                        {subtitle}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
 
 function ShowImage({ src, alt }: { src: string; alt: string }) {
     const [failed, setFailed] = useState(false);
@@ -293,6 +344,72 @@ function renderShowValue(field: ShowFieldConfig) {
                 />
             );
 
+        case 'truncate':
+            return (
+                <LongText
+                    text={String(val)}
+                    maxLength={field.max_length ?? 80}
+                    label={field.label}
+                />
+            );
+
+        case 'string-list': {
+            const items = Array.isArray(val) ? val : [val];
+            if (items.length === 0) {
+                return <span className="text-muted-foreground">—</span>;
+            }
+            return (
+                <ul className="space-y-1 text-sm">
+                    {items.map((item, idx) => {
+                        const str = String(item ?? '');
+                        const safe = sanitizeUrl(str);
+                        const isExternal =
+                            safe !== null &&
+                            (safe.startsWith('http://') ||
+                                safe.startsWith('https://'));
+                        return (
+                            <li key={`${str}-${idx}`} className="break-all">
+                                {isExternal && safe ? (
+                                    <a
+                                        href={safe}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-primary inline-flex items-center gap-1 hover:underline"
+                                    >
+                                        <span>{str}</span>
+                                        <ExternalLink
+                                            className="h-3 w-3 shrink-0"
+                                            aria-hidden="true"
+                                        />
+                                    </a>
+                                ) : (
+                                    <span>{str}</span>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+            );
+        }
+
+        case 'avatar':
+        case 'user':
+            return (
+                <ShowAvatarField
+                    name={String(val)}
+                    avatar={
+                        field.avatar_value
+                            ? resolveStorageUrl(String(field.avatar_value))
+                            : null
+                    }
+                    subtitle={
+                        field.subtitle_value
+                            ? String(field.subtitle_value)
+                            : null
+                    }
+                />
+            );
+
         case 'textarea':
             return (
                 <div className="text-sm leading-relaxed whitespace-pre-wrap">
@@ -306,6 +423,23 @@ function renderShowValue(field: ShowFieldConfig) {
                     <pre className="bg-muted/30 overflow-x-auto rounded-md border p-3 font-mono text-xs">
                         {JSON.stringify(val, null, 2)}
                     </pre>
+                );
+            }
+            if (
+                field.prefix_badge_value !== null &&
+                field.prefix_badge_value !== undefined &&
+                String(field.prefix_badge_value).trim() !== ''
+            ) {
+                return (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Badge
+                            variant="outline"
+                            className="shrink-0 text-xs font-medium"
+                        >
+                            {humanizeLabel(String(field.prefix_badge_value))}
+                        </Badge>
+                        <span className="break-words">{String(val)}</span>
+                    </div>
                 );
             }
             return <span className="break-words">{String(val)}</span>;

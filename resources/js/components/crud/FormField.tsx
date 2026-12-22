@@ -26,6 +26,7 @@ import {
     Code,
     Download,
     Eye,
+    EyeOff,
     FileCheck,
     Heading2,
     Italic,
@@ -42,6 +43,8 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import ChunkedFileInput from './ChunkedFileInput';
+import { CrudSwitch } from './CrudSwitch';
+import { DatePicker } from './DatePicker';
 import type { FieldConfig, VisibleWhenRule } from './types';
 import { humanizeLabel, parseLocalDate, renderMarkdownSafe } from './utils';
 
@@ -191,6 +194,14 @@ export function FormField({
     const describedBy =
         [helpId, errorId].filter(Boolean).join(' ') || undefined;
     const hasError = Boolean(error);
+    const isDisabled =
+        Boolean(field.disabled) ||
+        (Boolean(field.disabled_when) &&
+            evaluateVisibleWhen(field.disabled_when, allValues));
+    const effectiveField =
+        isDisabled === Boolean(field.disabled)
+            ? field
+            : { ...field, disabled: isDisabled };
     const invalidInputClass = hasError
         ? 'border-destructive focus-visible:ring-destructive/30'
         : undefined;
@@ -315,7 +326,7 @@ export function FormField({
                             onChange(field.key, e.target.value)
                         }
                         placeholder={field.placeholder}
-                        disabled={field.disabled}
+                        disabled={isDisabled}
                         aria-invalid={hasError}
                         aria-describedby={describedBy}
                         className={cn('mt-1.5', invalidInputClass)}
@@ -330,7 +341,7 @@ export function FormField({
                         name={field.key}
                         value={String(value ?? '')}
                         placeholder={field.placeholder}
-                        disabled={field.disabled}
+                        disabled={isDisabled}
                         hasError={hasError}
                         describedBy={describedBy}
                         onChange={(v) => onChange(field.key, v)}
@@ -340,7 +351,7 @@ export function FormField({
             case 'select':
                 return (
                     <ComboboxField
-                        field={field}
+                        field={effectiveField}
                         value={value}
                         onChange={onChange}
                         id={id}
@@ -410,8 +421,7 @@ export function FormField({
                 );
             }
 
-            case 'checkbox':
-            case 'toggle': {
+            case 'checkbox': {
                 const isChecked = Boolean(
                     value && value !== '0' && value !== 'false',
                 );
@@ -422,7 +432,7 @@ export function FormField({
                         className={cn(
                             'border-border/80 bg-muted/20 hover:bg-muted/35 mt-1 flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-colors',
                             hasError && 'border-destructive',
-                            field.disabled && 'pointer-events-none opacity-50',
+                            isDisabled && 'pointer-events-none opacity-50',
                         )}
                     >
                         <Checkbox
@@ -435,7 +445,7 @@ export function FormField({
                             onCheckedChange={(checked) =>
                                 onChange(field.key, Boolean(checked))
                             }
-                            disabled={field.disabled}
+                            disabled={isDisabled}
                         />
                         <div className="min-w-0 space-y-0.5">
                             <span className="block text-sm leading-snug font-medium">
@@ -460,11 +470,59 @@ export function FormField({
                 );
             }
 
+            case 'toggle': {
+                const isChecked = Boolean(
+                    value && value !== '0' && value !== 'false',
+                );
+                const subtext = field.placeholder ?? field.help;
+                return (
+                    <label
+                        htmlFor={id}
+                        className={cn(
+                            'border-border/80 bg-muted/20 hover:bg-muted/35 mt-1 flex cursor-pointer items-center justify-between gap-4 rounded-lg border p-3.5 transition-colors',
+                            hasError && 'border-destructive',
+                            isDisabled && 'pointer-events-none opacity-50',
+                        )}
+                    >
+                        <div className="min-w-0 space-y-0.5">
+                            <span className="block text-sm leading-snug font-medium">
+                                {field.label}
+                                {field.required && (
+                                    <span
+                                        className="text-destructive"
+                                        aria-hidden="true"
+                                    >
+                                        {' '}
+                                        *
+                                    </span>
+                                )}
+                            </span>
+                            {subtext && (
+                                <p className="text-muted-foreground text-xs">
+                                    {subtext}
+                                </p>
+                            )}
+                        </div>
+                        <CrudSwitch
+                            id={id}
+                            name={field.key}
+                            checked={isChecked}
+                            disabled={isDisabled}
+                            aria-invalid={hasError}
+                            aria-describedby={errorId}
+                            onCheckedChange={(checked) =>
+                                onChange(field.key, checked)
+                            }
+                        />
+                    </label>
+                );
+            }
+
             case 'image':
                 return (
                     <StandardFileField
                         id={id}
-                        field={field}
+                        field={effectiveField}
                         value={value}
                         isImage
                         hasError={hasError}
@@ -477,7 +535,7 @@ export function FormField({
                 return (
                     <StandardFileField
                         id={id}
-                        field={field}
+                        field={effectiveField}
                         value={value}
                         isImage={false}
                         hasError={hasError}
@@ -499,7 +557,7 @@ export function FormField({
                         maxRetries={field.max_retries}
                         uploadConfig={field.upload_config}
                         placeholder={field.placeholder}
-                        disabled={field.disabled}
+                        disabled={isDisabled}
                         onChange={(val) => onChange(field.key, val)}
                         onUploadingChange={(isUp) =>
                             onUploadingChange?.(field.key, isUp)
@@ -511,7 +569,7 @@ export function FormField({
                 return (
                     <SlugField
                         id={id}
-                        field={field}
+                        field={effectiveField}
                         value={String(value ?? '')}
                         hasError={hasError}
                         describedBy={describedBy}
@@ -531,10 +589,22 @@ export function FormField({
                         name={field.key}
                         value={value}
                         placeholder={field.placeholder}
-                        disabled={field.disabled}
+                        disabled={isDisabled}
                         hasError={hasError}
                         describedBy={describedBy}
                         onChange={(v) => onChange(field.key, v)}
+                    />
+                );
+
+            case 'string-list':
+                return (
+                    <StringListField
+                        idPrefix={id}
+                        field={effectiveField}
+                        value={value}
+                        errors={errors}
+                        hasError={hasError}
+                        onChange={(items) => onChange(field.key, items)}
                     />
                 );
 
@@ -553,7 +623,7 @@ export function FormField({
                             onChange={(e) =>
                                 onChange(field.key, e.target.value)
                             }
-                            disabled={field.disabled}
+                            disabled={isDisabled}
                             className="border-input h-9 w-12 shrink-0 cursor-pointer rounded-md border bg-transparent p-1"
                         />
                         <Input
@@ -566,7 +636,7 @@ export function FormField({
                                 onChange(field.key, e.target.value)
                             }
                             placeholder={field.placeholder ?? '#0ea5e9'}
-                            disabled={field.disabled}
+                            disabled={isDisabled}
                             aria-invalid={hasError}
                             aria-describedby={describedBy}
                             className={cn('font-mono', invalidInputClass)}
@@ -580,7 +650,7 @@ export function FormField({
                         idPrefix={id}
                         name={field.key}
                         value={value}
-                        disabled={field.disabled}
+                        disabled={isDisabled}
                         hasError={hasError}
                         onChange={(v) => onChange(field.key, v)}
                     />
@@ -595,7 +665,7 @@ export function FormField({
                         type="datetime-local"
                         value={formattedValue}
                         onChange={(e) => onChange(field.key, e.target.value)}
-                        disabled={field.disabled}
+                        disabled={isDisabled}
                         aria-invalid={hasError}
                         aria-describedby={describedBy}
                         className={cn('mt-1.5', invalidInputClass)}
@@ -605,6 +675,25 @@ export function FormField({
 
             case 'date': {
                 const formattedValue = formatDateInput(value);
+                if (field.picker !== false) {
+                    return (
+                        <DatePicker
+                            id={id}
+                            fullWidth
+                            value={formattedValue}
+                            placeholder={field.placeholder ?? 'Pick a date'}
+                            disabled={isDisabled}
+                            aria-invalid={hasError}
+                            aria-describedby={describedBy}
+                            className="mt-1.5"
+                            triggerClassName={invalidInputClass}
+                            onChange={(next) =>
+                                onChange(field.key, next ?? '')
+                            }
+                        />
+                    );
+                }
+
                 return (
                     <Input
                         id={id}
@@ -612,7 +701,7 @@ export function FormField({
                         type="date"
                         value={formattedValue}
                         onChange={(e) => onChange(field.key, e.target.value)}
-                        disabled={field.disabled}
+                        disabled={isDisabled}
                         aria-invalid={hasError}
                         aria-describedby={describedBy}
                         className={cn('mt-1.5', invalidInputClass)}
@@ -620,11 +709,24 @@ export function FormField({
                 );
             }
 
+            case 'password':
+                return (
+                    <PasswordField
+                        id={id}
+                        field={effectiveField}
+                        value={String(value ?? '')}
+                        hasError={hasError}
+                        describedBy={describedBy}
+                        invalidInputClass={invalidInputClass}
+                        onChange={(v) => onChange(field.key, v)}
+                    />
+                );
+
             case 'repeater':
                 return (
                     <RepeaterField
                         id={id}
-                        field={field}
+                        field={effectiveField}
                         value={value}
                         errors={errors}
                         hasError={hasError}
@@ -643,7 +745,7 @@ export function FormField({
                         value={value ?? ''}
                         onChange={(e) => onChange(field.key, e.target.value)}
                         placeholder={field.placeholder}
-                        disabled={field.disabled}
+                        disabled={isDisabled}
                         aria-invalid={hasError}
                         aria-describedby={describedBy}
                         className={cn('mt-1.5 tabular-nums', invalidInputClass)}
@@ -662,7 +764,7 @@ export function FormField({
                         spellCheck={isEmail ? false : undefined}
                         onChange={(e) => onChange(field.key, e.target.value)}
                         placeholder={field.placeholder}
-                        disabled={field.disabled}
+                        disabled={isDisabled}
                         aria-invalid={hasError}
                         aria-describedby={describedBy}
                         className={cn('mt-1.5', invalidInputClass)}
@@ -2020,5 +2122,232 @@ function ComboboxField({
                 </Command>
             </PopoverContent>
         </Popover>
+    );
+}
+
+/**
+ * Password input with an accessible show/hide visibility toggle (`Eye` / `EyeOff`).
+ * Enabled by default; set `revealable: false` in field config to disable.
+ */
+function PasswordField({
+    id,
+    field,
+    value,
+    hasError,
+    describedBy,
+    invalidInputClass,
+    onChange,
+}: {
+    id: string;
+    field: FieldConfig;
+    value: string;
+    hasError: boolean;
+    describedBy?: string;
+    invalidInputClass?: string;
+    onChange: (value: string) => void;
+}) {
+    const [visible, setVisible] = useState(false);
+    const canReveal = field.revealable !== false;
+
+    useEffect(() => {
+        if (field.disabled && visible) {
+            setVisible(false);
+        }
+    }, [field.disabled, visible]);
+
+    return (
+        <div className="relative mt-1.5">
+            <Input
+                id={id}
+                name={field.key}
+                type={canReveal && visible ? 'text' : 'password'}
+                value={value}
+                autoComplete={resolveAutoComplete(field)}
+                spellCheck={false}
+                onChange={(e) => onChange(e.target.value)}
+                placeholder={field.placeholder}
+                disabled={field.disabled}
+                aria-invalid={hasError}
+                aria-describedby={describedBy}
+                className={cn(canReveal && 'pr-9', invalidInputClass)}
+            />
+            {canReveal && (
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={field.disabled}
+                    aria-label={visible ? 'Hide password' : 'Show password'}
+                    aria-pressed={visible}
+                    title={visible ? 'Hide password' : 'Show password'}
+                    onClick={() => setVisible((prev) => !prev)}
+                    className="text-muted-foreground hover:text-foreground absolute top-1/2 right-1 h-7 w-7 -translate-y-1/2 cursor-pointer"
+                >
+                    {visible ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                </Button>
+            )}
+        </div>
+    );
+}
+
+/**
+ * Lightweight list of strings (URLs, domains, bullet items) with stable row keys,
+ * inline per-item validation errors, and optional `add_label` / `max_items` / `input_type`.
+ */
+function StringListField({
+    idPrefix,
+    field,
+    value,
+    errors,
+    hasError,
+    onChange,
+}: {
+    idPrefix: string;
+    field: FieldConfig;
+    value: any;
+    errors?: Record<string, string>;
+    hasError: boolean;
+    onChange: (items: string[]) => void;
+}) {
+    const normalized: string[] = (() => {
+        if (Array.isArray(value)) {
+            return value.map((v) => (v === null || v === undefined ? '' : String(v)));
+        }
+        if (typeof value === 'string' && value.trim() !== '') {
+            try {
+                const parsed = JSON.parse(value);
+                if (Array.isArray(parsed)) {
+                    return parsed.map((v) => String(v ?? ''));
+                }
+            } catch {
+                // Fall back to single entry
+            }
+            return [value];
+        }
+        return [];
+    })();
+
+    const nextKeyRef = useRef(0);
+    const [rowKeys, setRowKeys] = useState<string[]>(() =>
+        normalized.map(() => `slist-${nextKeyRef.current++}`),
+    );
+
+    useEffect(() => {
+        setRowKeys((prev) => {
+            if (prev.length === normalized.length) return prev;
+            if (prev.length < normalized.length) {
+                const extra = Array.from(
+                    { length: normalized.length - prev.length },
+                    () => `slist-${nextKeyRef.current++}`,
+                );
+                return [...prev, ...extra];
+            }
+            return prev.slice(0, normalized.length);
+        });
+    }, [normalized.length]);
+
+    const maxItems = field.max_items;
+    const canAdd =
+        !field.disabled &&
+        (maxItems === undefined || normalized.length < maxItems);
+
+    const handleChange = (index: number, nextVal: string) => {
+        const next = [...normalized];
+        next[index] = nextVal;
+        onChange(next);
+    };
+
+    const handleAdd = () => {
+        if (!canAdd) return;
+        setRowKeys((prev) => [...prev, `slist-${nextKeyRef.current++}`]);
+        onChange([...normalized, '']);
+    };
+
+    const handleRemove = (index: number) => {
+        if (field.disabled) return;
+        setRowKeys((prev) => prev.filter((_, i) => i !== index));
+        onChange(normalized.filter((_, i) => i !== index));
+    };
+
+    return (
+        <div
+            className={cn(
+                'mt-1.5 space-y-2',
+                hasError && 'border-destructive/50 rounded-lg border p-2.5',
+            )}
+        >
+            {normalized.map((item, idx) => {
+                const itemError = errors?.[`${field.key}.${idx}`];
+                const itemId = `${idPrefix}-item-${idx}`;
+                return (
+                    <div
+                        key={rowKeys[idx] ?? `fallback-${idx}`}
+                        className="space-y-1"
+                    >
+                        <div className="flex items-center gap-2">
+                            <Input
+                                id={itemId}
+                                name={`${field.key}[${idx}]`}
+                                type={field.input_type ?? 'text'}
+                                value={item}
+                                placeholder={
+                                    field.placeholder ??
+                                    `${field.label} #${idx + 1}`
+                                }
+                                disabled={field.disabled}
+                                aria-label={`${field.label} ${idx + 1}`}
+                                aria-invalid={Boolean(itemError)}
+                                onChange={(e) =>
+                                    handleChange(idx, e.target.value)
+                                }
+                                className={cn(
+                                    itemError &&
+                                        'border-destructive focus-visible:ring-destructive/30',
+                                )}
+                            />
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                disabled={field.disabled}
+                                aria-label={`Remove ${field.label} ${idx + 1}`}
+                                className="h-9 w-9 shrink-0 cursor-pointer"
+                                onClick={() => handleRemove(idx)}
+                            >
+                                <Trash2
+                                    className="text-destructive h-4 w-4"
+                                    aria-hidden="true"
+                                />
+                            </Button>
+                        </div>
+                        {itemError && (
+                            <p
+                                role="alert"
+                                className="text-destructive text-xs"
+                            >
+                                {itemError}
+                            </p>
+                        )}
+                    </div>
+                );
+            })}
+
+            {canAdd && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 cursor-pointer"
+                    onClick={handleAdd}
+                >
+                    <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                    {field.add_label ?? `Add ${field.label}`}
+                </Button>
+            )}
+        </div>
     );
 }

@@ -2,22 +2,25 @@
 
 Define rich create/edit forms — including 2-column layouts, grouped card sections, conditional visibility, helper text, auto-handled images/files, and async searchable selects — directly in `resourceConfig()['fields']`.
 
-## All 22 Supported Field Types
+## All 23 Supported Field Types
 
 | Type | Rendered Input | Highlights |
 | --- | --- | --- |
-| `text`, `email`, `password`, `number` | Standard `<Input />` | `password` ignored when empty on update |
+| `text`, `email`, `number` | Standard `<Input />` | `email` disables spellcheck; `number` uses `tabular-nums` |
+| `password` | `<Input />` with Eye / EyeOff reveal toggle | Ignored when empty on update; set `'revealable' => false` to disable eye toggle |
 | `textarea` | `<Textarea rows={4} />` | Plain multi-line input |
 | `rich-text` | Zero-dependency Markdown toolbar + Live Preview | Bold, Italic, Heading, Lists, Link, Code + safe preview toggle |
 | `select` | Searchable Combobox (`Command`) | Supports `multiple`, lazy `Closure` options, and signed async `relationship` search |
 | `radio` | Responsive 2-col radio cards | Uses `options` |
-| `checkbox` / `toggle` | Card-styled `<Checkbox />` | Safe boolean coercion + `placeholder` subtitle |
-| `date` / `datetime` | Native date / datetime-local inputs | Timezone-safe formatting & `formatDateTimeLocal()` |
+| `checkbox` | Card-styled `<Checkbox />` | Left-aligned checkbox card with safe boolean coercion + `placeholder` subtitle |
+| `toggle` | Card-styled `<CrudSwitch />` | Right-aligned accessible switch control with label + helper text |
+| `date` / `datetime` | Calendar `<DatePicker />` (`date`) & `datetime-local` | `date` defaults to shadcn Calendar picker (set `'picker' => false` or `config('crud.date_field_picker', false)` for native `<input type="date">`) |
 | `file` | Auto-handled file input with existing file card | Supports `disk`, `directory`, `path_column`, `delete_old`, Download, Replace, Remove |
 | `image` | Auto-handled image uploader with live thumbnail preview | Defaults to `accept="image/*"`, live `URL.createObjectURL` preview, Replace, Remove |
 | `chunked-file` | Drag-and-drop chunked uploader (`/crud/chunk-upload`) | [See Chunked File Uploads](/guide/chunked-uploads) |
 | `slug` | Monospace slug input with auto-sync & Regenerate button | Set `'slug_from' => 'title'` to auto-slugify while typing |
 | `tags` | Interactive chip/tag input | Press Enter or comma to add; Backspace / `×` to remove |
+| `string-list` | Dynamic list of string/URL inputs (`+ Add`) | Supports `item_rules` (`key.*` validation), `add_label`, `max_items`, `input_type` (`text`\|`url`\|`email`) |
 | `color` | Synchronized color swatch + hex input | Stores `#rrggbb` |
 | `key-value` | Dynamic key/value row editor | Stores associative JSON object |
 | `options-builder` | Dynamic choice list + correct-index toggle | Ideal for quizzes & polls |
@@ -73,7 +76,9 @@ Define rich create/edit forms — including 2-column layouts, grouped card secti
 ],
 ```
 
-### Supported `visible_when` Operators
+### Supported `visible_when` & `disabled_when` Operators
+
+Both `visible_when` (hide/show field) and `disabled_when` (dynamically disable field, e.g. `['field' => 'password', 'empty' => true]`) support:
 
 `equals`, `not_equals`, `in`, `not_in`, `truthy`, `falsy`, `empty`, `not_empty`.
 
@@ -146,7 +151,10 @@ Repeater fields are validated recursively (`variants.*.sku`, `variants.*.price`)
 | `required` / `optional_on_update` | `bool` | Marks field required in UI (auto-derived from `rules` when omitted); `optional_on_update` converts `required` → `sometimes` and clears `*` on edit |
 | `placeholder` / `help` / `help_on_create` / `help_on_edit` | `string` | Input placeholder and helper text (use `help_on_create` / `help_on_edit` for mode-specific hints like password updates) |
 | `section` / `col_span` | `string` / `1\|2` | Groups field into a `form_sections` card and spans 1 or 2 grid columns |
-| `visible_when` | `array` | Conditional display rule (`field` + operator: `equals`, `not_equals`, `in`, `not_in`, `truthy`, `falsy`, `empty`, `not_empty`) |
+| `visible_when` / `disabled_when` | `array` | Conditional display or disable rule (`field` + operator: `equals`, `not_equals`, `in`, `not_in`, `truthy`, `falsy`, `empty`, `not_empty`) |
+| `revealable` | `bool` | Enable/disable show/hide eye toggle on `password` fields (default `true`) |
+| `picker` | `bool` | Render Calendar `<DatePicker />` (`true`) or native `<input type="date">` (`false`) on `date` fields (defaults to `config('crud.date_field_picker', true)`) |
+| `item_rules` / `add_label` / `max_items` / `input_type` | various | Per-item validation (`key.*`) and UI controls for `string-list` fields |
 | `options` | `array\|Closure` | Static or lazy Closure options for `select` and `radio` (`[['label' => ..., 'value' => ...]]` or `['val' => 'Label']`) |
 | `relationship` | `array` | Declarative Eloquent options (`model`, `value`, `label`, `search_columns`, `order_by`, `order_dir`, `limit`, `query` Closure, `async`, `endpoint`) |
 | `multiple` | `bool` | Multi-select combobox for `select` fields |

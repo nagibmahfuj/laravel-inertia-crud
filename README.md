@@ -24,8 +24,8 @@ A **config-driven CRUD scaffolding** package for **Laravel + Inertia.js (React/T
 - **Action-Driven Visibility & Custom Actions**: Control `create`, `edit`, `delete`, `show`, `export`, `import`, inline boolean toggles, and declarative row/bulk `custom_actions` from one config array filtered by `BaseCrudPolicy`
 - **Native Chunked & Auto-Handled File Uploads**: Built-in `chunked-file` (`POST /crud/chunk-upload`) plus auto-handled `file` & `image` fields with live previews, signed server validation, atomic reassembly, disk persistence, and delete cleanup
 - **Sync & Background Queued CSV Imports**: Streaming CSV import engine with `sync`/`queued`/`auto` modes, chunked-upload CSV support, Cache progress polling (`/crud/imports/{id}/status`), downloadable failed-rows CSV (`/crud/imports/{id}/errors`), auto sample CSV (`GET {uri}/import-sample`), and `CrudImportCompleted`/`CrudImportFailed` events
-- **Rich Form Layouts & 22 Field Types**: Card sections, 2-column grid (`form_columns` / `col_span`), `help` text, conditional `visible_when`, Modal/Drawer form mode (`form_mode`), lazy Closure options, signed async relationship selects (`/crud/options`), plus `image`, `slug`, `tags`, `radio`, `color`, `key-value`, and zero-dependency Markdown `rich-text`
-- **Soft Deletes & Table UX**: Auto-detected `SoftDeletes` trash filter + `restore`/`forceDestroy`/`bulkRestore`/`bulkForceDestroy`, `localStorage`-persisted column visibility toggle (`default_hidden`), KPI `StatCard` stats row, and 15 column types (`copyable`, `currency`, `link`, `tags`, `truncate`, `toggle`, etc.)
+- **Rich Form Layouts & 23 Field Types**: Card sections, 2-column grid (`form_columns` / `col_span`), `help` text, conditional `visible_when` & `disabled_when`, accessible Modal/Slide-Over `<CrudDrawer>` forms (`form_mode`), revealable `password`, `<CrudSwitch>` `toggle` cards, Calendar `date` picker, `string-list`, lazy Closure options, signed async relationship selects (`/crud/options`), plus `image`, `slug`, `tags`, `radio`, `color`, `key-value`, and zero-dependency Markdown `rich-text`
+- **Soft Deletes & Table UX**: Auto-detected `SoftDeletes` trash filter + `restore`/`forceDestroy`/`bulkRestore`/`bulkForceDestroy`, live faceted filter `counts` & option icons, async searchable filters, `localStorage`-persisted column visibility toggle (`default_hidden`), KPI `StatCard` stats row, and 16 column types (`avatar`/`user`, `prefix_badge_key`, `<LongText>` `truncate`, `copyable`, `currency`, `link`, `tags`, `toggle` checkbox/switch, etc.)
 - **Full Artisan CLI Toolkit**: `crud:install` (with interactive `--starter` bootstrapper for column/Spatie roles, `Users`/`Posts` starter CRUDs, app wiring & dependency install), `crud:generate` (interactive studio: model/CRUD status dashboard, customizable old/new feature wizard, safe in-place `--update` preserving custom hooks/closures, and in-wizard `--new-model` + migration builder), `crud:doctor` (health audit), and `crud:cleanup-chunks`
 - **Role-Based Permissions & Spatie**: Configurable per-resource `roles`, `read_only`, `create_only`, and `no_delete` overrides with automatic `spatie/laravel-permission` detection
 - **Laravel 11 / 12 / 13 & Inertia v1 / v2 / v3** compatible
@@ -634,7 +634,7 @@ Each field in the `fields` array supports:
 
 ### Supported Field Types
 
-`text`, `email`, `password`, `number`, `textarea`, `rich-text`, `select`, `radio`, `date`, `datetime`, `toggle`, `checkbox`, `file`, `image`, `chunked-file`, `slug`, `tags`, `color`, `key-value`, `hidden`, `options-builder`, `repeater`
+`text`, `email`, `password`, `number`, `textarea`, `rich-text`, `select`, `radio`, `date`, `datetime`, `toggle`, `checkbox`, `file`, `image`, `chunked-file`, `slug`, `tags`, `string-list`, `color`, `key-value`, `hidden`, `options-builder`, `repeater`
 
 ---
 
@@ -724,7 +724,9 @@ return [
     'bulk_actions_style' => 'inline', // 'inline' (default) | 'floating'
     'row_actions_style'  => 'inline', // 'inline' (default) | 'dropdown'
     'column_header_menu' => true,     // true (Asc/Desc/Hide menu) | false (1-click sort)
-    'sticky_actions'     => false,    // false (default) | true (pin Actions column right)
+    'sticky_actions'     => false,      // false (default) | true (pin Actions column right)
+    'toggle_style'       => 'checkbox', // 'checkbox' (default) | 'switch' (inline table toggles)
+    'date_field_picker'  => true,       // true (Calendar DatePicker) | false (native date input)
 
     'breadcrumbs' => [
         'root' => [

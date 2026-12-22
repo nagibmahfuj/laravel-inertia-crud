@@ -131,7 +131,7 @@ abstract class CrudController extends Controller
 
         $baseQuery = $this->baseQuery();
         $stats     = $this->stats($baseQuery);
-        $query     = $this->crud->buildIndexQuery($baseQuery, $request, $config);
+        $query     = $this->crud->buildIndexQuery(clone $baseQuery, $request, $config);
         $data      = $this->crud->paginate($query, $request, $config['per_page'] ?? 10);
 
         // Apply display_format and attach per-row metadata (_can, _actions, _record_title)
@@ -157,7 +157,7 @@ abstract class CrudController extends Controller
 
         return Inertia::render($this->pagePrefix() . '/Index', [
             'data'    => $data,
-            'meta'    => $this->crud->buildMeta($config, 'index', null, $request),
+            'meta'    => $this->crud->buildMeta($config, 'index', null, $request, $baseQuery),
             'stats'   => $stats,
             'filters' => (object) $request->only([
                 'search', 'sort', 'direction', 'per_page', 'trashed',
