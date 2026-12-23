@@ -177,6 +177,93 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Global Command Palette Search
+    |--------------------------------------------------------------------------
+    |
+    | Native policy-enforced endpoint powering live record search inside
+    | <CrudCommandMenu /> (Cmd+K / Ctrl+K).
+    |
+    | Add CrudController::class entries (which automatically reuse the
+    | controller's model, searchable columns, policy, and route_prefix) or
+    | explicit Eloquent model arrays to 'resources'. When empty, zero DB
+    | queries are executed.
+    |
+    */
+    'global_search' => [
+        'enabled'            => true,
+        'route'              => '/crud/search',
+        'route_name'         => 'crud.search',
+        'middleware'         => ['web', 'auth'],
+        'min_query_length'   => 2,
+        'limit_per_resource' => 5,
+        'resources'          => [
+            // \App\Http\Controllers\Dashboard\UserController::class,
+            // \App\Http\Controllers\Dashboard\PostController::class,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Admin Shell Theme & Global Preset Persistence
+    |--------------------------------------------------------------------------
+    |
+    | Controls <ThemeSettingsDrawer />, <CrudThemeSwitch />, and the optional
+    | @crudTheme zero-FOUC Blade directive.
+    |
+    |  - 'mode' => 'global'  — Admins (manage_roles / manage_ability) can
+    |                          customize & save one global brand theme for all
+    |                          users; every user can still personalize Appearance,
+    |                          Sidebar style, Layout, and Direction locally.
+    |  - 'mode' => 'locked'  — Brand theme comes from config / CLI (--preset);
+    |                          every user can still personalize Appearance,
+    |                          Sidebar style, Layout, and Direction locally.
+    |  - 'mode' => 'user'    — Every user customizes both Brand Theme and
+    |                          Personal preferences in their own browser.
+    |
+    */
+    'theme' => [
+        'enabled'        => true,
+        'mode'           => 'global',
+        'route'          => '/crud/theme',
+        'route_name'     => 'crud.theme',
+        'middleware'     => ['web', 'auth'],
+        'manage_roles'   => ['super_admin'],
+        'manage_ability' => null,
+        'store'          => null,
+        'storage_path'   => 'crud-theme.json',
+        'defaults'       => [
+            // Global brand theme tokens (admin-saved in 'global' mode)
+            'palette'         => 'default',     // default | zinc | slate | stone | mauve | mist | ocean | sage | nord | midnight
+            'color_preset'    => 'default',     // preset key ('sky', 'emerald', ...) or custom hex ('#0ea5e9')
+            'radius'          => 'default',     // default | 0 | 0.3rem | 0.5rem | 0.625rem | 0.75rem | 1rem
+            'font'            => 'default',     // default | geist | inter | urbanist | bricolage-grotesque | plus-jakarta | dm-sans | manrope | figtree | outfit | space-grotesk | instrument-sans | public-sans | nunito-sans | noto-sans | roboto | raleway | montserrat | ibm-plex-sans | source-sans-3 | oxanium | system | playfair-display | instrument-serif | lora | merriweather | noto-serif | roboto-slab | eb-garamond | serif | jetbrains-mono | geist-mono | mono | <custom_fonts>
+            'heading_font'    => 'default',     // default (match body) | any built-in font above or <custom_fonts>
+            'sidebar_theme'   => 'default',     // default | dark | light | tinted | brand | '#rrggbb'
+            'menu_color'      => 'default',     // default | translucent | inverted | inverted-translucent
+            'menu_accent'     => 'subtle',      // subtle | bold
+            'density'         => 'comfortable', // comfortable | compact | spacious
+            // Personal workspace defaults (each user can personalize in their own browser)
+            'sidebar_variant' => 'inset',       // inset | floating | sidebar
+            'sidebar_layout'  => 'default',     // default | compact | full
+            'dir'             => 'ltr',         // ltr | rtl
+        ],
+        /*
+        | Register additional fonts (Google Fonts, Bunny Fonts, or self-hosted)
+        | to appear automatically inside <ThemeSettingsDrawer /> and @crudTheme.
+        |
+        | Example:
+        | 'poppins' => [
+        |     'label'       => 'Poppins',
+        |     'description' => 'Geometric display sans',
+        |     'stack'       => "'Poppins', ui-sans-serif, system-ui, sans-serif",
+        |     'url'         => 'https://fonts.bunny.net/css?family=poppins:400,500,600,700&display=swap',
+        | ],
+        */
+        'custom_fonts'   => [],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Generator Defaults
     |--------------------------------------------------------------------------
     |

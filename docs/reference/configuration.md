@@ -96,6 +96,63 @@ return [
         'timeout'            => 600,
     ],
 
+    /*
+    | Policy-enforced global record search for <CrudCommandMenu /> (Cmd+K).
+    */
+    'global_search' => [
+        'enabled'            => true,
+        'route'              => '/crud/search',
+        'route_name'         => 'crud.search',
+        'middleware'         => ['web', 'auth'],
+        'min_query_length'   => 2,
+        'limit_per_resource' => 5,
+        'resources'          => [
+            // \App\Http\Controllers\Dashboard\UserController::class,
+            // \App\Http\Controllers\Dashboard\PostController::class,
+        ],
+    ],
+
+    /*
+    | Admin Shell theme governance & global preset persistence.
+    | mode: 'global' (admin saves for all) | 'locked' (code/CLI only) | 'user' (per-user localStorage)
+    */
+    'theme' => [
+        'enabled'        => true,
+        'mode'           => 'global',
+        'route'          => '/crud/theme',
+        'route_name'     => 'crud.theme',
+        'middleware'     => ['web', 'auth'],
+        'manage_roles'   => ['super_admin'],
+        'manage_ability' => null,
+        'store'          => null,              // null = FileThemeStore (storage/app/crud-theme.json + Cache)
+        'storage_path'   => 'crud-theme.json',
+        'defaults'       => [
+            // Global brand tokens (saved via POST /crud/theme in 'global' mode)
+            'palette'         => 'default',     // default | zinc | slate | stone | mauve | mist | ocean | sage | nord | midnight
+            'color_preset'    => 'default',     // preset key (sky, emerald, ...) or custom hex ('#0ea5e9')
+            'radius'          => 'default',     // default | 0 | 0.3rem | 0.5rem | 0.625rem | 0.75rem | 1rem
+            'font'            => 'default',     // 33 built-in fonts (all shadcn/ui Create fonts + urbanist + bricolage-grotesque + plus-jakarta) or <custom_fonts key>
+            'heading_font'    => 'default',     // default (match body) | any built-in font or <custom_fonts key>
+            'sidebar_theme'   => 'default',     // default | dark | light | tinted | brand | '#rrggbb'
+            'menu_color'      => 'default',     // default | translucent | inverted | inverted-translucent
+            'menu_accent'     => 'subtle',      // subtle | bold
+            'density'         => 'comfortable', // compact | comfortable | spacious
+
+            // Initial defaults for personal workspace preferences (each user can override locally)
+            'sidebar_variant' => 'inset',       // inset | floating | sidebar
+            'sidebar_layout'  => 'default',     // default | compact | full
+            'dir'             => 'ltr',         // ltr | rtl
+        ],
+        'custom_fonts'   => [
+            // 'poppins' => [
+            //     'label'       => 'Poppins',
+            //     'description' => 'Geometric display sans',
+            //     'stack'       => "'Poppins', ui-sans-serif, system-ui, sans-serif",
+            //     'url'         => 'https://fonts.bunny.net/css?family=poppins:400,500,600,700&display=swap',
+            // ],
+        ],
+    ],
+
     'generator' => [
         'controller_namespace' => 'App\\Http\\Controllers\\Dashboard',
         'policy_namespace'     => 'App\\Policies',

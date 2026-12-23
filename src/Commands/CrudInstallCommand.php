@@ -19,6 +19,8 @@ class CrudInstallCommand extends Command
         {--roles= : Role system to configure (column, spatie, none)}
         {--examples= : Comma-separated starter CRUD resources to scaffold (users, posts, none)}
         {--wire-app : Wire HandleInertiaRequests, AppLayout, app.tsx, AppSidebar, and routes/console.php}
+        {--shell : Wire the enhanced Admin Shell (TopNav, Cmd+K Command Palette, Theme Switcher, Theme Settings Studio, User Menu & Sidebar Flyouts)}
+        {--preset= : Apply a ui.shadcn.com/create preset code (e.g. a2r6bw or nova) via shadcn CLI (--only theme,font)}
         {--install-deps : Automatically install missing npm packages, shadcn/ui components, and Spatie (when --roles=spatie)}
         {--stubs : Also publish customizable generator stubs}
         {--ai : Also publish the portable AI Agent Skill to .agents/skills/}
@@ -89,6 +91,21 @@ class CrudInstallCommand extends Command
                 : true;
         }
 
+        $wireShell = (bool) $this->option('shell');
+        if ($starterMode && !$wireShell && $interactive) {
+            $wireShell = confirm(
+                label: 'Enable the enhanced Admin Shell (TopNav Quick Actions, Cmd+K Search, Theme Switcher, Theme Settings Studio & User Menu)?',
+                default: true,
+                hint: 'Wires CrudHeader, CrudShellProvider, CrudNavMain, @crudTheme & /crud/search cleanly.'
+            );
+        }
+
+        $preset = trim((string) ($this->option('preset') ?? ''));
+        if ($preset !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,64}$/', $preset)) {
+            $this->components->error("Invalid --preset code '{$preset}'. Use an alphanumeric shadcn preset code (e.g. a2r6bw or nova).");
+            return self::FAILURE;
+        }
+
         $installDeps = (bool) $this->option('install-deps');
         if ($interactive && !$installDeps) {
             $installDeps = confirm(
@@ -149,7 +166,7 @@ class CrudInstallCommand extends Command
         }
 
         // 5. Run starter bootstrapper if any starter option was selected
-        $ranStarter = $roleMode !== 'none' || !empty($examples) || $wireApp;
+        $ranStarter   = $roleMode !== 'none' || !empty($examples) || $wireApp || $wireShell;
         $bootstrapper = new StarterBootstrapper($files);
 
         if ($roleMode !== 'none') {
@@ -164,10 +181,19 @@ class CrudInstallCommand extends Command
             $bootstrapper->wireApplication($examples, $force);
         }
 
+        if ($wireShell) {
+            $bootstrapper->wireAdminShell($examples, $force);
+        }
+
         if ($ranStarter && !empty($bootstrapper->results())) {
             $this->newLine();
             $this->line('  <fg=cyan;options=bold>Starter Bootstrap Summary</>');
             $this->table(['Artifact', 'Status', 'Details'], $bootstrapper->results());
+        }
+
+        // 5b. Optionally apply a ui.shadcn.com/create preset (theme + font tokens only)
+        if ($preset !== '') {
+            $this->applyShadcnPreset($files, $preset);
         }
 
         // 6. Inspect (and optionally auto-install) frontend & Spatie prerequisites
@@ -177,6 +203,10 @@ class CrudInstallCommand extends Command
         if ($wireApp) {
             $requiredNpm[] = 'sonner';
             $requiredUi[]  = 'sonner';
+        }
+
+        if ($wireShell) {
+            $requiredUi[] = 'collapsible';
         }
 
         $missingNpm             = $this->findMissingNpmPackages($files, $requiredNpm);
@@ -367,6 +397,28 @@ class CrudInstallCommand extends Command
                 [PHP_BINARY, 'artisan', 'vendor:publish', '--provider=Spatie\\Permission\\PermissionServiceProvider'],
                 'Publishing Spatie Permission config & migrations'
             );
+        }
+    }
+
+    protected function applyShadcnPreset(Filesystem $files, string $preset): void
+    {
+        $this->newLine();
+        $this->line("  <fg=cyan;options=bold>Applying shadcn Preset ({$preset})</>");
+
+        if (!$files->exists(base_path('components.json'))) {
+            $this->components->warn('components.json not found — skipping automatic shadcn preset apply.');
+            $this->line("  Run manually after shadcn init: <fg=yellow>npx shadcn@latest apply {$preset} --only theme,font</>");
+            return;
+        }
+
+        $ok = $this->runShellProcess(
+            ['npx', 'shadcn@latest', 'apply', $preset, '--only', 'theme,font'],
+            "Applying ui.shadcn.com/create preset '{$preset}' (theme & font tokens)"
+        );
+
+        if ($ok) {
+            $this->line("  <fg=green>✓</> Applied shadcn preset <options=bold>{$preset}</> (theme & font tokens).");
+            $this->line('  <fg=gray>Tip: Set config/crud.php theme.mode => "locked" so all users inherit this preset and toggle only Light / Dark.</>');
         }
     }
 

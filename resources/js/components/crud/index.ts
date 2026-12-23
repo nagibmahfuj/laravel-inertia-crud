@@ -29,6 +29,47 @@ export { DataTableFacetedFilter } from './DataTableFacetedFilter';
 export { DatePicker } from './DatePicker';
 export { DatePickerWithRange } from './DatePickerWithRange';
 export { crudIconMap, resolveLucideIcon } from './icon-map';
+
+// Opt-in Admin Shell & Header widgets (Phase 3)
+export {
+    CrudCommandMenu,
+    CrudHeader,
+    CrudNavMain,
+    CrudSearchTrigger,
+    CrudShellProvider,
+    CrudThemeSwitch,
+    CrudTopNav,
+    CrudUserMenu,
+    SkipToMain,
+    ThemeSettingsDrawer,
+    ThemeSettingsFooter,
+    ThemeSettingsPanel,
+    ThemeSettingsTrigger,
+    useCrudShell,
+    useCrudSidebarProps,
+    useOptionalCrudShell,
+} from './shell';
+export type {
+    CrudCommandAction,
+    CrudCommandMenuProps,
+    CrudHeaderBreadcrumb,
+    CrudHeaderNavigationDisplay,
+    CrudHeaderProps,
+    CrudNavMainProps,
+    CrudSearchTriggerProps,
+    CrudShellContextValue,
+    CrudShellProviderProps,
+    CrudThemeSwitchProps,
+    CrudTopNavProps,
+    CrudUserMenuItem,
+    CrudUserMenuProps,
+    CrudUserShape,
+    SkipToMainProps,
+    ThemeSettingsDrawerProps,
+    ThemeSettingsPanelProps,
+    ThemeSettingsTab,
+    ThemeSettingsTriggerProps,
+} from './shell';
 export {
     containsFile,
     formatDisplayDate,

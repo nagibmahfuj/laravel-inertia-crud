@@ -23,6 +23,8 @@ php artisan crud:install --starter --roles=column --examples=users,posts --wire-
 | `--roles=` | Role system to scaffold: `column` (`users.role` migration + seeder), `spatie` (`HasRoles` trait + Spatie seeder), or `none` |
 | `--examples=` | Comma-separated starter CRUD resources to scaffold: `users`, `posts`, `users,posts`, or `none` |
 | `--wire-app` | Idempotently wire `HandleInertiaRequests.php`, `app-layout.tsx`, `app.tsx`, `app-sidebar.tsx`, and `routes/console.php` |
+| `--shell` | Wire the Phase 3 Admin Shell (`CrudShellProvider`, `CrudHeader`, `CrudNavMain`, `topNav`, `crudTheme`, `@crudTheme`, and `global_search.resources`) |
+| `--preset=` | Apply a [ui.shadcn.com/create](https://ui.shadcn.com/create) preset code (e.g. `a2r6bw` or `nova`) via `npx shadcn@latest apply <code> --only theme,font` |
 | `--install-deps` | Automatically install missing npm packages, shadcn/ui components, and `spatie/laravel-permission` (when `--roles=spatie`) |
 | `--stubs` | Also publish customizable generator stubs to `stubs/crud/` |
 | `--ai` | Also publish the portable AI Agent Skill to `.agents/skills/laravel-inertia-crud/` |
@@ -54,7 +56,7 @@ See the [Interactive CRUD Studio guide](/guide/generator) for all CLI options.
 
 Audits package health and every discovered `CrudController` subclass in your application:
 - Config publish status & active `RoleResolver`
-- Native endpoints (`/crud/chunk-upload`, `/crud/options`, `/crud/imports/{id}/status`)
+- Native endpoints (`/crud/chunk-upload`, `/crud/options`, `/crud/imports/{id}/status`, `/crud/search`, `/crud/theme` + active `theme.mode` & store writability)
 - Queue connection vs `crud.import.mode` (warns if queued imports are enabled on `sync` driver)
 - Chunk temp directory writability & published React components
 - Frontend prerequisites (required npm packages, 16 shadcn/ui primitives, `HandleInertiaRequests` shared `flash`/`navGroups`, and `<Toaster />` mount in `app.tsx`)
@@ -87,6 +89,7 @@ php artisan vendor:publish --tag=<tag>
 | --- | --- |
 | `crud-config` | `config/crud.php` |
 | `crud-components` | `resources/js/components/crud/` |
+| `crud-shell` | `resources/js/components/crud/shell/` (Phase 3 Admin Shell widgets only) |
 | `crud-lib` | `resources/js/lib/crud-theme.ts` and `resources/js/hooks/use-nav-items.ts` |
 | `crud-assets` | All frontend assets (`crud-components` + `crud-lib`) |
 | `crud-stubs` | `stubs/crud/` |

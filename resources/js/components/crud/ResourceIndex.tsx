@@ -86,7 +86,7 @@ export type { ColumnConfig, ResourceIndexProps, ResourceMeta };
 const ROW_ACTIONS = ['show', 'edit', 'duplicate', 'delete'] as const;
 
 const TABLE_CHECKBOX_CLASS =
-    'cursor-pointer data-[state=unchecked]:border-muted-foreground/45 data-[state=unchecked]:bg-background/80 dark:data-[state=unchecked]:border-muted-foreground/60 dark:data-[state=unchecked]:bg-background/50';
+    'cursor-pointer rounded-xs data-[state=unchecked]:border-muted-foreground/45 data-[state=unchecked]:bg-background/80 dark:data-[state=unchecked]:border-muted-foreground/60 dark:data-[state=unchecked]:bg-background/50';
 
 interface PendingConfirmState {
     title: string;
@@ -214,7 +214,7 @@ function ThumbnailImage({ src, alt }: { src: string; alt: string }) {
     if (failed) {
         return (
             <div
-                className="bg-background/80 border-border/80 text-muted-foreground dark:bg-background/60 dark:border-foreground/15 flex h-10 w-10 items-center justify-center rounded border"
+                className="bg-background/80 border-border/80 text-muted-foreground dark:bg-background/60 dark:border-foreground/15 flex h-10 w-10 items-center justify-center rounded-sm border"
                 title={alt || 'Image unavailable'}
             >
                 <ImageOff className="h-4 w-4" aria-hidden="true" />
@@ -230,7 +230,7 @@ function ThumbnailImage({ src, alt }: { src: string; alt: string }) {
             height={40}
             loading="lazy"
             onError={() => setFailed(true)}
-            className="h-10 w-10 rounded border object-cover"
+            className="h-10 w-10 rounded-sm border object-cover"
         />
     );
 }
@@ -1368,7 +1368,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         if (!val) {
                             return (
                                 <div
-                                    className="bg-background/80 border-border/80 text-muted-foreground/70 dark:bg-background/60 dark:border-foreground/15 flex h-10 w-10 items-center justify-center rounded border"
+                                    className="bg-background/80 border-border/80 text-muted-foreground/70 dark:bg-background/60 dark:border-foreground/15 flex h-10 w-10 items-center justify-center rounded-sm border"
                                     title="No image"
                                 >
                                     <ImageOff
@@ -1426,7 +1426,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         aria-checked="mixed"
                         aria-label="Select all rows on this page"
                         onClick={toggleSelectAll}
-                        className="border-primary bg-primary text-primary-foreground focus-visible:border-ring focus-visible:ring-ring/50 inline-flex size-4 shrink-0 translate-y-[2px] cursor-pointer items-center justify-center rounded-[4px] border shadow-xs transition-shadow outline-none focus-visible:ring-[3px]"
+                        className="border-primary bg-primary text-primary-foreground focus-visible:border-ring focus-visible:ring-ring/50 inline-flex size-4 shrink-0 translate-y-[2px] cursor-pointer items-center justify-center rounded-xs border shadow-xs transition-shadow outline-none focus-visible:ring-[3px]"
                     >
                         <Minus
                             className="size-3"

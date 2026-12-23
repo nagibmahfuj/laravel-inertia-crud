@@ -9,9 +9,12 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use NagibMahfuj\Crud\Contracts\RoleResolver;
+use NagibMahfuj\Crud\Contracts\ThemeStore;
 use NagibMahfuj\Crud\CrudController;
 use NagibMahfuj\Crud\Services\ChunkUploadService;
+use NagibMahfuj\Crud\Services\ThemeService;
 use NagibMahfuj\Crud\Support\Console\CrudBanner;
+use NagibMahfuj\Crud\Support\FileThemeStore;
 use NagibMahfuj\Crud\Support\SpatieRoleResolver;
 use ReflectionClass;
 
@@ -115,6 +118,46 @@ class CrudDoctorCommand extends Command
                 : 'DISABLED',
             config('crud.import.enabled', true)
                 ? (Route::has($importRouteName) ? "Registered ({$importRouteName})" : "Missing route '{$importRouteName}'")
+                : 'Disabled in config/crud.php',
+        ];
+
+        $searchRouteName = (string) config('crud.global_search.route_name', 'crud.search');
+        $searchResources = (array) config('crud.global_search.resources', []);
+        $rows[] = [
+            'Global Search Route',
+            config('crud.global_search.enabled', true)
+                ? (Route::has($searchRouteName) ? 'OK' : 'FAIL')
+                : 'DISABLED',
+            config('crud.global_search.enabled', true)
+                ? (Route::has($searchRouteName)
+                    ? 'GET ' . route($searchRouteName, [], false) . ' (' . count($searchResources) . ' configured resource' . (count($searchResources) === 1 ? '' : 's') . ')'
+                    : "Missing route '{$searchRouteName}'")
+                : 'Disabled in config/crud.php',
+        ];
+
+        $themeRouteName = (string) config('crud.theme.route_name', 'crud.theme') . '.update';
+        $themeMode      = app()->bound(ThemeService::class) ? app(ThemeService::class)->mode() : (string) config('crud.theme.mode', 'global');
+        $themeStoreNote = '';
+        if (app()->bound(ThemeStore::class) && app(ThemeStore::class) instanceof FileThemeStore) {
+            /** @var FileThemeStore $fileStore */
+            $fileStore  = app(ThemeStore::class);
+            $storePath  = $fileStore->storageFilePath();
+            $storeDir   = dirname($storePath);
+            $storeWrite = is_dir($storeDir) ? is_writable($storeDir) : is_writable(dirname($storeDir));
+            $themeStoreNote = $storeWrite ? ', store writable' : ', store NOT writable';
+            if (!$storeWrite) {
+                $hasError = true;
+            }
+        }
+        $rows[] = [
+            'Global Theme Route',
+            config('crud.theme.enabled', true)
+                ? (Route::has($themeRouteName) ? 'OK' : 'FAIL')
+                : 'DISABLED',
+            config('crud.theme.enabled', true)
+                ? (Route::has($themeRouteName)
+                    ? "POST " . route($themeRouteName, [], false) . " (mode='{$themeMode}'{$themeStoreNote})"
+                    : "Missing route '{$themeRouteName}'")
                 : 'Disabled in config/crud.php',
         ];
 

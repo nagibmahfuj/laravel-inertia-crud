@@ -251,7 +251,7 @@ export function FormField({
                                         checked={
                                             String(correctIndex) === String(i)
                                         }
-                                        className="cursor-pointer"
+                                        className="cursor-pointer rounded-xs"
                                         onCheckedChange={() => {
                                             onChange('correct_option_index', i);
                                         }}
@@ -441,7 +441,7 @@ export function FormField({
                             checked={isChecked}
                             aria-invalid={hasError}
                             aria-describedby={errorId}
-                            className="mt-0.5 cursor-pointer"
+                            className="mt-0.5 cursor-pointer rounded-xs"
                             onCheckedChange={(checked) =>
                                 onChange(field.key, Boolean(checked))
                             }

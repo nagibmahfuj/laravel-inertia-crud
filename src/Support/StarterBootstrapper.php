@@ -190,6 +190,31 @@ class StarterBootstrapper
         $this->wireConsoleSchedule();
     }
 
+    /**
+     * Idempotently wire the Phase 3 Admin Shell into stock Laravel React Starter Kit files:
+     * - HandleInertiaRequests: shares `topNav`, `crudTheme`, Quick Create hrefs & sample badge
+     * - config/crud.php: registers scaffolded controllers in `global_search.resources`
+     * - resources/views/app.blade.php: inserts `@crudTheme` for zero-FOUC first paint
+     * - resources/js/app.tsx: initializes `initializeCrudPreferences()`
+     * - app-sidebar-layout.tsx: wraps with `<CrudShellProvider>` + `<SkipToMain />` + `#main-content`
+     * - app-sidebar-header.tsx: replaces with `<CrudHeader breadcrumbs={breadcrumbs} />`
+     * - app-sidebar.tsx: wires `<CrudNavMain />` + reactive `useCrudSidebarProps()` (keeping `<NavUser />`)
+     *
+     * @param  string[]  $examples
+     */
+    public function wireAdminShell(array $examples = [], bool $force = false): void
+    {
+        $this->wireShellInertiaProps($examples);
+        $this->wireGlobalSearchResources($examples);
+        $this->wireBladeCrudThemeDirective();
+        $this->wireAppTsxShellPreferences();
+        $this->wireAppSidebarLayoutShell($force);
+        $this->wireAppSidebarHeaderShell($force);
+        $this->wireAppSidebarShell($force);
+        $this->wireNavFooterShell();
+        $this->wireAppearancePageShell($force);
+    }
+
     // ── Resource Scaffolding Helpers ─────────────────────────
 
     protected function scaffoldCrudPages(string $pagePrefix, bool $force, string $labelPrefix): void
@@ -619,7 +644,8 @@ TSX;
         }
 
         $content = $this->files->get($path);
-        if (str_contains($content, 'applyCustomTheme') && str_contains($content, '<Toaster')) {
+        $hasThemeBoot = str_contains($content, 'applyCustomTheme') || str_contains($content, 'initializeCrudPreferences');
+        if ($hasThemeBoot && str_contains($content, '<Toaster')) {
             $this->results[] = ['Inertia Entry', 'EXISTS', 'resources/js/app.tsx already mounts Toaster & theme'];
             return;
         }
@@ -820,6 +846,513 @@ TSX;
         $updated = rtrim($updated) . "\n\nSchedule::command('crud:cleanup-chunks')->hourly();\n";
         $this->files->put($path, $updated);
         $this->results[] = ['Console Schedule', 'UPDATED', 'Scheduled crud:cleanup-chunks hourly in routes/console.php'];
+    }
+
+    // ── Phase 3 Admin Shell Wiring Helpers ───────────────────
+
+    /**
+     * @param  string[]  $examples
+     */
+    protected function wireShellInertiaProps(array $examples): void
+    {
+        $path = app_path('Http/Middleware/HandleInertiaRequests.php');
+        if (!$this->files->exists($path)) {
+            $this->results[] = ['Shell Inertia Props', 'SKIPPED', 'app/Http/Middleware/HandleInertiaRequests.php not found'];
+            return;
+        }
+
+        $content      = $this->files->get($path);
+        $hasTopNav    = str_contains($content, "'topNav'");
+        $hasCrudTheme = str_contains($content, "'crudTheme'");
+
+        if ($hasTopNav && $hasCrudTheme) {
+            $this->results[] = ['Shell Inertia Props', 'EXISTS', 'HandleInertiaRequests already shares topNav & crudTheme'];
+            return;
+        }
+
+        $updated = $content;
+
+        if (!str_contains($updated, 'NagibMahfuj\\Crud\\Support\\NavBuilder')) {
+            $updated = preg_replace(
+                '/(use\s+Inertia\\\\Middleware;\r?\n)/',
+                "$1use NagibMahfuj\\Crud\\Support\\NavBuilder;\n",
+                $updated,
+                1
+            ) ?? $updated;
+        }
+
+        if (!str_contains($updated, 'NagibMahfuj\\Crud\\Services\\ThemeService')) {
+            $updated = preg_replace(
+                '/(use\s+Inertia\\\\Middleware;\r?\n)/',
+                "$1use NagibMahfuj\\Crud\\Services\\ThemeService;\n",
+                $updated,
+                1
+            ) ?? $updated;
+        }
+
+        // Enhance starter navGroups items with create_href and sample Posts badge when present
+        if (in_array('users', $examples, true)) {
+            $updated = str_replace(
+                "['title' => 'Users', 'href' => '/dashboard/users', 'icon' => 'Users', 'permission' => \\App\\Models\\User::class]",
+                "['title' => 'Users', 'href' => '/dashboard/users', 'create_href' => '/dashboard/users/create', 'icon' => 'Users', 'permission' => \\App\\Models\\User::class]",
+                $updated
+            );
+        }
+
+        if (in_array('posts', $examples, true)) {
+            $updated = str_replace(
+                "['title' => 'Posts', 'href' => '/dashboard/posts', 'icon' => 'FileText', 'permission' => \\App\\Models\\Post::class]",
+                "['title' => 'Posts', 'href' => '/dashboard/posts', 'create_href' => '/dashboard/posts/create', 'icon' => 'FileText', 'permission' => \\App\\Models\\Post::class, 'badge' => fn () => \\App\\Models\\Post::where('status', 'draft')->count() ?: null]",
+                $updated
+            );
+        }
+
+        // Add a collapsible Settings nested group if not already present (showcases collapsible + icon-mode flyout submenus)
+        if (str_contains($updated, 'NavBuilder::filter') && !str_contains($updated, "'/settings/profile'")) {
+            $settingsGroup = <<<'PHP'
+                [
+                    'title' => 'Settings',
+                    'items' => [
+                        [
+                            'title' => 'Settings',
+                            'icon'  => 'Settings',
+                            'items' => [
+                                ['title' => 'Profile',    'href' => '/settings/profile',    'icon' => 'User'],
+                                ['title' => 'Security',   'href' => '/settings/security',   'icon' => 'Shield'],
+                                ['title' => 'Appearance', 'href' => '/settings/appearance', 'icon' => 'Sparkles'],
+                            ],
+                        ],
+                    ],
+                ],
+PHP;
+            $updated = preg_replace(
+                '/(\s*\]\s*,\s*\$request->user\(\)\s*\))/',
+                "\n{$settingsGroup}$1",
+                $updated,
+                1
+            ) ?? $updated;
+        }
+
+        $snippets = [];
+        if (!$hasTopNav) {
+            $topNavLines = [
+                "                ['title' => 'Overview', 'href' => '/dashboard', 'icon' => 'LayoutGrid'],",
+            ];
+            if (in_array('users', $examples, true)) {
+                $topNavLines[] = "                ['title' => 'Users', 'href' => '/dashboard/users', 'icon' => 'Users', 'permission' => \\App\\Models\\User::class],";
+            }
+            if (in_array('posts', $examples, true)) {
+                $topNavLines[] = "                ['title' => 'Posts', 'href' => '/dashboard/posts', 'icon' => 'FileText', 'permission' => \\App\\Models\\Post::class],";
+            }
+            $topNavLines[] = "                ['title' => 'Settings', 'href' => '/settings/profile', 'icon' => 'Settings'],";
+
+            $itemsBody  = implode("\n", $topNavLines);
+            $snippets[] = <<<PHP
+            'topNav' => fn () => NavBuilder::topNav([
+{$itemsBody}
+            ], \$request->user()),
+PHP;
+        }
+
+        if (!$hasCrudTheme) {
+            $snippets[] = <<<'PHP'
+            'crudTheme' => fn () => app(ThemeService::class)->sharedProps($request->user()),
+PHP;
+        }
+
+        if (empty($snippets)) {
+            $this->results[] = ['Shell Inertia Props', 'EXISTS', 'HandleInertiaRequests already configured'];
+            return;
+        }
+
+        $insertion = "\n" . implode("\n", $snippets) . "\n";
+        $patterns  = [
+            '/(\.\.\.parent::share\(\$request\),\r?\n)/',
+            '/(return\s+array_merge\(parent::share\(\$request\),\s*\[\r?\n)/',
+        ];
+
+        $replaced = false;
+        foreach ($patterns as $pattern) {
+            $candidate = preg_replace($pattern, "$1{$insertion}", $updated, 1, $count);
+            if ($count > 0 && $candidate !== null) {
+                $updated  = $candidate;
+                $replaced = true;
+                break;
+            }
+        }
+
+        if ($replaced) {
+            $this->files->put($path, $updated);
+            $this->results[] = ['Shell Inertia Props', 'UPDATED', 'Added topNav & crudTheme in HandleInertiaRequests.php'];
+            return;
+        }
+
+        $this->results[] = ['Shell Inertia Props', 'MANUAL', 'Share topNav (NavBuilder::topNav) & crudTheme (ThemeService::sharedProps) in HandleInertiaRequests.php'];
+    }
+
+    /**
+     * @param  string[]  $examples
+     */
+    protected function wireGlobalSearchResources(array $examples): void
+    {
+        if (empty($examples)) {
+            return;
+        }
+
+        $configPath = config_path('crud.php');
+        if (!$this->files->exists($configPath)) {
+            $this->results[] = ['Global Search Config', 'SKIPPED', 'config/crud.php not found'];
+            return;
+        }
+
+        $controllerNs = trim((string) config('crud.generator.controller_namespace', 'App\\Http\\Controllers\\Dashboard'), '\\');
+        $controllers  = [];
+        if (in_array('users', $examples, true)) {
+            $controllers[] = "\\{$controllerNs}\\UserController::class";
+        }
+        if (in_array('posts', $examples, true)) {
+            $controllers[] = "\\{$controllerNs}\\PostController::class";
+        }
+
+        $content = $this->files->get($configPath);
+        if (!str_contains($content, "'global_search'")) {
+            $this->results[] = ['Global Search Config', 'MANUAL', 'Add global_search.resources entries in config/crud.php'];
+            return;
+        }
+
+        $toInsert = [];
+        foreach ($controllers as $fqcn) {
+            // Skip if already present uncommented
+            if (!preg_match('/^[ \t]*' . preg_quote($fqcn, '/') . '/m', $content)) {
+                $toInsert[] = "            {$fqcn},";
+            }
+        }
+
+        if (empty($toInsert)) {
+            $this->results[] = ['Global Search Config', 'EXISTS', 'config/crud.php → global_search.resources already wired'];
+            return;
+        }
+
+        $block   = implode("\n", $toInsert) . "\n";
+        $updated = preg_replace(
+            "/('global_search'\s*=>\s*\[.*?'resources'\s*=>\s*\[\r?\n)/s",
+            "$1{$block}",
+            $content,
+            1,
+            $count
+        );
+
+        if ($count > 0 && $updated !== null) {
+            $this->files->put($configPath, $updated);
+            $this->results[] = ['Global Search Config', 'UPDATED', 'Registered starter controllers in config/crud.php → global_search.resources'];
+            return;
+        }
+
+        $this->results[] = ['Global Search Config', 'MANUAL', 'Register controllers under global_search.resources in config/crud.php'];
+    }
+
+    protected function wireBladeCrudThemeDirective(): void
+    {
+        $path = resource_path('views/app.blade.php');
+        if (!$this->files->exists($path)) {
+            $this->results[] = ['Blade @crudTheme', 'SKIPPED', 'resources/views/app.blade.php not found'];
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (str_contains($content, '@crudTheme')) {
+            $this->results[] = ['Blade @crudTheme', 'EXISTS', 'resources/views/app.blade.php already includes @crudTheme'];
+            return;
+        }
+
+        $updated = preg_replace(
+            '/([ \t]*<\/head>)/',
+            "        @crudTheme\n$1",
+            $content,
+            1,
+            $count
+        );
+
+        if ($count > 0 && $updated !== null) {
+            $this->files->put($path, $updated);
+            $this->results[] = ['Blade @crudTheme', 'UPDATED', 'Added @crudTheme directive in resources/views/app.blade.php'];
+            return;
+        }
+
+        $this->results[] = ['Blade @crudTheme', 'MANUAL', 'Add @crudTheme inside <head> in resources/views/app.blade.php'];
+    }
+
+    protected function wireAppTsxShellPreferences(): void
+    {
+        $path = resource_path('js/app.tsx');
+        if (!$this->files->exists($path)) {
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (str_contains($content, 'initializeCrudPreferences')) {
+            $this->results[] = ['Shell Theme Init', 'EXISTS', 'resources/js/app.tsx already calls initializeCrudPreferences()'];
+            return;
+        }
+
+        $updated = $content;
+        $needsThemeImport = str_contains($updated, 'theme.toast');
+        if (str_contains($updated, '@/lib/crud-theme')) {
+            $importLine = $needsThemeImport
+                ? "import { initializeCrudPreferences, theme } from '@/lib/crud-theme';"
+                : "import { initializeCrudPreferences } from '@/lib/crud-theme';";
+            $updated = preg_replace(
+                '/import\s*\{([^}]*)\}\s*from\s*[\'"]@\/lib\/crud-theme[\'"];/',
+                $importLine,
+                $updated,
+                1
+            ) ?? $updated;
+        } else {
+            $updated = "import { initializeCrudPreferences } from '@/lib/crud-theme';\n" . $updated;
+        }
+
+        if (str_contains($updated, 'applyCustomTheme();')) {
+            $updated = str_replace('applyCustomTheme();', 'initializeCrudPreferences();', $updated);
+        } else {
+            $updated = rtrim($updated) . "\n\ninitializeCrudPreferences();\n";
+        }
+
+        $this->files->put($path, $updated);
+        $this->results[] = ['Shell Theme Init', 'UPDATED', 'Wired initializeCrudPreferences() in resources/js/app.tsx'];
+    }
+
+    protected function wireAppSidebarLayoutShell(bool $force): void
+    {
+        $path = resource_path('js/layouts/app/app-sidebar-layout.tsx');
+        if (!$this->files->exists($path)) {
+            $this->results[] = ['Sidebar Layout', 'SKIPPED', 'resources/js/layouts/app/app-sidebar-layout.tsx not found'];
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (str_contains($content, 'CrudShellProvider')) {
+            $this->results[] = ['Sidebar Layout', 'EXISTS', 'app-sidebar-layout.tsx already wired with CrudShellProvider'];
+            return;
+        }
+
+        if (!$force && (!str_contains($content, '<AppShell') || !str_contains($content, '<AppSidebar'))) {
+            $this->results[] = ['Sidebar Layout', 'SKIPPED', 'Custom app-sidebar-layout.tsx detected (use --force or wrap with <CrudShellProvider> manually)'];
+            return;
+        }
+
+        $layout = <<<'TSX'
+import { AppContent } from '@/components/app-content';
+import { AppShell } from '@/components/app-shell';
+import { AppSidebar } from '@/components/app-sidebar';
+import { AppSidebarHeader } from '@/components/app-sidebar-header';
+import { CrudShellProvider, SkipToMain } from '@/components/crud/shell';
+import type { AppLayoutProps } from '@/types';
+
+export default function AppSidebarLayout({
+    children,
+    breadcrumbs = [],
+}: AppLayoutProps) {
+    return (
+        <CrudShellProvider>
+            <SkipToMain />
+            <AppShell variant="sidebar">
+                <AppSidebar />
+                <AppContent
+                    id="main-content"
+                    variant="sidebar"
+                    className="min-w-0 overflow-x-clip"
+                >
+                    <AppSidebarHeader breadcrumbs={breadcrumbs} />
+                    {children}
+                </AppContent>
+            </AppShell>
+        </CrudShellProvider>
+    );
+}
+TSX;
+
+        $this->files->put($path, $layout . "\n");
+        $this->results[] = ['Sidebar Layout', 'UPDATED', 'Wired CrudShellProvider & SkipToMain in app-sidebar-layout.tsx'];
+    }
+
+    protected function wireAppSidebarHeaderShell(bool $force): void
+    {
+        $path = resource_path('js/components/app-sidebar-header.tsx');
+        if (!$this->files->exists($path)) {
+            $this->results[] = ['Sidebar Header', 'SKIPPED', 'resources/js/components/app-sidebar-header.tsx not found'];
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (str_contains($content, 'CrudHeader')) {
+            $this->results[] = ['Sidebar Header', 'EXISTS', 'app-sidebar-header.tsx already uses CrudHeader'];
+            return;
+        }
+
+        if (!$force && (!str_contains($content, 'SidebarTrigger') || !str_contains($content, 'Breadcrumbs'))) {
+            $this->results[] = ['Sidebar Header', 'SKIPPED', 'Custom app-sidebar-header.tsx detected (use --force or drop in <CrudHeader /> manually)'];
+            return;
+        }
+
+        $header = <<<'TSX'
+import { CrudHeader } from '@/components/crud/shell';
+import type { BreadcrumbItem as BreadcrumbItemType } from '@/types';
+
+export function AppSidebarHeader({
+    breadcrumbs = [],
+}: {
+    breadcrumbs?: BreadcrumbItemType[];
+}) {
+    return <CrudHeader breadcrumbs={breadcrumbs} />;
+}
+TSX;
+
+        $this->files->put($path, $header . "\n");
+        $this->results[] = ['Sidebar Header', 'UPDATED', 'Wired CrudHeader (TopNav, Cmd+K, Theme, Settings & User Menu) in app-sidebar-header.tsx'];
+    }
+
+    protected function wireAppSidebarShell(bool $force): void
+    {
+        $path = resource_path('js/components/app-sidebar.tsx');
+        if (!$this->files->exists($path)) {
+            $this->results[] = ['Shell Sidebar', 'SKIPPED', 'resources/js/components/app-sidebar.tsx not found'];
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (str_contains($content, 'CrudNavMain') && str_contains($content, 'useCrudSidebarProps')) {
+            $this->results[] = ['Shell Sidebar', 'EXISTS', 'app-sidebar.tsx already uses CrudNavMain & useCrudSidebarProps'];
+            return;
+        }
+
+        if (!$force && !str_contains($content, '<Sidebar ')) {
+            $this->results[] = ['Shell Sidebar', 'SKIPPED', 'Custom app-sidebar.tsx detected (use --force or wire CrudNavMain manually)'];
+            return;
+        }
+
+        $updated = $content;
+
+        if (!str_contains($updated, 'useNavGroups')) {
+            $updated = "import { useNavGroups } from '@/hooks/use-nav-items';\n" . $updated;
+        }
+
+        if (!str_contains($updated, '@/components/crud/shell')) {
+            $updated = "import { CrudNavMain, useCrudSidebarProps } from '@/components/crud/shell';\n" . $updated;
+        }
+
+        // Inject hooks inside AppSidebar
+        if (!str_contains($updated, 'useCrudSidebarProps()')) {
+            $updated = preg_replace(
+                '/(export\s+function\s+AppSidebar\s*\([^)]*\)\s*\{\r?\n)/',
+                "$1    const sidebarProps = useCrudSidebarProps();\n",
+                $updated,
+                1
+            ) ?? $updated;
+        }
+
+        if (!str_contains($updated, 'const navGroups = useNavGroups();')) {
+            $updated = preg_replace(
+                '/(export\s+function\s+AppSidebar\s*\([^)]*\)\s*\{\r?\n)/',
+                "$1    const navGroups = useNavGroups();\n",
+                $updated,
+                1
+            ) ?? $updated;
+        }
+
+        // Replace static `<Sidebar collapsible="icon" variant="inset">` with reactive `{...sidebarProps}`
+        $updated = preg_replace(
+            '/<Sidebar\s+collapsible="icon"\s+variant="inset"\s*>/',
+            '<Sidebar {...sidebarProps}>',
+            $updated,
+            1
+        ) ?? $updated;
+
+        // Upgrade NavMain inside navGroups map (or raw stock <NavMain items={mainNavItems} />) to CrudNavMain
+        if (str_contains($updated, '<NavMain key={group.title}')) {
+            $updated = preg_replace(
+                '/<NavMain\s+key=\{group\.title\}(?:\s+title=\{group\.title\})?\s+items=\{group\.items\}\s*\/>/',
+                '<CrudNavMain key={group.title} title={group.title} items={group.items} />',
+                $updated,
+                1
+            ) ?? $updated;
+        } elseif (str_contains($updated, '<NavMain items={mainNavItems} />')) {
+            $navReplacement = "{navGroups.length > 0 ? (\n                    navGroups.map((group) => (\n                        <CrudNavMain key={group.title} title={group.title} items={group.items} />\n                    ))\n                ) : (\n                    <NavMain items={mainNavItems} />\n                )}";
+            $updated = str_replace('<NavMain items={mainNavItems} />', $navReplacement, $updated);
+        }
+
+        $this->files->put($path, $updated);
+        $this->results[] = ['Shell Sidebar', 'UPDATED', 'Wired CrudNavMain (badges & collapsed flyouts) & reactive sidebar props in app-sidebar.tsx'];
+    }
+
+    protected function wireNavFooterShell(): void
+    {
+        $path = resource_path('js/components/nav-footer.tsx');
+        if (!$this->files->exists($path)) {
+            return;
+        }
+
+        $content = $this->files->get($path);
+        $target  = 'text-neutral-600 hover:text-neutral-800 dark:text-neutral-300 dark:hover:text-neutral-100';
+        if (!str_contains($content, $target)) {
+            return;
+        }
+
+        $updated = str_replace(
+            $target,
+            'text-sidebar-foreground/75 hover:text-sidebar-foreground',
+            $content
+        );
+        $this->files->put($path, $updated);
+        $this->results[] = ['NavFooter Theme', 'UPDATED', 'Switched NavFooter links to adaptive sidebar-foreground tokens'];
+    }
+
+    protected function wireAppearancePageShell(bool $force): void
+    {
+        $candidates = [
+            resource_path('js/pages/settings/appearance.tsx'),
+            resource_path('js/Pages/settings/appearance.tsx'),
+        ];
+
+        $path = null;
+        foreach ($candidates as $candidate) {
+            if ($this->files->exists($candidate)) {
+                $path = $candidate;
+                break;
+            }
+        }
+
+        if ($path === null) {
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (str_contains($content, 'ThemeSettingsPanel')) {
+            $this->results[] = ['Appearance Page', 'EXISTS', $this->relativePath($path) . ' already renders ThemeSettingsPanel'];
+            return;
+        }
+
+        if (!$force && !str_contains($content, '<AppearanceTabs')) {
+            $this->results[] = ['Appearance Page', 'SKIPPED', 'Custom appearance.tsx detected (drop <ThemeSettingsPanel variant="page" /> manually)'];
+            return;
+        }
+
+        $updated = $content;
+        $updated = preg_replace(
+            '/import\s+AppearanceTabs\s+from\s+[\'"]@\/components\/appearance-tabs[\'"];?\r?\n?/',
+            "import { ThemeSettingsPanel } from '@/components/crud/shell';\n",
+            $updated,
+            1
+        ) ?? $updated;
+
+        if (!str_contains($updated, 'ThemeSettingsPanel')) {
+            $updated = "import { ThemeSettingsPanel } from '@/components/crud/shell';\n" . $updated;
+        }
+
+        $updated = str_replace('<AppearanceTabs />', '<ThemeSettingsPanel variant="page" />', $updated);
+        $updated = str_replace('<AppearanceTabs/>', '<ThemeSettingsPanel variant="page" />', $updated);
+
+        $this->files->put($path, $updated);
+        $this->results[] = ['Appearance Page', 'UPDATED', 'Wired ThemeSettingsPanel into ' . $this->relativePath($path)];
     }
 
     // ── Low-Level File Utilities ─────────────────────────────

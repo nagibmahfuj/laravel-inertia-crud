@@ -477,7 +477,7 @@ export function DataTable<T>({
                                         />
                                         <span>Columns</span>
                                         {hiddenCount > 0 && (
-                                            <span className="bg-muted text-muted-foreground rounded px-1 text-[11px] font-medium tabular-nums">
+                                            <span className="bg-muted text-muted-foreground rounded-xs px-1 text-[11px] font-medium tabular-nums">
                                                 {hideableColumns.length -
                                                     hiddenCount}
                                                 /{hideableColumns.length}

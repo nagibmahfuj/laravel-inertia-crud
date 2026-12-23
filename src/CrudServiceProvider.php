@@ -2,6 +2,7 @@
 
 namespace NagibMahfuj\Crud;
 
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use NagibMahfuj\Crud\Commands\CrudCleanupChunksCommand;
@@ -9,14 +10,20 @@ use NagibMahfuj\Crud\Commands\CrudDoctorCommand;
 use NagibMahfuj\Crud\Commands\CrudGenerateCommand;
 use NagibMahfuj\Crud\Commands\CrudInstallCommand;
 use NagibMahfuj\Crud\Contracts\RoleResolver;
+use NagibMahfuj\Crud\Contracts\ThemeStore;
 use NagibMahfuj\Crud\Http\Controllers\ChunkUploadController;
+use NagibMahfuj\Crud\Http\Controllers\CrudGlobalSearchController;
 use NagibMahfuj\Crud\Http\Controllers\CrudImportController;
 use NagibMahfuj\Crud\Http\Controllers\CrudOptionsController;
+use NagibMahfuj\Crud\Http\Controllers\CrudThemeController;
 use NagibMahfuj\Crud\Services\ChunkUploadService;
 use NagibMahfuj\Crud\Services\CsvImportService;
 use NagibMahfuj\Crud\Services\FileUploadService;
+use NagibMahfuj\Crud\Services\GlobalSearchService;
 use NagibMahfuj\Crud\Services\OptionsService;
+use NagibMahfuj\Crud\Services\ThemeService;
 use NagibMahfuj\Crud\Support\EloquentRoleResolver;
+use NagibMahfuj\Crud\Support\FileThemeStore;
 use NagibMahfuj\Crud\Support\SpatieRoleResolver;
 
 class CrudServiceProvider extends ServiceProvider
@@ -43,7 +50,17 @@ class CrudServiceProvider extends ServiceProvider
             );
         });
 
+        $this->app->singleton(GlobalSearchService::class);
+
         $this->registerRoleResolver();
+        $this->registerThemeStore();
+
+        $this->app->singleton(ThemeService::class, function ($app) {
+            return new ThemeService(
+                $app->make(ThemeStore::class),
+                $app->make(RoleResolver::class),
+            );
+        });
     }
 
     /**
@@ -55,8 +72,26 @@ class CrudServiceProvider extends ServiceProvider
         $this->registerChunkUploadRoutes();
         $this->registerOptionsRoutes();
         $this->registerImportRoutes();
+        $this->registerGlobalSearchRoutes();
+        $this->registerThemeRoutes();
+        $this->registerBladeDirectives();
         $this->registerPublishing();
         $this->registerCommands();
+    }
+
+    /**
+     * Register the global theme store binding.
+     */
+    protected function registerThemeStore(): void
+    {
+        $this->app->singletonIf(ThemeStore::class, function ($app) {
+            $customStore = config('crud.theme.store');
+            if ($customStore && class_exists($customStore)) {
+                return $app->make($customStore);
+            }
+
+            return $app->make(FileThemeStore::class);
+        });
     }
 
     /**
@@ -200,6 +235,56 @@ class CrudServiceProvider extends ServiceProvider
     }
 
     /**
+     * Register native global command-palette search endpoint when enabled.
+     */
+    protected function registerGlobalSearchRoutes(): void
+    {
+        if (!config('crud.global_search.enabled', true)) {
+            return;
+        }
+
+        $route      = '/' . ltrim((string) config('crud.global_search.route', '/crud/search'), '/');
+        $routeName  = (string) config('crud.global_search.route_name', 'crud.search');
+        $middleware = (array) config('crud.global_search.middleware', ['web', 'auth']);
+
+        Route::middleware($middleware)
+            ->get($route, CrudGlobalSearchController::class)
+            ->name($routeName);
+    }
+
+    /**
+     * Register native global theme save & reset endpoints when enabled.
+     */
+    protected function registerThemeRoutes(): void
+    {
+        if (!config('crud.theme.enabled', true)) {
+            return;
+        }
+
+        $route      = '/' . ltrim((string) config('crud.theme.route', '/crud/theme'), '/');
+        $routeName  = (string) config('crud.theme.route_name', 'crud.theme');
+        $middleware = (array) config('crud.theme.middleware', ['web', 'auth']);
+
+        Route::middleware($middleware)->group(function () use ($route, $routeName) {
+            Route::post($route, [CrudThemeController::class, 'update'])
+                ->name("{$routeName}.update");
+
+            Route::delete($route, [CrudThemeController::class, 'reset'])
+                ->name("{$routeName}.reset");
+        });
+    }
+
+    /**
+     * Register Blade directives (`@crudTheme` for zero-FOUC global theme styles).
+     */
+    protected function registerBladeDirectives(): void
+    {
+        Blade::directive('crudTheme', function () {
+            return '<?php echo app(\\' . ThemeService::class . '::class)->renderHeadHtml(); ?>';
+        });
+    }
+
+    /**
      * Register publishable assets.
      */
     protected function registerPublishing(): void
@@ -215,6 +300,10 @@ class CrudServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__ . '/../resources/js/components/crud' => resource_path('js/components/crud'),
         ], 'crud-components');
+
+        $this->publishes([
+            __DIR__ . '/../resources/js/components/crud/shell' => resource_path('js/components/crud/shell'),
+        ], 'crud-shell');
 
         $this->publishes([
             __DIR__ . '/../resources/js/lib/theme.ts' => resource_path('js/lib/crud-theme.ts'),

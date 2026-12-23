@@ -140,16 +140,25 @@ export const customThemeColors: CustomThemeColors = {
 
 ## Dynamic Permission-Aware Navigation
 
-### 1. Filter Groups on the Backend (`NavBuilder`)
+### 1. Filter Groups, Lazy Badges & Quick Create (`NavBuilder`)
 
 ```php
-use NagibMahfuj\Crud\Support\NavBuilder;
-use App\Models\Product;
+use App\Models\Post;
 use App\Models\User;
+use NagibMahfuj\Crud\Services\ThemeService;
+use NagibMahfuj\Crud\Support\NavBuilder;
 
 public function share(Request $request): array
 {
-    return array_merge(parent::share($request), [
+    return [
+        ...parent::share($request),
+        'topNav' => fn () => NavBuilder::topNav([
+            ['title' => 'Overview', 'href' => '/dashboard', 'icon' => 'LayoutGrid'],
+            ['title' => 'Users',    'href' => '/dashboard/users', 'icon' => 'Users',    'permission' => User::class],
+            ['title' => 'Posts',    'href' => '/dashboard/posts', 'icon' => 'FileText', 'permission' => Post::class],
+            ['title' => 'Settings', 'href' => '/settings/profile', 'icon' => 'Settings'],
+        ], $request->user()),
+        'crudTheme' => fn () => app(ThemeService::class)->sharedProps($request->user()),
         'navGroups' => fn () => NavBuilder::filter([
             [
                 'title' => 'General',
@@ -160,37 +169,234 @@ public function share(Request $request): array
             [
                 'title' => 'Management',
                 'items' => [
-                    ['title' => 'Users',    'href' => '/dashboard/users',    'icon' => 'Users',   'permission' => User::class],
-                    ['title' => 'Products', 'href' => '/dashboard/products', 'icon' => 'Package', 'permission' => Product::class],
+                    [
+                        'title'       => 'Users',
+                        'href'        => '/dashboard/users',
+                        'create_href' => '/dashboard/users/create',
+                        'icon'        => 'Users',
+                        'permission'  => User::class,
+                    ],
+                    [
+                        'title'       => 'Posts',
+                        'href'        => '/dashboard/posts',
+                        'create_href' => '/dashboard/posts/create',
+                        'icon'        => 'FileText',
+                        'permission'  => Post::class,
+                        'badge'       => fn () => Post::where('status', 'draft')->count() ?: null,
+                        'keywords'    => ['articles', 'blog'],
+                    ],
+                ],
+            ],
+            [
+                'title' => 'Settings',
+                'items' => [
+                    [
+                        'title' => 'Settings',
+                        'icon'  => 'Settings',
+                        'items' => [
+                            ['title' => 'Profile',    'href' => '/settings/profile',    'icon' => 'User'],
+                            ['title' => 'Security',   'href' => '/settings/security',   'icon' => 'Shield'],
+                            ['title' => 'Appearance', 'href' => '/settings/appearance', 'icon' => 'Sparkles'],
+                        ],
+                    ],
                 ],
             ],
         ], $request->user()),
-    ]);
+    ];
 }
 ```
 
 - When `permission` is a Model class name, `NavBuilder` checks `Gate::forUser($user)->allows('viewAny', $modelClass)`.
-- When `permission` is a string ability name, `NavBuilder` checks `Gate::forUser($user)->allows($ability)`.
-- Empty groups (where all items are hidden) are automatically pruned, and `'permission'` keys are stripped before sending `navGroups` to the browser.
+- **Lazy `badge` closures** are invoked **only after** authorization passes (never running DB queries for unauthorized users), and `null` / `''` values are omitted.
+- **`create_href`** automatically checks `Gate::forUser($user)->allows('create', $modelClass)` (or `create_permission`) so read-only roles never see Quick Create items in `Cmd+K`.
+- Empty groups are automatically pruned, and `'permission'`, `'create_permission'`, and closures are stripped before Inertia serialization.
 
-### 2. Render in Sidebar (`useNavGroups`)
+### 2. Render in Sidebar (`useNavGroups` + `<CrudNavMain />`)
 
 ```tsx
+import { CrudNavMain, useCrudSidebarProps } from '@/components/crud/shell';
 import { useNavGroups } from '@/hooks/use-nav-items';
-import { NavMain } from '@/components/nav-main';
 
 export function AppSidebar() {
     const navGroups = useNavGroups();
+    const sidebarProps = useCrudSidebarProps();
 
     return (
-        <SidebarContent>
-            {navGroups.map((group) => (
-                <NavMain key={group.title} title={group.title} items={group.items} />
-            ))}
-        </SidebarContent>
+        <Sidebar {...sidebarProps}>
+            <SidebarContent>
+                {navGroups.map((group) => (
+                    <CrudNavMain
+                        key={group.title}
+                        title={group.title}
+                        items={group.items}
+                    />
+                ))}
+            </SidebarContent>
+            <SidebarFooter>
+                <NavUser />
+            </SidebarFooter>
+        </Sidebar>
     );
 }
 ```
+
+`<CrudNavMain />` renders right-aligned badge pills, expandable collapsible nested menus when expanded, and right-side (RTL-aware) `DropdownMenu` flyouts when the sidebar is collapsed to icon mode.
+
+---
+
+## Opt-In Admin Shell & Header Widgets
+
+Wire everything automatically on stock Laravel React Starter Kit layouts with:
+
+```bash
+php artisan crud:install --starter --shell
+# Or apply shell wiring to an existing app:
+php artisan crud:install --shell
+```
+
+Or compose individual widgets from `@/components/crud/shell` inside your host layout:
+
+```tsx
+// resources/js/layouts/app/app-sidebar-layout.tsx
+import { CrudShellProvider, SkipToMain } from '@/components/crud/shell';
+
+export default function AppSidebarLayout({ children, breadcrumbs = [] }: AppLayoutProps) {
+    return (
+        <CrudShellProvider>
+            <SkipToMain />
+            <AppShell variant="sidebar">
+                <AppSidebar />
+                <AppContent id="main-content" variant="sidebar" className="min-w-0 overflow-x-clip">
+                    <AppSidebarHeader breadcrumbs={breadcrumbs} />
+                    {children}
+                </AppContent>
+            </AppShell>
+        </CrudShellProvider>
+    );
+}
+```
+
+```tsx
+// resources/js/components/app-sidebar-header.tsx
+import { CrudHeader } from '@/components/crud/shell';
+
+export function AppSidebarHeader({ breadcrumbs = [] }) {
+    return (
+        <CrudHeader
+            breadcrumbs={breadcrumbs}
+            navigationDisplay="topnav-and-breadcrumbs" // 'topnav-and-breadcrumbs' | 'topnav' | 'breadcrumbs'
+            showSearch
+            showThemeSwitch
+            showThemeSettings
+            showUserMenu
+        />
+    );
+}
+```
+
+- **`<CrudTopNav />`** — Horizontal Quick Actions on desktop (`lg+`), collapsing to a compact dropdown menu button on mobile (`< lg`). When both `topNav` and deep `breadcrumbs` (`length > 1`) are present, `<CrudHeader />` renders a slim sub-header breadcrumb bar below the main header.
+- **`<CrudSearchTrigger />` & `<CrudCommandMenu />` (`Cmd+K` / `Ctrl+K`)** — Instant keyboard-navigable palette searching `useNavGroups()` (with `Parent → Child` trails), Quick Create links, Theme commands, and live database records via `GET /crud/search`.
+- **`<CrudThemeSwitch />`** — Light / Dark / System dropdown synchronized with Laravel's `appearance` cookie & `localStorage`.
+- **`<ThemeSettingsTrigger />`, `<ThemeSettingsDrawer />` & `<ThemeSettingsPanel />`** — Two-tab Theme Studio (`Brand Theme` + `Personal`):
+  - **Personal** *(always editable by every user in `global`, `locked`, and `user` modes; stored locally per browser in `localStorage` + cookies)*: Appearance (`System` / `Light` / `Dark`), Sidebar Style (`Inset` / `Floating` / `Sidebar`), Layout (`Default` / `Compact` / `Full layout`), and Reading Direction (`LTR` / `RTL`).
+  - **Brand Theme** *(visible to admins in `global` mode or all users in `user` mode)*: Quick Style Presets (`Default`, `Nova`, `Vega`, `Maia`, `Lyra`, `Mira`), 10 Light+Dark Base Palettes (including `Mauve` & `Mist`), 9 Accent Colors + **custom `#RRGGBB` hex color picker** (with automatic WCAG-AA foreground contrast), **Sidebar Color / Theme** (`Match` / `Dark` / `Light` / `Tinted` / `Brand` + **custom `#RRGGBB` hex picker**), 6 Border Radius options (`--radius` through `--radius-3xl`), searchable grouped **Body & Heading Font** pickers with **33 built-in fonts** (all 26 `ui.shadcn.com/create` Sans/Serif/Mono fonts — Geist, Inter, Figtree, Outfit, Public Sans, Nunito Sans, Noto Sans, Roboto, Raleway, DM Sans, Manrope, Space Grotesk, Montserrat, IBM Plex Sans, Source Sans 3, Instrument Sans, Oxanium, Playfair Display, Instrument Serif, Lora, Merriweather, Noto Serif, Roboto Slab, EB Garamond, JetBrains Mono, Geist Mono — plus Plus Jakarta Sans, **Urbanist**, **Bricolage Grotesque**, system stacks, lazy Bunny Fonts loading, `loadWebFonts={false}` opt-out, and custom fonts via `config('crud.theme.custom_fonts')`), **Menu Surface** (`Default` / `Translucent` / `Inverted` / `Inverted Glass`), **Menu Accent** (`Subtle` / `Bold`), and **UI Density** (`Compact` / `Default` / `Spacious`).
+  - Render `<ThemeSettingsPanel variant="page" />` directly on `/settings/appearance` (wired automatically by `crud:install --shell`) — regular users automatically see only the Personal controls while admins see both tabs.
+- **`<CrudUserMenu />`** — Compact header avatar dropdown with initials fallback, auto-detected role badges, settings links, and optional logout confirmation (`confirmLogout`).
+
+---
+
+## Global Search Endpoint (`GET /crud/search`)
+
+Register any `CrudController::class` or custom Eloquent model definition under `config/crud.php`:
+
+```php
+'global_search' => [
+    'enabled'            => true,
+    'min_query_length'   => 2,
+    'limit_per_resource' => 5,
+    'resources'          => [
+        \App\Http\Controllers\Dashboard\UserController::class,
+        \App\Http\Controllers\Dashboard\PostController::class,
+        [
+            'label'      => 'Categories',
+            'model'      => \App\Models\Category::class,
+            'columns'    => ['name'],
+            'title'      => 'name',
+            'icon'       => 'Tag',
+            'permission' => \App\Models\Category::class,
+            'url'        => fn ($c) => "/dashboard/categories/{$c->id}",
+        ],
+    ],
+],
+```
+
+All queries enforce `Gate::forUser($user)->allows('viewAny', $model)` and record-level `view`/`update` checks, exclude soft-deleted records, and escape SQL `LIKE` wildcards automatically. When `resources` is empty, zero database queries are executed.
+
+---
+
+## Global Theme Locking & `ui.shadcn.com/create` Presets
+
+Configure `config/crud.php` → `theme` to govern who can customize the workspace theme:
+
+| Mode | Behavior |
+| --- | --- |
+| `'global'` *(default)* | Only roles in `manage_roles` (e.g. `['super_admin']`) or passing `manage_ability` see the **Brand Theme** tab and **"Save for All Users"** (`POST /crud/theme`). Regular users automatically inherit the saved global brand theme, while still being able to personalize **Appearance** (`System`/`Light`/`Dark`), **Sidebar** (`Inset`/`Floating`/`Sidebar`), **Layout** (`Default`/`Compact`/`Full`), and **Direction** (`LTR`/`RTL`) from the header drawer or `/settings/appearance`. |
+| `'locked'` | The **Brand Theme** tab is hidden for **everyone** (brand tokens come strictly from config / CLI `--preset`), while every user can still personalize Appearance, Sidebar, Layout, and Direction locally. |
+| `'user'` | Every user sees both **Brand Theme** and **Personal** tabs and saves their own preferences in `localStorage`. |
+
+### Zero-FOUC Server Delivery (`@crudTheme`)
+
+Add `@crudTheme` inside `<head>` of `resources/views/app.blade.php` (added automatically by `crud:install --shell`) so saved palettes, accents, border radius, fonts, and RTL render on first paint with zero flash:
+
+```blade
+<head>
+    ...
+    @crudTheme
+</head>
+```
+
+The default `FileThemeStore` persists saved presets to `storage/app/crud-theme.json` with Cache read-through (**zero database migrations required**). To store the global theme in your own database table, implement `NagibMahfuj\Crud\Contracts\ThemeStore` and set `'store' => App\Support\DatabaseThemeStore::class` in `config/crud.php`.
+
+### Adding Custom Fonts
+
+Register any Google Fonts, Bunny Fonts, or self-hosted `@font-face` font in `config/crud.php` under `theme.custom_fonts`:
+
+```php
+// config/crud.php
+'theme' => [
+    // ...
+    'custom_fonts' => [
+        'poppins' => [
+            'label'       => 'Poppins',
+            'description' => 'Geometric display sans',
+            'stack'       => "'Poppins', ui-sans-serif, system-ui, sans-serif",
+            'url'         => 'https://fonts.bunny.net/css?family=poppins:400,500,600,700&display=swap',
+        ],
+        'hind-siliguri' => [
+            'label'       => 'Hind Siliguri',
+            'description' => 'Self-hosted / local font',
+            'stack'       => "'Hind Siliguri', ui-sans-serif, system-ui, sans-serif",
+            'url'         => null, // Omit URL if loaded in app.css / app.blade.php
+        ],
+    ],
+],
+```
+
+Configured fonts automatically appear as cards in `<ThemeSettingsDrawer />`, pass `POST /crud/theme` validation, and emit zero-FOUC `<link>` & CSS tags in `@crudTheme`. For frontend-only (`mode => 'user'`) apps, you can also pass `fonts={[...CRUD_FONT_PRESETS, myFont]}` to `<CrudShellProvider />` or edit `CRUD_FONT_PRESETS` in `resources/js/lib/crud-theme.ts`.
+
+### Custom Accent Color Picker
+
+In addition to the 9 built-in accent presets, `<ThemeSettingsDrawer />` includes a **Custom Hex** color picker (`#RRGGBB`) that previews live, computes a WCAG-AA contrasting `--primary-foreground` automatically, persists via `POST /crud/theme` (or `localStorage` in `user` mode), and renders zero-FOUC via `@crudTheme`.
+
+### Applying `ui.shadcn.com/create` Preset Codes via CLI
+
+Bake any preset code from [ui.shadcn.com/create](https://ui.shadcn.com/create) directly into `resources/css/app.css` during install:
+
+```bash
+php artisan crud:install --preset=a2r6bw
+```
+
+This runs `npx shadcn@latest apply a2r6bw --only theme,font` safely without overwriting your components. Pair it with `'mode' => 'locked'` in `config/crud.php` so every user inherits the preset and toggles only Light / Dark mode.
 
 ---
 

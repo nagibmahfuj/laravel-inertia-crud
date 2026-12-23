@@ -15,8 +15,8 @@ export interface CrudSwitchProps {
 }
 
 /**
- * Zero-dependency accessible switch control styled to match shadcn/ui tokens
- * in both light and dark modes (no extra `shadcn add switch` primitive required).
+ * Zero-dependency accessible switch control styled to match shadcn/ui v4 tokens
+ * across light/dark modes, custom accents, and LTR/RTL layouts.
  */
 export function CrudSwitch({
     id,
@@ -37,6 +37,7 @@ export function CrudSwitch({
             type="button"
             role="switch"
             aria-checked={checked}
+            data-slot="switch"
             data-state={checked ? 'checked' : 'unchecked'}
             disabled={disabled}
             onClick={() => {
@@ -45,25 +46,29 @@ export function CrudSwitch({
                 }
             }}
             className={cn(
-                'focus-visible:border-ring focus-visible:ring-ring/50 inline-flex shrink-0 cursor-pointer items-center rounded-full border border-transparent shadow-xs transition-colors duration-150 outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50',
-                isSmall ? 'h-4 w-7' : 'h-5 w-9',
+                'peer focus-visible:border-ring focus-visible:ring-ring/50 inline-flex shrink-0 cursor-pointer items-center rounded-full p-0.5 shadow-xs transition-colors duration-150 outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50',
+                isSmall ? 'h-[1.125rem] w-8' : 'h-5 w-9',
                 checked
                     ? 'bg-primary'
-                    : 'bg-input dark:bg-input/80 dark:border-foreground/15',
+                    : 'bg-input hover:bg-muted-foreground/30 dark:bg-muted-foreground/30 dark:hover:bg-muted-foreground/40',
                 className,
             )}
             {...ariaProps}
         >
             <span
                 aria-hidden="true"
+                data-slot="switch-thumb"
                 className={cn(
-                    'bg-background pointer-events-none block rounded-full shadow-sm ring-0 transition-[transform,translate] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
-                    isSmall ? 'h-3 w-3' : 'h-4 w-4',
+                    'pointer-events-none block rounded-full shadow-sm ring-0 transition-[transform,translate,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
+                    isSmall ? 'size-3.5' : 'size-4',
                     checked
-                        ? isSmall
-                            ? 'translate-x-3'
-                            : 'translate-x-4'
-                        : 'translate-x-0.5',
+                        ? cn(
+                              'bg-primary-foreground',
+                              isSmall
+                                  ? 'translate-x-3.5 rtl:-translate-x-3.5'
+                                  : 'translate-x-4 rtl:-translate-x-4',
+                          )
+                        : 'translate-x-0 bg-white dark:bg-foreground/90',
                 )}
             />
         </button>

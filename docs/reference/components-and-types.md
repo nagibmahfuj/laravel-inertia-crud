@@ -26,7 +26,26 @@ All frontend assets are published to your application via `php artisan vendor:pu
 | `PageHeader.tsx`, `ExportButton.tsx`, `ConfirmDialog.tsx`, `CopyButton.tsx`, `StatusBadge.tsx`, `StatCard.tsx` | Named exports | Reusable dashboard building blocks (`ConfirmDialog` supports uncontrolled/controlled modes + `confirmText` & `warning` callouts) |
 | `utils.ts` | Pure TS helpers | Zero-dependency nested value resolver (`resolveNestedValue`), local date parser/formatters, URL sanitizer, Markdown renderer, `humanizeLabel`, `containsFile`, `resolveConfirmText`, and CSRF helper |
 | `types.ts` | Shared TypeScript interfaces | `ResourceMeta`, `ResourceRoutes`, `ResourceIndexProps`, `ResourceFormProps`, `ResourceShowProps`, `RowPermissions`, `SoftDeleteAbilities`, `ConfirmConfig`, `ActionOptionConfig`, `ShowFieldConfig`, `StatItem`, `CustomActionConfig`, `ImportProgressState`, `ColumnConfig`, `FilterConfig`, `FieldConfig`, `VisibleWhenRule`, `FormSectionConfig`, `ChunkedUploadedFile`, `ExistingFile`, `CrudBreadcrumbItem`, `PaginatedData` |
-| `index.ts` | Barrel re-exports | Re-exports all components, helpers, and types from `@/components/crud` |
+| `index.ts` | Barrel re-exports | Re-exports all components, shell widgets, helpers, and types from `@/components/crud` |
+
+## Opt-In Admin Shell Components (`resources/js/components/crud/shell/`)
+
+Published with `--tag=crud-assets` or selectively with `--tag=crud-shell`:
+
+| File | Export(s) | Purpose |
+| --- | --- | --- |
+| `CrudShellProvider.tsx` | `CrudShellProvider`, `useCrudShell`, `useOptionalCrudShell` | Syncs server `crudTheme` props, listens for `Cmd+K` / `Ctrl+K`, and mounts `<CrudCommandMenu />` and role-gated `<ThemeSettingsDrawer />` |
+| `CrudHeader.tsx` | `CrudHeader` | Composable sticky top header combining `<SidebarTrigger />`, `<CrudTopNav />` + slim sub-header breadcrumbs, `<CrudSearchTrigger />`, `<CrudThemeSwitch />`, `<ThemeSettingsTrigger />`, and `<CrudUserMenu />` |
+| `CrudTopNav.tsx` | `CrudTopNav` | Header Quick Actions (desktop horizontal links, collapsing to a mobile dropdown button below `lg`) reading `useTopNav()` |
+| `CrudSearchTrigger.tsx` | `CrudSearchTrigger` | Responsive `Search… ⌘K` / `Ctrl K` header pill opening `<CrudCommandMenu />` |
+| `CrudCommandMenu.tsx` | `CrudCommandMenu` | Accessible keyboard-navigable command palette combining `useNavGroups()`, Quick Create actions, Theme switching, and debounced `GET /crud/search` record search |
+| `CrudThemeSwitch.tsx` | `CrudThemeSwitch` | Header Light / Dark / System dropdown synchronized with Laravel's `appearance` cookie & `localStorage` |
+| `ThemeSettingsTrigger.tsx` | `ThemeSettingsTrigger` | Header Settings gear button opening `<ThemeSettingsDrawer />` (shows Personal Preferences for all users and Brand Theme Studio for authorized admins) |
+| `ThemeSettingsDrawer.tsx` | `ThemeSettingsDrawer` | Slide-over Theme Studio & Display Preferences drawer built on `<CrudDrawer />` wrapping `<ThemeSettingsPanel />` |
+| `ThemeSettingsPanel.tsx` | `ThemeSettingsPanel`, `ThemeSettingsFooter` | Shared two-tab Theme Settings UI (`variant="drawer" \| "page"`): **Personal** tab (always editable for every user: Appearance, Sidebar Inset/Floating/Sidebar, Layout, LTR/RTL) + role-gated **Brand Theme** tab (Quick Style Presets `Nova`/`Vega`/`Maia`/`Lyra`/`Mira`, 10 Light+Dark Palettes, 9 Accents + Custom Hex, Sidebar Color + Custom Hex, 6 Radius presets, searchable grouped Body & Heading Font pickers with 33 built-in fonts incl. all `ui.shadcn.com/create` fonts + Urbanist & Bricolage Grotesque, Menu Surface, Menu Accent, UI Density, and Admin **"Save for All Users"** via `POST /crud/theme`) |
+| `CrudUserMenu.tsx` | `CrudUserMenu` | Header circular avatar dropdown with initials fallback, role badges, settings links, and optional `confirmLogout` modal |
+| `CrudNavMain.tsx` | `CrudNavMain`, `useCrudSidebarProps` | Sidebar nav group with right-aligned badges, expandable collapsible submenus, right-side icon-mode flyout `DropdownMenu`s, and reactive sidebar variant/layout/RTL sync |
+| `SkipToMain.tsx` | `SkipToMain` | WCAG 2.2 AA keyboard skip-to-main-content link (`#main-content`) |
 
 ## Barrel Import Example
 

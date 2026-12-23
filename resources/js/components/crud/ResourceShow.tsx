@@ -213,7 +213,7 @@ function renderShowValue(field: ShowFieldConfig) {
             return (
                 <span className="inline-flex items-center gap-2 font-mono text-sm">
                     <span
-                        className="h-4 w-4 shrink-0 rounded border"
+                        className="h-4 w-4 shrink-0 rounded-xs border"
                         style={{ backgroundColor: colorStr }}
                         aria-hidden="true"
                     />

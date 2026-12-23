@@ -45,22 +45,13 @@ export function CrudDrawer({
     const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
     const [mounted, setMounted] = useState(open);
-    const [visible, setVisible] = useState(open);
+    const [visible, setVisible] = useState(false);
 
-    // Interruptible enter/exit animation lifecycle (double-rAF ensures initial off-screen paint)
+    // Phase 1: Mount immediately on open; delay unmount until exit slide finishes
     useEffect(() => {
         if (open) {
             setMounted(true);
-            let raf2 = 0;
-            const raf1 = window.requestAnimationFrame(() => {
-                raf2 = window.requestAnimationFrame(() => {
-                    setVisible(true);
-                });
-            });
-            return () => {
-                window.cancelAnimationFrame(raf1);
-                if (raf2) window.cancelAnimationFrame(raf2);
-            };
+            return;
         }
 
         setVisible(false);
@@ -69,6 +60,27 @@ export function CrudDrawer({
         }, 380);
         return () => window.clearTimeout(timer);
     }, [open]);
+
+    // Phase 2: Once panel is actually committed in the DOM, force a layout reflow
+    // at its off-screen position and wait a painted frame before sliding in.
+    useEffect(() => {
+        if (!open || !mounted) return;
+
+        let raf2 = 0;
+        if (panelRef.current) {
+            void panelRef.current.getBoundingClientRect();
+        }
+        const raf1 = window.requestAnimationFrame(() => {
+            raf2 = window.requestAnimationFrame(() => {
+                setVisible(true);
+            });
+        });
+
+        return () => {
+            window.cancelAnimationFrame(raf1);
+            if (raf2) window.cancelAnimationFrame(raf2);
+        };
+    }, [open, mounted]);
 
     // Lock body scroll & capture/restore focus around drawer open lifecycle
     useEffect(() => {
@@ -90,7 +102,7 @@ export function CrudDrawer({
                 FOCUSABLE_SELECTOR,
             ) as HTMLElement | null;
             (firstFocusable ?? panel).focus({ preventScroll: true });
-        }, 30);
+        }, 120);
 
         return () => {
             window.clearTimeout(focusTimer);
@@ -171,8 +183,7 @@ export function CrudDrawer({
             aria-describedby={description ? descriptionId : undefined}
             data-state={visible ? 'open' : 'closed'}
             className={cn(
-                'fixed inset-0 z-50 flex',
-                isLeft ? 'justify-start' : 'justify-end',
+                'fixed inset-0 z-50',
                 !visible && 'pointer-events-none',
             )}
         >
@@ -188,8 +199,8 @@ export function CrudDrawer({
                 ref={panelRef}
                 tabIndex={-1}
                 className={cn(
-                    'bg-background relative z-10 flex h-full w-full flex-col shadow-xl outline-none transition-[transform,translate,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[transform,translate] motion-reduce:duration-200',
-                    isLeft ? 'border-r' : 'border-l',
+                    'bg-background fixed inset-y-0 z-10 flex h-full w-full flex-col shadow-xl outline-none transition-[transform,translate,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[transform,translate] motion-reduce:duration-200',
+                    isLeft ? 'left-0 border-r' : 'right-0 border-l',
                     widthClass,
                     visible
                         ? 'translate-x-0 opacity-100'

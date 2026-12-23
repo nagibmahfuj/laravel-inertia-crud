@@ -344,7 +344,7 @@ export function DataTableFacetedFilter({
                                     <span
                                         aria-hidden="true"
                                         className={cn(
-                                            'flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors',
+                                            'flex h-4 w-4 shrink-0 items-center justify-center rounded-xs border transition-colors',
                                             isSelected
                                                 ? 'border-primary bg-primary text-primary-foreground'
                                                 : 'border-muted-foreground/50 dark:border-foreground/30',

@@ -3,10 +3,19 @@ import { usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 
+export type NavBadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline';
+
 export interface NavItem {
     title: string;
     href: string;
     icon?: LucideIcon | null;
+    badge?: string | number | null;
+    badgeVariant?: NavBadgeVariant;
+    createHref?: string;
+    keywords?: string[];
+    shortcut?: string;
+    disabled?: boolean;
+    external?: boolean;
     items?: NavItem[];
 }
 
@@ -15,10 +24,29 @@ export interface NavGroup {
     items: NavItem[];
 }
 
+export interface TopNavItem {
+    title: string;
+    href: string;
+    icon?: LucideIcon | null;
+    badge?: string | number | null;
+    badgeVariant?: NavBadgeVariant;
+    disabled?: boolean;
+    external?: boolean;
+}
+
 interface NavItemData {
     title: string;
     href?: string;
     icon?: string;
+    badge?: string | number | null;
+    badge_variant?: NavBadgeVariant;
+    badgeVariant?: NavBadgeVariant;
+    create_href?: string;
+    createHref?: string;
+    keywords?: string[];
+    shortcut?: string;
+    disabled?: boolean;
+    external?: boolean;
     items?: NavItemData[];
 }
 
@@ -36,7 +64,26 @@ function mapNavItem(item: NavItemData): NavItem {
         title: item.title,
         href: item.href ?? '#',
         icon: item.icon ? (resolveLucideIcon(item.icon) ?? null) : null,
+        badge: item.badge ?? null,
+        badgeVariant: item.badge_variant ?? item.badgeVariant,
+        createHref: item.create_href ?? item.createHref,
+        keywords: Array.isArray(item.keywords) ? item.keywords : undefined,
+        shortcut: item.shortcut,
+        disabled: Boolean(item.disabled),
+        external: Boolean(item.external),
         items: item.items ? item.items.map(mapNavItem) : undefined,
+    };
+}
+
+function mapTopNavItem(item: NavItemData): TopNavItem {
+    return {
+        title: item.title,
+        href: item.href ?? '#',
+        icon: item.icon ? (resolveLucideIcon(item.icon) ?? null) : null,
+        badge: item.badge ?? null,
+        badgeVariant: item.badge_variant ?? item.badgeVariant,
+        disabled: Boolean(item.disabled),
+        external: Boolean(item.external),
     };
 }
 
@@ -57,6 +104,21 @@ export function useNavGroups(): NavGroup[] {
             items: (group.items ?? []).map(mapNavItem),
         }));
     }, [navGroups]);
+}
+
+/**
+ * Reads permission-filtered header Quick Actions from Inertia shared data (`topNav`).
+ */
+export function useTopNav(): TopNavItem[] {
+    const { topNav } = usePage<{ topNav?: NavItemData[] }>().props;
+
+    return useMemo(() => {
+        if (!topNav || !Array.isArray(topNav)) {
+            return [];
+        }
+
+        return topNav.map(mapTopNavItem);
+    }, [topNav]);
 }
 
 /**
