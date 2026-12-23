@@ -66,19 +66,31 @@ class ChunkUploadService
         return $this->tempBasePath() . '/completed';
     }
 
+    protected function settingOrConfig(string $settingKey, string $configKey, mixed $default): mixed
+    {
+        if (app()->bound(SettingsService::class)) {
+            $settings = app(SettingsService::class);
+            if ($settings->isEnabled()) {
+                return $settings->uploadSetting($settingKey, config($configKey, $default));
+            }
+        }
+
+        return config($configKey, $default);
+    }
+
     /**
      * Encrypt field-level upload constraints so the native endpoint can
      * enforce per-field accept / max_size_mb rules server-side.
      */
     public function signFieldConfig(array $field, mixed $userId = null): string
     {
-        $ttlHours = max(1, (int) config('crud.chunk_upload.ttl_hours', 6));
+        $ttlHours = max(1, (int) $this->settingOrConfig('ttl_hours', 'crud.chunk_upload.ttl_hours', 6));
 
         $payload = [
             'user_id'       => $userId ?? Auth::id(),
             'accept'        => $field['accept'] ?? null,
-            'max_size_mb'   => isset($field['max_size_mb']) ? (int) $field['max_size_mb'] : (int) config('crud.chunk_upload.max_file_size_mb', 512),
-            'chunk_size_mb' => isset($field['chunk_size_mb']) ? (int) $field['chunk_size_mb'] : (int) config('crud.chunk_upload.chunk_size_mb', 5),
+            'max_size_mb'   => isset($field['max_size_mb']) ? (int) $field['max_size_mb'] : (int) $this->settingOrConfig('max_file_size_mb', 'crud.chunk_upload.max_file_size_mb', 512),
+            'chunk_size_mb' => isset($field['chunk_size_mb']) ? (int) $field['chunk_size_mb'] : (int) $this->settingOrConfig('chunk_size_mb', 'crud.chunk_upload.chunk_size_mb', 5),
             'expires_at'    => now()->addHours($ttlHours)->timestamp,
         ];
 
@@ -143,7 +155,7 @@ class ChunkUploadService
 
         $maxChunkMb = max(1, (int) config('crud.chunk_upload.max_chunk_size_mb', 25));
         $maxChunkKb = $maxChunkMb * 1024;
-        $maxFileMb  = max(1, (int) ($fieldConfig['max_size_mb'] ?? config('crud.chunk_upload.max_file_size_mb', 512)));
+        $maxFileMb  = max(1, (int) ($fieldConfig['max_size_mb'] ?? $this->settingOrConfig('max_file_size_mb', 'crud.chunk_upload.max_file_size_mb', 512)));
         $maxFileBytes = $maxFileMb * 1024 * 1024;
 
         $validator = Validator::make($request->all(), [
@@ -427,7 +439,7 @@ class ChunkUploadService
             return null;
         }
 
-        $diskName   = $field['disk'] ?? config('crud.chunk_upload.disk', 'public');
+        $diskName   = $field['disk'] ?? (string) $this->settingOrConfig('disk', 'crud.chunk_upload.disk', 'public');
         $nameColumn = $field['name_column'] ?? null;
         $sizeColumn = $field['size_column'] ?? null;
         $urlColumn  = $field['url_column'] ?? null;
@@ -474,7 +486,7 @@ class ChunkUploadService
         $pathColumn = $field['path_column'] ?? $key;
         $nameColumn = $field['name_column'] ?? null;
         $sizeColumn = $field['size_column'] ?? null;
-        $diskName   = $field['disk'] ?? config('crud.chunk_upload.disk', 'public');
+        $diskName   = $field['disk'] ?? (string) $this->settingOrConfig('disk', 'crud.chunk_upload.disk', 'public');
         $deleteOld  = $field['delete_old'] ?? true;
         $disk       = Storage::disk($diskName);
 
@@ -586,7 +598,7 @@ class ChunkUploadService
             $pathColumn = $field['path_column'] ?? $field['key'];
             $path       = $model->{$pathColumn} ?? null;
             if (!empty($path) && is_string($path)) {
-                $diskName = $field['disk'] ?? config('crud.chunk_upload.disk', 'public');
+                $diskName = $field['disk'] ?? (string) $this->settingOrConfig('disk', 'crud.chunk_upload.disk', 'public');
                 $this->deleteStoredFile(Storage::disk($diskName), $path, true);
             }
         }
@@ -599,7 +611,7 @@ class ChunkUploadService
      */
     public function cleanup(?int $ttlHours = null): array
     {
-        $ttlSeconds = max(1, $ttlHours ?? (int) config('crud.chunk_upload.ttl_hours', 6)) * 3600;
+        $ttlSeconds = max(1, $ttlHours ?? (int) $this->settingOrConfig('ttl_hours', 'crud.chunk_upload.ttl_hours', 6)) * 3600;
         $now = time();
         $completedDeleted = 0;
         $partialDeleted = 0;
@@ -646,7 +658,7 @@ class ChunkUploadService
         // 1. Check global allowlist if configured
         $globalAllowed = array_map(
             fn ($ext) => ltrim(strtolower(trim((string) $ext)), '.'),
-            (array) config('crud.chunk_upload.allowed_extensions', [])
+            (array) $this->settingOrConfig('allowed_extensions', 'crud.chunk_upload.allowed_extensions', [])
         );
         $globalAllowed = array_filter($globalAllowed);
 

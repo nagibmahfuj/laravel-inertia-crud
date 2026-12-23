@@ -355,7 +355,13 @@ Add `@crudTheme` inside `<head>` of `resources/views/app.blade.php` (added autom
 </head>
 ```
 
-The default `FileThemeStore` persists saved presets to `storage/app/crud-theme.json` with Cache read-through (**zero database migrations required**). To store the global theme in your own database table, implement `NagibMahfuj\Crud\Contracts\ThemeStore` and set `'store' => App\Support\DatabaseThemeStore::class` in `config/crud.php`.
+### Theme Storage Backends (JSON + Cache vs. Database + Cache)
+
+Global theme presets support the same two cached storage backends as App Settings (configured via `config('crud.theme.driver')` or `CRUD_THEME_STORE`):
+
+- **Default — JSON File + Cache (`file`):** `FileThemeStore` persists saved presets atomically to `storage/app/crud-theme.json` with `Cache::rememberForever()` read-through (**zero database migrations**).
+- **Multi-Server — Database + Cache (`database`):** Built-in `DatabaseThemeStore` persists tokens in the shared `crud_settings` table (`group = 'theme'`) with `Cache::rememberForever()` read-through (**0 SQL queries** on warm cache). Enable via `php artisan crud:install --shell --storage=database` (or publish `--tag=crud-settings-migration`, run `php artisan migrate`, and set `CRUD_THEME_STORE=database`).
+- **Custom Store:** You can still bind any custom `NagibMahfuj\Crud\Contracts\ThemeStore` class via `'store' => App\Support\MyThemeStore::class` in `config/crud.php`.
 
 ### Adding Custom Fonts
 

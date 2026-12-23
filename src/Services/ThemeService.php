@@ -1220,6 +1220,13 @@ class ThemeService
             $chunks[] = '<script>document.documentElement.dir="rtl";</script>';
         }
 
+        if (app()->bound(SettingsService::class)) {
+            $settingsHead = app(SettingsService::class)->renderHeadHtml();
+            if ($settingsHead !== '') {
+                $chunks[] = $settingsHead;
+            }
+        }
+
         return implode("\n", $chunks);
     }
 

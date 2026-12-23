@@ -4,11 +4,12 @@ namespace NagibMahfuj\Crud\Support;
 
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use NagibMahfuj\Crud\Contracts\ThemeStore;
 
 /**
- * Default zero-migration ThemeStore backed by a JSON file under storage/app
- * with Laravel Cache read-through.
+ * Default zero-migration ThemeStore backed by an atomic JSON file under
+ * storage/app with Laravel Cache read-through.
  */
 class FileThemeStore implements ThemeStore
 {
@@ -26,7 +27,7 @@ class FileThemeStore implements ThemeStore
         return storage_path('app/' . $relative);
     }
 
-    protected function cacheKey(): string
+    public function cacheKey(): string
     {
         return 'crud.global_theme.' . md5($this->storageFilePath());
     }
@@ -67,10 +68,14 @@ class FileThemeStore implements ThemeStore
     {
         $path = $this->storageFilePath();
         $this->files->ensureDirectoryExists(dirname($path));
-        $this->files->put(
-            $path,
-            json_encode($theme, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n"
-        );
+
+        $payload = json_encode($theme, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
+        $tmpPath = $path . '.' . Str::random(8) . '.tmp';
+        $this->files->put($tmpPath, $payload, true);
+        @rename($tmpPath, $path);
+        if (!$this->files->exists($path)) {
+            $this->files->put($path, $payload, true);
+        }
 
         Cache::forever($this->cacheKey(), $theme);
     }
@@ -82,6 +87,14 @@ class FileThemeStore implements ThemeStore
             $this->files->delete($path);
         }
 
+        Cache::forget($this->cacheKey());
+    }
+
+    /**
+     * Flush only the cache entry without removing the persisted JSON file.
+     */
+    public function flushCache(): void
+    {
         Cache::forget($this->cacheKey());
     }
 }

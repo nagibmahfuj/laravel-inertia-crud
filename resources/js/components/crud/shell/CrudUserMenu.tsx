@@ -11,9 +11,11 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useCrudSettings } from '@/hooks/use-crud-settings';
 import { cn } from '@/lib/utils';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+    Laptop,
     LogOut,
     Palette,
     Shield,
@@ -52,6 +54,13 @@ const DEFAULT_MENU_ITEMS: CrudUserMenuItem[] = [
     { label: 'Profile', href: '/settings/profile', icon: UserIcon },
     { label: 'Security', href: '/settings/security', icon: Shield },
     { label: 'Appearance', href: '/settings/appearance', icon: Palette },
+];
+
+const ACCOUNT_HUB_MENU_ITEMS: CrudUserMenuItem[] = [
+    { label: 'Profile', href: '/dashboard/account/profile', icon: UserIcon },
+    { label: 'Sessions', href: '/dashboard/account/sessions', icon: Laptop },
+    { label: 'Security', href: '/dashboard/account/security', icon: Shield },
+    { label: 'Appearance', href: '/dashboard/account/appearance', icon: Palette },
 ];
 
 function getInitials(name?: string | null): string {
@@ -103,11 +112,15 @@ function isExternalUrl(href: string, explicitExternal?: boolean): boolean {
 
 export function CrudUserMenu({
     user: userProp,
-    items = DEFAULT_MENU_ITEMS,
+    items: itemsProp,
     logoutHref = '/logout',
     confirmLogout = false,
     className,
 }: CrudUserMenuProps) {
+    const crudSettings = useCrudSettings();
+    const items =
+        itemsProp ??
+        (crudSettings.enabled ? ACCOUNT_HUB_MENU_ITEMS : DEFAULT_MENU_ITEMS);
     const pageProps = usePage<{ auth?: { user?: CrudUserShape | null } }>()
         .props;
     const user = userProp !== undefined ? userProp : pageProps.auth?.user;

@@ -1,3 +1,4 @@
+import type { CrudSettingsSharedProp } from '@/hooks/use-crud-settings';
 import {
     configureCrudThemeRegistry,
     initializeCrudPreferences,
@@ -15,6 +16,7 @@ import {
     useContext,
     useEffect,
     useMemo,
+    useRef,
     useState,
     type ReactNode,
 } from 'react';
@@ -74,11 +76,47 @@ export function CrudShellProvider({
     fonts,
     loadWebFonts = true,
 }: CrudShellProviderProps) {
-    const pageProps = usePage<{ crudTheme?: CrudThemeSharedProp }>().props;
-    const sharedTheme = pageProps.crudTheme;
+    const page = usePage<{
+        crudTheme?: CrudThemeSharedProp;
+        crudSettings?: CrudSettingsSharedProp;
+        name?: string;
+    }>();
+    const sharedTheme = page.props.crudTheme;
+    const siteName = page.props.crudSettings?.general?.siteName;
+    const initialAppNameRef = useRef<string | null>(null);
 
     const [commandMenuOpen, setCommandMenuOpen] = useState(false);
     const [themeDrawerOpen, setThemeDrawerOpen] = useState(false);
+
+    // Keep browser tab title suffix synced with App Settings -> General -> Site Name
+    useEffect(() => {
+        if (typeof document === 'undefined' || !siteName) return;
+
+        const syncTitle = () => {
+            const current = document.title || '';
+            const idx = current.lastIndexOf(' - ');
+            if (idx > 0) {
+                const prefix = current.slice(0, idx);
+                const suffix = current.slice(idx + 3);
+                if (!initialAppNameRef.current) {
+                    initialAppNameRef.current = suffix;
+                }
+                if (suffix !== siteName) {
+                    document.title = `${prefix} - ${siteName}`;
+                }
+            } else if (
+                current === '' ||
+                current === initialAppNameRef.current ||
+                current === page.props.name
+            ) {
+                document.title = siteName;
+            }
+        };
+
+        syncTitle();
+        const frame = window.requestAnimationFrame(syncTitle);
+        return () => window.cancelAnimationFrame(frame);
+    }, [siteName, page.url, page.props.name]);
 
     // Register optional custom palettes/accents/fonts & webfont preference
     useEffect(() => {

@@ -9,11 +9,15 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use NagibMahfuj\Crud\Contracts\RoleResolver;
+use NagibMahfuj\Crud\Contracts\SettingsStore;
 use NagibMahfuj\Crud\Contracts\ThemeStore;
 use NagibMahfuj\Crud\CrudController;
 use NagibMahfuj\Crud\Services\ChunkUploadService;
 use NagibMahfuj\Crud\Services\ThemeService;
 use NagibMahfuj\Crud\Support\Console\CrudBanner;
+use NagibMahfuj\Crud\Support\DatabaseSettingsStore;
+use NagibMahfuj\Crud\Support\DatabaseThemeStore;
+use NagibMahfuj\Crud\Support\FileSettingsStore;
 use NagibMahfuj\Crud\Support\FileThemeStore;
 use NagibMahfuj\Crud\Support\SpatieRoleResolver;
 use ReflectionClass;
@@ -138,15 +142,29 @@ class CrudDoctorCommand extends Command
         $themeRouteName = (string) config('crud.theme.route_name', 'crud.theme') . '.update';
         $themeMode      = app()->bound(ThemeService::class) ? app(ThemeService::class)->mode() : (string) config('crud.theme.mode', 'global');
         $themeStoreNote = '';
-        if (app()->bound(ThemeStore::class) && app(ThemeStore::class) instanceof FileThemeStore) {
-            /** @var FileThemeStore $fileStore */
-            $fileStore  = app(ThemeStore::class);
-            $storePath  = $fileStore->storageFilePath();
-            $storeDir   = dirname($storePath);
-            $storeWrite = is_dir($storeDir) ? is_writable($storeDir) : is_writable(dirname($storeDir));
-            $themeStoreNote = $storeWrite ? ', store writable' : ', store NOT writable';
-            if (!$storeWrite) {
-                $hasError = true;
+        if (app()->bound(ThemeStore::class)) {
+            $themeStore = app(ThemeStore::class);
+            if ($themeStore instanceof FileThemeStore) {
+                $storePath      = $themeStore->storageFilePath();
+                $storeDir       = dirname($storePath);
+                $storeWrite     = is_dir($storeDir) ? is_writable($storeDir) : is_writable(dirname($storeDir));
+                $themeStoreNote = $storeWrite ? ', JSON + Cache writable' : ', JSON store NOT writable';
+                if (!$storeWrite) {
+                    $hasError = true;
+                }
+            } elseif ($themeStore instanceof DatabaseThemeStore) {
+                $hasTable = false;
+                try {
+                    $hasTable = Schema::connection($themeStore->connection())->hasTable($themeStore->table());
+                } catch (\Throwable) {
+                    $hasTable = false;
+                }
+                $themeStoreNote = $hasTable
+                    ? ", DB + Cache table '{$themeStore->table()}' ready"
+                    : ", DB table '{$themeStore->table()}' MISSING (run migrate)";
+                if (!$hasTable) {
+                    $hasError = true;
+                }
             }
         }
         $rows[] = [
@@ -158,6 +176,60 @@ class CrudDoctorCommand extends Command
                 ? (Route::has($themeRouteName)
                     ? "POST " . route($themeRouteName, [], false) . " (mode='{$themeMode}'{$themeStoreNote})"
                     : "Missing route '{$themeRouteName}'")
+                : 'Disabled in config/crud.php',
+        ];
+
+        $settingsRouteName = (string) config('crud.settings.route_name', 'crud.settings') . '.general';
+        $settingsEnabled   = (bool) config('crud.settings.enabled', false);
+        $settingsStoreInfo = '';
+        if ($settingsEnabled && app()->bound(SettingsStore::class)) {
+            $store = app(SettingsStore::class);
+            if ($store instanceof FileSettingsStore) {
+                $dir   = dirname($store->storageFilePath());
+                $write = is_dir($dir) ? is_writable($dir) : is_writable(dirname($dir));
+                $settingsStoreInfo = $write ? ', JSON + Cache writable' : ', JSON store NOT writable';
+                if (!$write) {
+                    $hasError = true;
+                }
+            } elseif ($store instanceof DatabaseSettingsStore) {
+                $hasTable = false;
+                try {
+                    $hasTable = Schema::connection($store->connection())->hasTable($store->table());
+                } catch (\Throwable) {
+                    $hasTable = false;
+                }
+                $settingsStoreInfo = $hasTable
+                    ? ", DB + Cache table '{$store->table()}' ready"
+                    : ", DB table '{$store->table()}' MISSING (run migrate)";
+                if (!$hasTable) {
+                    $hasError = true;
+                }
+            }
+        }
+        $rows[] = [
+            'App Settings Hub',
+            $settingsEnabled
+                ? (Route::has($settingsRouteName) ? 'OK' : 'FAIL')
+                : 'DISABLED',
+            $settingsEnabled
+                ? (Route::has($settingsRouteName)
+                    ? 'GET ' . route($settingsRouteName, [], false) . " (8 tabs{$settingsStoreInfo})"
+                    : "Missing route '{$settingsRouteName}'")
+                : 'Opt-in disabled (run php artisan crud:install --settings)',
+        ];
+
+        $sessionsRouteName = (string) config('crud.sessions.route_name', 'crud.sessions') . '.index';
+        $sessionsEnabled   = (bool) config('crud.sessions.enabled', true);
+        $sessionDriver     = (string) config('session.driver', 'file');
+        $rows[] = [
+            'Browser Sessions Route',
+            $sessionsEnabled
+                ? (Route::has($sessionsRouteName) ? ($sessionDriver === 'database' ? 'OK' : 'WARN') : 'FAIL')
+                : 'DISABLED',
+            $sessionsEnabled
+                ? (Route::has($sessionsRouteName)
+                    ? 'GET ' . route($sessionsRouteName, [], false) . " (driver='{$sessionDriver}')"
+                    : "Missing route '{$sessionsRouteName}'")
                 : 'Disabled in config/crud.php',
         ];
 

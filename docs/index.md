@@ -35,9 +35,12 @@ features:
   - icon: 🔍
     title: Lazy & Async Relationship Selects
     details: Lazy Closure options and signed native /crud/options async search, plus column visibility toggles, relationship search, faceted multi-select, text, boolean, date, and date-range filters.
+  - icon: 🎨
+    title: Admin Shell, Theme Studio & App Settings Hub
+    details: Opt-in CrudHeader (TopNav, Cmd+K Search, Theme Studio with 33 fonts & custom hex), 8-tab App Settings Hub (General, Branding + Auth Screen, Encrypted Mail, Security, Announcements), and Active Browser Sessions — backed by cached JSON or Database storage.
   - icon: ⚡
     title: Full Artisan CLI Toolkit & Starter Bootstrapper
-    details: Run crud:install --starter to pick a role system (column or Spatie), scaffold Users/Posts CRUDs, and wire React Starter Kit files automatically — plus crud:generate, crud:doctor, and crud:cleanup-chunks.
+    details: Run crud:install --starter to pick a role system (column or Spatie), scaffold Users/Posts CRUDs, wire the Admin Shell & Settings Hub, and choose JSON or DB storage — plus crud:generate, crud:doctor, and crud:cleanup-chunks.
 ---
 
 ![Laravel Inertia CRUD — Interactive CRUD Studio](/crud-banner.svg)

@@ -43,6 +43,8 @@ Laravel auto-discovers `NagibMahfuj\Crud\CrudServiceProvider`, registering:
 - Native chunk upload endpoints (`POST /crud/chunk-upload`, `DELETE /crud/chunk-upload/{uploadId}`)
 - Native async relationship options endpoint (`GET /crud/options`)
 - Native background import endpoints (`GET /crud/imports/{importId}/status`, `GET /crud/imports/{importId}/errors`)
+- Native Admin Shell endpoints (`GET /crud/search`, `POST`/`DELETE /crud/theme`) & `@crudTheme` Blade directive
+- Opt-in App Settings Hub (`/dashboard/settings/*`) & Active Browser Sessions (`/dashboard/account/sessions`)
 - Artisan commands: `crud:install`, `crud:generate`, `crud:doctor`, and `crud:cleanup-chunks`
 
 ## Step 2: Run the Guided Installer
@@ -75,11 +77,14 @@ php artisan crud:install --starter \
   --no-interaction
 ```
 
-```bash [Non-Interactive (Spatie Roles + Users & Posts Showcase)]
+```bash [Non-Interactive (Spatie Roles + Full Shell, App Settings & DB Storage)]
 php artisan crud:install --starter \
   --roles=spatie \
   --examples=users,posts \
   --wire-app \
+  --shell \
+  --settings \
+  --storage=database \
   --install-deps \
   --ai \
   --no-interaction
@@ -103,7 +108,10 @@ php artisan db:seed --class=CrudAdminSeeder
 - **Starter CRUD resources (`--examples=`):**
   - `users` — `UserController` (column or Spatie-aware), `UserPolicy` (with self-delete guard), `Dashboard/Users/{Index,Form,Show}.tsx`, KPI stats, role filter, route registration, and `config/crud.php` permissions.
   - `posts` — Full v2 showcase (`Post` model + migration, `PostController`, `PostPolicy`, `Dashboard/Posts/{Index,Form,Show}.tsx`) featuring `image` auto-upload, `slug`, `rich-text`, `tags`, 2-column `form_sections`, `visible_when`, `SoftDeletes`, inline `toggle`/`status`, declarative `custom_actions`, KPI `stats`, and built-in CSV `import`.
-- **Host app wiring (`--wire-app`):** Idempotently wires `HandleInertiaRequests.php` (`flash` + `NavBuilder`), `app-layout.tsx` (`meta.breadcrumbs` + `sonner` toasts), `app.tsx` (`<Toaster />` + `applyCustomTheme()`), `nav-main.tsx` (group `title` prop + mobile drawer auto-close), `app-sidebar.tsx` (`useNavGroups()`), and `routes/console.php` (`crud:cleanup-chunks` hourly schedule).
+- **Host app wiring (`--wire-app`):** Idempotently wires `HandleInertiaRequests.php` (`flash` + `NavBuilder`), `app-layout.tsx` (`meta.breadcrumbs` + `sonner` toasts), `app.tsx` (`<Toaster />` + `applyCustomTheme()`), `nav-main.tsx` (group `title` prop + mobile drawer auto-close), `app-sidebar.tsx` (`useNavGroups()` + removes stock Starter Kit footer links), and `routes/console.php` (`crud:cleanup-chunks` hourly schedule).
+- **Enhanced Admin Shell (`--shell`):** Wires `CrudShellProvider`, `CrudHeader` (TopNav Quick Actions, `Cmd+K` Command Palette, Theme Switcher, Theme Settings Studio, User Menu), `CrudNavMain` (badges + collapsed flyouts), `@crudTheme`, and `global_search.resources`.
+- **App Settings Hub & Sessions (`--settings`):** Enables the 8-tab `/dashboard/settings/*` hub, shifts personal account routes to `/dashboard/account/*` with legacy redirects, scaffolds `/dashboard/account/sessions`, and wires `<CrudAppLogo />` & `<CrudAuthLayout />`.
+- **Theme & Settings Storage (`--storage=file|database`):** Prompts you to pick **JSON File + Cache** (`file`, zero migrations) or **Database + Cache** (`database`, auto-publishes the shared `crud_settings` migration for both `DatabaseSettingsStore` and `DatabaseThemeStore`).
 
 Or publish assets individually:
 

@@ -170,17 +170,42 @@ class CrudService
                     }
                 });
             } elseif ($type === 'date_range') {
+                $appSettings = $this->appSettings();
+                $useTzBounds = $appSettings !== null
+                    && $appSettings->isEnabled()
+                    && $appSettings->timezone() !== (string) config('app.timezone', 'UTC');
+
                 if ($request->filled("filter_{$key}_from")) {
-                    $from = $request->input("filter_{$key}_from");
-                    $this->applyWhere($query, $relation, fn (Builder $q) => $q->whereDate($column, '>=', $from));
+                    $from = (string) $request->input("filter_{$key}_from");
+                    if ($useTzBounds && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+                        [$startUtc] = $appSettings->dateFilterUtcBounds($from);
+                        $this->applyWhere($query, $relation, fn (Builder $q) => $q->where($column, '>=', $startUtc));
+                    } else {
+                        $this->applyWhere($query, $relation, fn (Builder $q) => $q->whereDate($column, '>=', $from));
+                    }
                 }
                 if ($request->filled("filter_{$key}_to")) {
-                    $to = $request->input("filter_{$key}_to");
-                    $this->applyWhere($query, $relation, fn (Builder $q) => $q->whereDate($column, '<=', $to));
+                    $to = (string) $request->input("filter_{$key}_to");
+                    if ($useTzBounds && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+                        [, $endUtc] = $appSettings->dateFilterUtcBounds($to);
+                        $this->applyWhere($query, $relation, fn (Builder $q) => $q->where($column, '<=', $endUtc));
+                    } else {
+                        $this->applyWhere($query, $relation, fn (Builder $q) => $q->whereDate($column, '<=', $to));
+                    }
                 }
             } elseif ($type === 'date' && $request->filled("filter_{$key}")) {
-                $date = $request->input("filter_{$key}");
-                $this->applyWhere($query, $relation, fn (Builder $q) => $q->whereDate($column, $date));
+                $date        = (string) $request->input("filter_{$key}");
+                $appSettings = $this->appSettings();
+                $useTzBounds = $appSettings !== null
+                    && $appSettings->isEnabled()
+                    && $appSettings->timezone() !== (string) config('app.timezone', 'UTC');
+
+                if ($useTzBounds && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                    [$startUtc, $endUtc] = $appSettings->dateFilterUtcBounds($date);
+                    $this->applyWhere($query, $relation, fn (Builder $q) => $q->whereBetween($column, [$startUtc, $endUtc]));
+                } else {
+                    $this->applyWhere($query, $relation, fn (Builder $q) => $q->whereDate($column, $date));
+                }
             }
         }
 
@@ -192,12 +217,47 @@ class CrudService
      */
     public function paginate(Builder $query, Request $request, int $defaultPerPage = 10): LengthAwarePaginator
     {
-        $maxPerPage = max(1, (int) config('crud.max_per_page', 100));
+        $maxPerPage = $this->resolvedMaxPerPage();
         $requested  = $request->input('per_page', $defaultPerPage);
         $perPage    = is_numeric($requested) ? (int) $requested : $defaultPerPage;
         $perPage    = max(1, min($perPage, $maxPerPage));
 
         return $query->paginate($perPage)->withQueryString();
+    }
+
+    /**
+     * Resolve effective default per-page following 3-tier precedence:
+     * controller `resourceConfig()['per_page']` -> App Settings -> 10.
+     */
+    public function resolvedDefaultPerPage(array $config): int
+    {
+        if (array_key_exists('per_page', $config) && $config['per_page'] !== null) {
+            return max(1, (int) $config['per_page']);
+        }
+
+        $settings = $this->appSettings();
+        if ($settings !== null && $settings->isEnabled()) {
+            return max(1, (int) $settings->get('crud_defaults.per_page', 15));
+        }
+
+        return 10;
+    }
+
+    public function resolvedMaxPerPage(): int
+    {
+        $settings = $this->appSettings();
+        if ($settings !== null && $settings->isEnabled()) {
+            return max(1, (int) $settings->get('crud_defaults.max_per_page', (int) config('crud.max_per_page', 100)));
+        }
+
+        return max(1, (int) config('crud.max_per_page', 100));
+    }
+
+    protected function appSettings(): ?\NagibMahfuj\Crud\Services\SettingsService
+    {
+        return app()->bound(\NagibMahfuj\Crud\Services\SettingsService::class)
+            ? app(\NagibMahfuj\Crud\Services\SettingsService::class)
+            : null;
     }
 
     /**
@@ -813,14 +873,41 @@ class CrudService
         $breadcrumbs   = $this->resolveBreadcrumbs($config, $indexTitle, $baseRoute, $context, $recordTitle);
         $importCfg     = $config['import'] ?? [];
 
+        $appSettings = $this->appSettings();
+
         $defaultDirection  = strtolower((string) ($config['default_direction'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
-        $bulkActionsStyle  = ($config['bulk_actions_style'] ?? config('crud.bulk_actions_style', 'inline')) === 'floating' ? 'floating' : 'inline';
-        $rowActionsStyle   = ($config['row_actions_style'] ?? config('crud.row_actions_style', 'inline')) === 'dropdown' ? 'dropdown' : 'inline';
-        $columnHeaderMenu  = (bool) ($config['column_header_menu'] ?? config('crud.column_header_menu', true));
-        $stickyActions     = (bool) ($config['sticky_actions'] ?? config('crud.sticky_actions', false));
-        $toggleStyle       = ($config['toggle_style'] ?? config('crud.toggle_style', 'checkbox')) === 'switch' ? 'switch' : 'checkbox';
-        $dateFieldPicker   = (bool) ($config['date_field_picker'] ?? config('crud.date_field_picker', true));
-        $deleteConfirm     = $this->normalizeConfirmConfig($config['delete_confirm'] ?? null);
+        $bulkRaw           = $appSettings
+            ? $appSettings->resolveCrudDefault('bulk_actions_style', $config, config('crud.bulk_actions_style', 'inline'))
+            : ($config['bulk_actions_style'] ?? config('crud.bulk_actions_style', 'inline'));
+        $rowRaw            = $appSettings
+            ? $appSettings->resolveCrudDefault('row_actions_style', $config, config('crud.row_actions_style', 'inline'))
+            : ($config['row_actions_style'] ?? config('crud.row_actions_style', 'inline'));
+        $toggleRaw         = $appSettings
+            ? $appSettings->resolveCrudDefault('toggle_style', $config, config('crud.toggle_style', 'checkbox'))
+            : ($config['toggle_style'] ?? config('crud.toggle_style', 'checkbox'));
+
+        $bulkActionsStyle  = $bulkRaw === 'floating' ? 'floating' : 'inline';
+        $rowActionsStyle   = $rowRaw === 'dropdown' ? 'dropdown' : 'inline';
+        $columnHeaderMenu  = (bool) ($appSettings
+            ? $appSettings->resolveCrudDefault('column_header_menu', $config, config('crud.column_header_menu', true))
+            : ($config['column_header_menu'] ?? config('crud.column_header_menu', true)));
+        $stickyActions     = (bool) ($appSettings
+            ? $appSettings->resolveCrudDefault('sticky_actions', $config, config('crud.sticky_actions', false))
+            : ($config['sticky_actions'] ?? config('crud.sticky_actions', false)));
+        $toggleStyle       = $toggleRaw === 'switch' ? 'switch' : 'checkbox';
+        $dateFieldPicker   = (bool) ($appSettings
+            ? $appSettings->resolveCrudDefault('date_field_picker', $config, config('crud.date_field_picker', true))
+            : ($config['date_field_picker'] ?? config('crud.date_field_picker', true)));
+        $deleteConfirmRaw  = $appSettings
+            ? $appSettings->resolveDeleteConfirm($config)
+            : ($config['delete_confirm'] ?? null);
+        $deleteConfirm     = $this->normalizeConfirmConfig($deleteConfirmRaw);
+        $exportFormat      = $appSettings
+            ? $appSettings->resolveExportFormat($config)
+            : (string) ($config['export_format'] ?? config('crud.default_export_format', 'csv'));
+        $importFormat      = $appSettings
+            ? $appSettings->resolveImportFormat($config)
+            : (string) ($importCfg['format'] ?? config('crud.default_import_format', 'csv'));
         $bulkForceConfirm  = array_key_exists('bulk_force_delete_confirm', $config)
             ? ($config['bulk_force_delete_confirm'] === false
                 ? false
@@ -847,13 +934,15 @@ class CrudService
             'searchable'                => !empty($config['searchable'] ?? []),
             'default_sort'              => $config['default_sort'] ?? null,
             'default_direction'         => $defaultDirection,
-            'max_per_page'              => max(1, (int) config('crud.max_per_page', 100)),
+            'max_per_page'              => $this->resolvedMaxPerPage(),
             'bulk_actions_style'        => $bulkActionsStyle,
             'row_actions_style'         => $rowActionsStyle,
             'column_header_menu'        => $columnHeaderMenu,
             'sticky_actions'            => $stickyActions,
             'toggle_style'              => $toggleStyle,
             'date_field_picker'         => $dateFieldPicker,
+            'export_format'             => $exportFormat,
+            'import_format'             => $importFormat,
             'delete_confirm'            => $deleteConfirm,
             'bulk_force_delete_confirm' => $bulkForceConfirm,
             'routes'                => [
@@ -876,14 +965,14 @@ class CrudService
             'actions'               => $actions,
             'custom_actions'        => $customActions,
             'row_selection'         => (bool) ($config['row_selection'] ?? false),
-            'per_page'              => (int) ($config['per_page'] ?? 10),
+            'per_page'              => $this->resolvedDefaultPerPage($config),
             'default_separator'     => (string) config('crud.default_separator', '--'),
             'import_route'          => $importRoute,
             'import_format_url'     => $config['import_format_url'] ?? $importSampleUrl,
-            'import_accept'         => $config['import_accept'] ?? ($importCfg['accept'] ?? '.csv,.txt'),
+            'import_accept'         => $config['import_accept'] ?? ($importCfg['accept'] ?? ($importFormat === 'xlsx' ? '.xlsx,.xls,.csv,.txt' : '.csv,.txt')),
             'import_max_size_mb'    => (int) ($config['import_max_size_mb'] ?? ($importCfg['max_size_mb'] ?? 100)),
             'import_chunked'        => (bool) ($importCfg['chunked_upload'] ?? false),
-            'import_mode'           => (string) ($importCfg['mode'] ?? config('crud.import.mode', 'auto')),
+            'import_mode'           => (string) ($importCfg['mode'] ?? ($appSettings ? $appSettings->uploadSetting('import_mode', config('crud.import.mode', 'auto')) : config('crud.import.mode', 'auto'))),
         ];
     }
 
@@ -1043,9 +1132,13 @@ class CrudService
 
         $type = $field['type'] ?? 'text';
 
+        $appSettings = $this->appSettings();
+
         // Apply global default Calendar DatePicker preference for `date` fields
         if ($type === 'date' && !array_key_exists('picker', $sanitized)) {
-            $sanitized['picker'] = (bool) config('crud.date_field_picker', true);
+            $sanitized['picker'] = (bool) ($appSettings
+                ? $appSettings->resolveCrudDefault('date_field_picker', null, config('crud.date_field_picker', true))
+                : config('crud.date_field_picker', true));
         }
 
         // Lazy options or declarative relationship options for select / radio fields
@@ -1068,8 +1161,8 @@ class CrudService
         // Chunked file upload fields
         if ($type === 'chunked-file') {
             $sanitized['endpoint']      = $this->chunkUploads->endpoint($field['endpoint'] ?? null);
-            $sanitized['chunk_size_mb'] = (int) ($field['chunk_size_mb'] ?? config('crud.chunk_upload.chunk_size_mb', 5));
-            $sanitized['max_size_mb']   = (int) ($field['max_size_mb'] ?? config('crud.chunk_upload.max_file_size_mb', 512));
+            $sanitized['chunk_size_mb'] = (int) ($field['chunk_size_mb'] ?? ($appSettings ? $appSettings->uploadSetting('chunk_size_mb', config('crud.chunk_upload.chunk_size_mb', 5)) : config('crud.chunk_upload.chunk_size_mb', 5)));
+            $sanitized['max_size_mb']   = (int) ($field['max_size_mb'] ?? ($appSettings ? $appSettings->uploadSetting('max_file_size_mb', config('crud.chunk_upload.max_file_size_mb', 512)) : config('crud.chunk_upload.max_file_size_mb', 512)));
             $sanitized['max_retries']   = (int) ($field['max_retries'] ?? config('crud.chunk_upload.max_retries', 3));
             $sanitized['upload_config'] = $this->chunkUploads->signFieldConfig($field);
 

@@ -15,9 +15,11 @@ php artisan vendor:publish --tag=crud-config
 
 return [
     'default_separator'  => '--',
-    'url_prefix'         => '/dashboard',
-    'max_per_page'       => 100,
-    'bulk_actions_style' => 'inline',   // 'inline' (default) | 'floating'
+    'url_prefix'            => '/dashboard',
+    'max_per_page'          => 100,
+    'default_import_format' => 'csv',      // 'csv' | 'xlsx' (overridable per controller)
+    'default_export_format' => 'csv',      // 'csv' | 'xlsx' (overridable per controller)
+    'bulk_actions_style'    => 'inline',   // 'inline' (default) | 'floating'
     'row_actions_style'  => 'inline',   // 'inline' (default) | 'dropdown'
     'column_header_menu' => true,       // true (Asc/Desc/Hide menu) | false (1-click sort)
     'sticky_actions'     => false,      // false (default) | true (pin Actions column right)
@@ -124,8 +126,10 @@ return [
         'middleware'     => ['web', 'auth'],
         'manage_roles'   => ['super_admin'],
         'manage_ability' => null,
-        'store'          => null,              // null = FileThemeStore (storage/app/crud-theme.json + Cache)
+        'driver'         => env('CRUD_THEME_STORE', 'file'), // 'file' (JSON + Cache) | 'database' (DB + Cache)
+        'store'          => null,                            // Optional custom ThemeStore class override
         'storage_path'   => 'crud-theme.json',
+        'database'       => ['connection' => null, 'table' => null, 'group' => 'theme'],
         'defaults'       => [
             // Global brand tokens (saved via POST /crud/theme in 'global' mode)
             'palette'         => 'default',     // default | zinc | slate | stone | mauve | mist | ocean | sage | nord | midnight
@@ -151,6 +155,39 @@ return [
             //     'url'         => 'https://fonts.bunny.net/css?family=poppins:400,500,600,700&display=swap',
             // ],
         ],
+    ],
+
+    /*
+    | Opt-in 8-tab App Settings Hub (`/dashboard/settings/*`).
+    | Supports 'file' (JSON + Cache, zero migrations) or 'database' (DB + Cache via crud_settings).
+    */
+    'settings' => [
+        'enabled'            => false,
+        'route_prefix'       => '/dashboard/settings',
+        'route_name'         => 'crud.settings',
+        'middleware'         => ['web', 'auth'],
+        'page_prefix'        => 'Dashboard/Settings',
+        'manage_roles'       => ['super_admin'],
+        'manage_ability'     => null,
+        'driver'             => env('CRUD_SETTINGS_STORE', 'file'), // 'file' | 'database'
+        'store'              => null,                               // Optional custom SettingsStore class override
+        'storage_path'       => 'crud-settings.json',
+        'database'           => ['connection' => null, 'table' => 'crud_settings'],
+        'disk'               => 'public',
+        'apply_php_timezone' => false,
+        'defaults'           => [],
+        'custom_groups'      => [],
+    ],
+
+    /*
+    | Active Browser Sessions under `/dashboard/account/sessions`.
+    */
+    'sessions' => [
+        'enabled'      => true,
+        'route_prefix' => '/dashboard/account/sessions',
+        'route_name'   => 'crud.sessions',
+        'middleware'   => ['web', 'auth'],
+        'page'         => 'settings/sessions',
     ],
 
     'generator' => [

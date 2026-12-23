@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import { ChevronRight } from 'lucide-react';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { CrudAnnouncementBanner } from './CrudAnnouncementBanner';
 import { CrudSearchTrigger } from './CrudSearchTrigger';
 import { CrudThemeSwitch } from './CrudThemeSwitch';
 import { CrudTopNav } from './CrudTopNav';
@@ -38,6 +39,8 @@ export interface CrudHeaderProps {
     showThemeSwitch?: boolean;
     showThemeSettings?: boolean;
     showUserMenu?: boolean;
+    /** Render the global Announcement Banner when active in App Settings (default: true). */
+    showAnnouncement?: boolean;
     searchPlaceholder?: string;
     userMenuItems?: CrudUserMenuItem[];
     logoutHref?: string;
@@ -139,6 +142,7 @@ export function CrudHeader({
     showThemeSwitch = true,
     showThemeSettings = true,
     showUserMenu = true,
+    showAnnouncement = true,
     searchPlaceholder,
     userMenuItems,
     logoutHref,
@@ -183,13 +187,10 @@ export function CrudHeader({
         >
             <header
                 className={cn(
-                    'border-border/80 flex h-14 shrink-0 items-center gap-2 border-b px-4 transition-[width,height,box-shadow,background-color,border-radius] ease-linear md:px-6',
+                    'border-border/80 bg-background flex h-14 shrink-0 items-center gap-2 border-b px-4 transition-[width,height,box-shadow,background-color,border-radius] ease-linear md:px-6',
                     !scrolled &&
                         'md:group-has-data-[variant=inset]/sidebar-wrapper:rounded-t-xl',
-                    sticky &&
-                        (scrolled
-                            ? 'bg-background/90 shadow-xs backdrop-blur-md'
-                            : 'bg-background/95 backdrop-blur-xs'),
+                    sticky && scrolled && 'shadow-xs',
                     className,
                 )}
             >
@@ -237,10 +238,14 @@ export function CrudHeader({
             </header>
 
             {showSubHeaderBreadcrumbs && (
-                <div className="border-border/60 bg-muted/25 flex items-center border-b px-4 py-1.5 md:px-6">
-                    <InlineBreadcrumbs breadcrumbs={breadcrumbs} compact />
+                <div className="border-border/60 bg-background border-b">
+                    <div className="bg-muted/25 flex items-center px-4 py-1.5 md:px-6">
+                        <InlineBreadcrumbs breadcrumbs={breadcrumbs} compact />
+                    </div>
                 </div>
             )}
+
+            {showAnnouncement && <CrudAnnouncementBanner />}
         </div>
     );
 }

@@ -127,8 +127,9 @@ class CsvImportService
             $resourceConfig
         );
 
-        $mode          = (string) ($importConfig['mode'] ?? config('crud.import.mode', 'auto'));
-        $thresholdKb   = (int) ($importConfig['queue_threshold_kb'] ?? config('crud.import.queue_threshold_kb', 1024));
+        $settings    = app()->bound(SettingsService::class) ? app(SettingsService::class) : null;
+        $mode        = (string) ($importConfig['mode'] ?? ($settings ? $settings->uploadSetting('import_mode', config('crud.import.mode', 'auto')) : config('crud.import.mode', 'auto')));
+        $thresholdKb = (int) ($importConfig['queue_threshold_kb'] ?? ($settings ? $settings->uploadSetting('queue_threshold_kb', config('crud.import.queue_threshold_kb', 1024)) : config('crud.import.queue_threshold_kb', 1024)));
         $shouldQueue   = $mode === 'queued' || ($mode === 'auto' && $fileSize > ($thresholdKb * 1024));
         $resourceKey   = (string) ($resourceConfig['route_prefix'] ?? 'resource');
 
@@ -216,11 +217,12 @@ class CsvImportService
         $modelClass   = $resourceConfig['model'];
         $resourceKey  = (string) ($resourceConfig['route_prefix'] ?? 'resource');
         $delimiter    = (string) ($importConfig['delimiter'] ?? ',');
-        $chunkSize    = max(1, (int) ($importConfig['chunk_size'] ?? config('crud.import.chunk_size', 500)));
+        $settings     = app()->bound(SettingsService::class) ? app(SettingsService::class) : null;
+        $chunkSize    = max(1, (int) ($importConfig['chunk_size'] ?? ($settings ? $settings->uploadSetting('import_chunk_size', config('crud.import.chunk_size', 500)) : config('crud.import.chunk_size', 500))));
         $strategy     = (string) ($importConfig['strategy'] ?? 'insert');
         $uniqueBy     = (array) ($importConfig['unique_by'] ?? []);
         $updateCols   = $importConfig['update_columns'] ?? null;
-        $maxErrors    = max(1, (int) config('crud.import.max_errors_sample', 50));
+        $maxErrors    = max(1, (int) ($settings ? $settings->uploadSetting('max_errors_sample', config('crud.import.max_errors_sample', 50)) : config('crud.import.max_errors_sample', 50)));
         $tempDir      = trim((string) ($importConfig['temp_directory'] ?? config('crud.import.temp_directory', 'crud-imports')), '/');
         $disk         = Storage::disk($diskName);
         $fullPath     = $disk->path($filePath);

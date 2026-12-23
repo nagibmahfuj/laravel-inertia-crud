@@ -20,6 +20,8 @@ class CrudInstallCommand extends Command
         {--examples= : Comma-separated starter CRUD resources to scaffold (users, posts, none)}
         {--wire-app : Wire HandleInertiaRequests, AppLayout, app.tsx, AppSidebar, and routes/console.php}
         {--shell : Wire the enhanced Admin Shell (TopNav, Cmd+K Command Palette, Theme Switcher, Theme Settings Studio, User Menu & Sidebar Flyouts)}
+        {--settings : Scaffold & wire the 8-tab App Settings Hub (/dashboard/settings/*), Browser Sessions (/dashboard/account/sessions), CrudAppLogo & CrudAuthLayout}
+        {--storage= : Storage driver for Theme & App Settings (file = JSON + Cache, database = DB + Cache)}
         {--preset= : Apply a ui.shadcn.com/create preset code (e.g. a2r6bw or nova) via shadcn CLI (--only theme,font)}
         {--install-deps : Automatically install missing npm packages, shadcn/ui components, and Spatie (when --roles=spatie)}
         {--stubs : Also publish customizable generator stubs}
@@ -100,6 +102,20 @@ class CrudInstallCommand extends Command
             );
         }
 
+        $wireSettings = (bool) $this->option('settings');
+        if ($starterMode && !$wireSettings && $interactive) {
+            $wireSettings = confirm(
+                label: 'Enable the 8-tab App Settings Hub (/dashboard/settings/*) & Active Browser Sessions (/dashboard/account/sessions)?',
+                default: true,
+                hint: 'Includes General, Branding & Identity (Logos + Auth Screen), CRUD Defaults, Uploads, Encrypted Mail, Security, Announcements & Sessions.'
+            );
+        }
+
+        $storageDriver = $this->resolveStorageDriver($wireShell, $wireSettings, $interactive);
+        if ($storageDriver === null) {
+            return self::FAILURE;
+        }
+
         $preset = trim((string) ($this->option('preset') ?? ''));
         if ($preset !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,64}$/', $preset)) {
             $this->components->error("Invalid --preset code '{$preset}'. Use an alphanumeric shadcn preset code (e.g. a2r6bw or nova).");
@@ -166,7 +182,7 @@ class CrudInstallCommand extends Command
         }
 
         // 5. Run starter bootstrapper if any starter option was selected
-        $ranStarter   = $roleMode !== 'none' || !empty($examples) || $wireApp || $wireShell;
+        $ranStarter   = $roleMode !== 'none' || !empty($examples) || $wireApp || $wireShell || $wireSettings;
         $bootstrapper = new StarterBootstrapper($files);
 
         if ($roleMode !== 'none') {
@@ -183,6 +199,14 @@ class CrudInstallCommand extends Command
 
         if ($wireShell) {
             $bootstrapper->wireAdminShell($examples, $force);
+        }
+
+        if ($wireSettings) {
+            $bootstrapper->wireAppSettingsHub($force);
+        }
+
+        if ($wireShell || $wireSettings) {
+            $bootstrapper->configureStorageDriver($storageDriver, $wireShell, $wireSettings, $force);
         }
 
         if ($ranStarter && !empty($bootstrapper->results())) {
@@ -263,7 +287,7 @@ class CrudInstallCommand extends Command
             $step++;
         }
 
-        if ($roleMode !== 'none' || in_array('posts', $examples, true)) {
+        if ($roleMode !== 'none' || in_array('posts', $examples, true) || $storageDriver === 'database') {
             $this->line("  <fg=cyan>{$step}.</> Run migrations:                    <fg=yellow>php artisan migrate</>");
             $step++;
         }
@@ -274,8 +298,8 @@ class CrudInstallCommand extends Command
             $step++;
         }
 
-        if ($ranStarter && in_array('posts', $examples, true)) {
-            $this->line("  <fg=cyan>{$step}.</> Link public storage (for covers):  <fg=yellow>php artisan storage:link</>");
+        if ($ranStarter && (in_array('posts', $examples, true) || $wireSettings)) {
+            $this->line("  <fg=cyan>{$step}.</> Link public storage (for uploads): <fg=yellow>php artisan storage:link</>");
             $step++;
         }
 
@@ -292,6 +316,45 @@ class CrudInstallCommand extends Command
         $this->newLine();
 
         return self::SUCCESS;
+    }
+
+    protected function resolveStorageDriver(bool $wireShell, bool $wireSettings, bool $interactive): ?string
+    {
+        $raw = $this->option('storage');
+
+        if ($raw !== null && $raw !== '') {
+            $normalized = strtolower(trim((string) $raw));
+            if ($normalized === 'json') {
+                $normalized = 'file';
+            } elseif ($normalized === 'db') {
+                $normalized = 'database';
+            }
+
+            if (!in_array($normalized, ['file', 'database'], true)) {
+                $this->components->error("Invalid --storage value '{$raw}'. Allowed values: file (JSON + Cache), database (DB + Cache).");
+                return null;
+            }
+
+            return $normalized;
+        }
+
+        if ((!$wireShell && !$wireSettings) || !$interactive) {
+            return 'file';
+        }
+
+        $targetLabel = $wireSettings
+            ? 'Theme & App Settings'
+            : 'Global Theme Settings';
+
+        return (string) select(
+            label: "Where should {$targetLabel} be stored?",
+            options: [
+                'file'     => 'JSON File + Cache (storage/app/crud-*.json — zero migrations, fast single-server default)',
+                'database' => 'Database + Cache (crud_settings table — recommended for multi-server / horizontally scaled apps)',
+            ],
+            default: 'file',
+            hint: 'Both drivers cache reads via Laravel Cache::rememberForever(). Switch anytime via CRUD_THEME_STORE / CRUD_SETTINGS_STORE.'
+        );
     }
 
     protected function resolveRoleMode(bool $starterMode, bool $interactive): ?string

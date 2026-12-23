@@ -47,6 +47,22 @@ class NavBuilder
     }
 
     /**
+     * Filter App Settings Hub navigation groups (defaults to built-in + custom host groups).
+     */
+    public static function settingsNav($user, ?array $customGroups = null): array
+    {
+        if ($customGroups !== null) {
+            return self::filter($customGroups, $user);
+        }
+
+        if (app()->bound(\NagibMahfuj\Crud\Services\SettingsService::class)) {
+            return app(\NagibMahfuj\Crud\Services\SettingsService::class)->settingsNav($user);
+        }
+
+        return [];
+    }
+
+    /**
      * Recursively filter items and sub-items.
      */
     protected static function filterItems(array $items, $user): array

@@ -1,0 +1,33 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        $table = (string) config('crud.settings.database.table', 'crud_settings');
+
+        if (Schema::hasTable($table)) {
+            return;
+        }
+
+        Schema::create($table, function (Blueprint $table) {
+            $table->id();
+            $table->string('group', 64)->index();
+            $table->string('key', 128);
+            $table->longText('value')->nullable();
+            $table->timestamps();
+
+            $table->unique(['group', 'key']);
+        });
+    }
+
+    public function down(): void
+    {
+        $table = (string) config('crud.settings.database.table', 'crud_settings');
+        Schema::dropIfExists($table);
+    }
+};

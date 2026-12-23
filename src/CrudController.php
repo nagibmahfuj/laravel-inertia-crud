@@ -132,7 +132,7 @@ abstract class CrudController extends Controller
         $baseQuery = $this->baseQuery();
         $stats     = $this->stats($baseQuery);
         $query     = $this->crud->buildIndexQuery(clone $baseQuery, $request, $config);
-        $data      = $this->crud->paginate($query, $request, $config['per_page'] ?? 10);
+        $data      = $this->crud->paginate($query, $request, $this->crud->resolvedDefaultPerPage($config));
 
         // Apply display_format and attach per-row metadata (_can, _actions, _record_title)
         $columns = $config['columns'] ?? [];

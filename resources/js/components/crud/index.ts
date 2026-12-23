@@ -30,8 +30,11 @@ export { DatePicker } from './DatePicker';
 export { DatePickerWithRange } from './DatePickerWithRange';
 export { crudIconMap, resolveLucideIcon } from './icon-map';
 
-// Opt-in Admin Shell & Header widgets (Phase 3)
+// Opt-in Admin Shell & Header widgets (Phase 3 & 4)
 export {
+    CrudAnnouncementBanner,
+    CrudAppLogo,
+    CrudAuthLayout,
     CrudCommandMenu,
     CrudHeader,
     CrudNavMain,
@@ -50,6 +53,8 @@ export {
     useOptionalCrudShell,
 } from './shell';
 export type {
+    CrudAppLogoProps,
+    CrudAuthLayoutProps,
     CrudCommandAction,
     CrudCommandMenuProps,
     CrudHeaderBreadcrumb,
@@ -70,8 +75,49 @@ export type {
     ThemeSettingsTab,
     ThemeSettingsTriggerProps,
 } from './shell';
+
+// Opt-in App Settings Hub & Browser Sessions (Phase 4)
+export {
+    BrandingIdentityPanel,
+    BrowserSessionsPanel,
+    CrudDefaultsSettingsPanel,
+    CrudSettingsLayout,
+    GeneralSettingsPanel,
+    MailSettingsPanel,
+    SecuritySettingsPanel,
+    SettingsCard,
+    SettingsImageUploader,
+    SystemSettingsPanel,
+    UploadsSettingsPanel,
+} from './settings';
+export type {
+    BrandingIdentityPanelProps,
+    BrandingSettingsValues,
+    BrowserSessionsPanelProps,
+    CrudDefaultsSettingsPanelProps,
+    CrudDefaultsSettingsValues,
+    CrudSettingsLayoutProps,
+    GeneralSettingsPanelProps,
+    GeneralSettingsValues,
+    MailSettingsPanelProps,
+    MaskedMailSettingsValues,
+    PermissionsMatrixSummary,
+    SecuritySettingsPanelProps,
+    SecuritySettingsValues,
+    SettingsCardProps,
+    SettingsImageUploaderProps,
+    SettingsPreviewMode,
+    SettingsSaveBarProps,
+    SystemHealthCheck,
+    SystemSettingsPanelProps,
+    SystemSettingsValues,
+    UploadsSettingsPanelProps,
+    UploadsSettingsValues,
+} from './settings';
+
 export {
     containsFile,
+    formatCurrencyValue,
     formatDisplayDate,
     formatDisplayDateTime,
     getCsrfToken,

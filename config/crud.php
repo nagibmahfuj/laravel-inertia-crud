@@ -21,8 +21,10 @@ return [
     | 'max_per_page' — Upper bound for the ?per_page query parameter.
     |
     */
-    'url_prefix'   => '/dashboard',
-    'max_per_page' => 100,
+    'url_prefix'            => '/dashboard',
+    'max_per_page'          => 100,
+    'default_import_format' => 'csv', // 'csv' (default) | 'xlsx' (overridable per controller resourceConfig)
+    'default_export_format' => 'csv', // 'csv' (default) | 'xlsx' (overridable per controller resourceConfig)
 
     /*
     |--------------------------------------------------------------------------
@@ -229,8 +231,14 @@ return [
         'middleware'     => ['web', 'auth'],
         'manage_roles'   => ['super_admin'],
         'manage_ability' => null,
-        'store'          => null,
+        'driver'         => env('CRUD_THEME_STORE', 'file'), // 'file' (JSON + Cache) | 'database' (DB + Cache)
+        'store'          => null,                            // Optional custom ThemeStore FQCN override
         'storage_path'   => 'crud-theme.json',
+        'database'       => [
+            'connection' => null,                            // null = inherits crud.settings.database.connection / default DB
+            'table'      => null,                            // null = shares crud.settings.database.table ('crud_settings')
+            'group'      => 'theme',
+        ],
         'defaults'       => [
             // Global brand theme tokens (admin-saved in 'global' mode)
             'palette'         => 'default',     // default | zinc | slate | stone | mauve | mist | ocean | sage | nord | midnight
@@ -260,6 +268,69 @@ return [
         | ],
         */
         'custom_fonts'   => [],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | App Settings Hub (Phase 4 — Opt-In)
+    |--------------------------------------------------------------------------
+    |
+    | Turnkey 8-tab admin settings hub mounted at `/dashboard/settings/*`:
+    | General, Appearance, Branding & Identity (Logos + Auth Screen),
+    | CRUD & Tables, Uploads & Imports, Email & Mailer (encrypted secrets +
+    | runtime override), Security & Access, and Announcements & System.
+    |
+    | Defaults to `FileSettingsStore` (storage/app/crud-settings.json + Cache,
+    | zero DB migrations). For multi-server deployments, publish the optional
+    | migration (`--tag=crud-settings-migration`), run `migrate`, and set:
+    |   'store' => \NagibMahfuj\Crud\Support\DatabaseSettingsStore::class
+    |
+    */
+    'settings' => [
+        'enabled'            => false,
+        'route_prefix'       => '/dashboard/settings',
+        'route_name'         => 'crud.settings',
+        'middleware'         => ['web', 'auth'],
+        'page_prefix'        => 'Dashboard/Settings',
+        'manage_roles'       => ['super_admin'],
+        'manage_ability'     => null,
+        'driver'             => env('CRUD_SETTINGS_STORE', 'file'), // 'file' (JSON + Cache) | 'database' (DB + Cache)
+        'store'              => null,                               // Optional custom SettingsStore FQCN override
+        'storage_path'       => 'crud-settings.json',
+        'database'           => [
+            'connection' => null,
+            'table'      => 'crud_settings',
+        ],
+        'disk'               => 'public',
+        'apply_php_timezone' => false, // Keep DB timestamps in UTC by default; set true to call date_default_timezone_set()
+        'defaults'           => [],
+        'custom_groups'      => [
+            // Register extra host settings tabs into <CrudSettingsLayout />:
+            // [
+            //     'title' => 'Integrations',
+            //     'items' => [
+            //         ['title' => 'SMS Gateway', 'href' => '/dashboard/settings/sms', 'icon' => 'MessageSquare'],
+            //     ],
+            // ],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Active Browser Sessions (Personal Account Hub)
+    |--------------------------------------------------------------------------
+    |
+    | Allows every signed-in user to view and revoke active browser sessions
+    | under `/dashboard/account/sessions` (reads Laravel's `sessions` table
+    | when SESSION_DRIVER=database; gracefully degrades for other drivers).
+    |
+    */
+    'sessions' => [
+        'enabled'      => true,
+        'route_prefix' => '/dashboard/account/sessions',
+        'route_name'   => 'crud.sessions',
+        'middleware'   => ['web', 'auth'],
+        'page'         => 'settings/sessions',
     ],
 
     /*

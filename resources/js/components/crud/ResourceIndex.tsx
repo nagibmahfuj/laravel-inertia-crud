@@ -25,6 +25,7 @@ import type {
     RowPermissions,
 } from '@/components/crud/types';
 import {
+    formatCurrencyValue,
     formatDisplayDate,
     formatDisplayDateTime,
     getCsrfToken,
@@ -36,6 +37,7 @@ import {
     resolveStorageUrl,
     sanitizeUrl,
 } from '@/components/crud/utils';
+import { useCrudSettings } from '@/hooks/use-crud-settings';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -252,6 +254,9 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
     rowActions,
     headerActions,
 }: ResourceIndexProps<T>) {
+    const crudSettings = useCrudSettings();
+    const settingsActive = crudSettings.enabled;
+
     const [selectedIds, setSelectedIds] = useState<Set<string | number>>(
         new Set(),
     );
@@ -1135,25 +1140,32 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         }
                         const num = Number(val);
                         if (Number.isNaN(num)) return <span>{String(val)}</span>;
-                        try {
-                            return (
-                                <span className="font-mono text-sm font-medium tabular-nums">
-                                    {new Intl.NumberFormat(
-                                        col.locale || undefined,
-                                        {
-                                            style: 'currency',
-                                            currency: col.currency || 'USD',
-                                        },
-                                    ).format(num)}
-                                </span>
-                            );
-                        } catch {
-                            return (
-                                <span className="font-mono text-sm tabular-nums">
-                                    {num.toFixed(2)}
-                                </span>
-                            );
-                        }
+                        return (
+                            <span className="font-mono text-sm font-medium tabular-nums">
+                                {formatCurrencyValue(num, {
+                                    currency:
+                                        col.currency ||
+                                        (settingsActive
+                                            ? crudSettings.general.currencyCode
+                                            : 'USD'),
+                                    locale:
+                                        col.locale ||
+                                        (settingsActive
+                                            ? crudSettings.general.numberLocale
+                                            : undefined),
+                                    symbol:
+                                        !col.currency && settingsActive
+                                            ? crudSettings.general
+                                                  .currencySymbol
+                                            : undefined,
+                                    position:
+                                        !col.currency && settingsActive
+                                            ? crudSettings.general
+                                                  .currencyPosition
+                                            : undefined,
+                                })}
+                            </span>
+                        );
                     };
 
                 case 'link':
@@ -1347,7 +1359,22 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         const val = resolveNestedValue(item, col.key);
                         return (
                             <span className="text-muted-foreground text-sm whitespace-nowrap tabular-nums">
-                                {formatDisplayDate(val, col.locale)}
+                                {formatDisplayDate(
+                                    val,
+                                    col.locale ||
+                                        (settingsActive
+                                            ? crudSettings.general.numberLocale
+                                            : undefined),
+                                    settingsActive
+                                        ? {
+                                              timeZone:
+                                                  crudSettings.general.timezone,
+                                              dateFormat:
+                                                  crudSettings.general
+                                                      .dateFormat,
+                                          }
+                                        : undefined,
+                                )}
                             </span>
                         );
                     };
@@ -1357,7 +1384,25 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         const val = resolveNestedValue(item, col.key);
                         return (
                             <span className="text-muted-foreground text-sm whitespace-nowrap tabular-nums">
-                                {formatDisplayDateTime(val, col.locale)}
+                                {formatDisplayDateTime(
+                                    val,
+                                    col.locale ||
+                                        (settingsActive
+                                            ? crudSettings.general.numberLocale
+                                            : undefined),
+                                    settingsActive
+                                        ? {
+                                              timeZone:
+                                                  crudSettings.general.timezone,
+                                              dateFormat:
+                                                  crudSettings.general
+                                                      .dateFormat,
+                                              timeFormat:
+                                                  crudSettings.general
+                                                      .timeFormat,
+                                          }
+                                        : undefined,
+                                )}
                             </span>
                         );
                     };
@@ -1365,7 +1410,23 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 case 'image':
                     return (item: any) => {
                         const val = resolveNestedValue(item, col.key);
+                        const rowLabel =
+                            resolveRecordLabel(item) ?? col.label ?? '';
                         if (!val) {
+                            if (
+                                settingsActive &&
+                                crudSettings.branding.defaultImageUrl
+                            ) {
+                                return (
+                                    <ThumbnailImage
+                                        src={
+                                            crudSettings.branding
+                                                .defaultImageUrl
+                                        }
+                                        alt={rowLabel}
+                                    />
+                                );
+                            }
                             return (
                                 <div
                                     className="bg-background/80 border-border/80 text-muted-foreground/70 dark:bg-background/60 dark:border-foreground/15 flex h-10 w-10 items-center justify-center rounded-sm border"
@@ -1379,8 +1440,6 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                             );
                         }
                         const src = resolveStorageUrl(String(val));
-                        const rowLabel =
-                            resolveRecordLabel(item) ?? col.label ?? '';
                         return <ThumbnailImage src={src} alt={rowLabel} />;
                     };
 
@@ -1393,6 +1452,8 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
             data.per_page,
             canEdit,
             effectiveBaseRoute,
+            settingsActive,
+            crudSettings,
             meta.filters,
             meta.toggle_style,
             mutatingCells,

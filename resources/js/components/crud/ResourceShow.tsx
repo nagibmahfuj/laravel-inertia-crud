@@ -12,6 +12,7 @@ import type {
     ShowFieldConfig,
 } from '@/components/crud/types';
 import {
+    formatCurrencyValue,
     formatDisplayDate,
     formatDisplayDateTime,
     humanizeLabel,
@@ -23,6 +24,10 @@ import {
     resolveStorageUrl,
     sanitizeUrl,
 } from '@/components/crud/utils';
+import {
+    useCrudSettings,
+    type CrudSettingsSharedProp,
+} from '@/hooks/use-crud-settings';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -136,8 +141,23 @@ function isEmptyShowValue(val: unknown): boolean {
     return false;
 }
 
-function renderShowValue(field: ShowFieldConfig) {
+function renderShowValue(
+    field: ShowFieldConfig,
+    crudSettings?: CrudSettingsSharedProp,
+) {
     const val = field.value;
+    const settingsActive = Boolean(crudSettings?.enabled);
+    const defaultImageUrl = settingsActive
+        ? crudSettings?.branding.defaultImageUrl
+        : null;
+
+    if (
+        field.type === 'image' &&
+        (val === null || val === undefined || val === '') &&
+        defaultImageUrl
+    ) {
+        return <ShowImage src={defaultImageUrl} alt={field.label} />;
+    }
 
     if (
         field.type !== 'boolean' &&
@@ -173,14 +193,39 @@ function renderShowValue(field: ShowFieldConfig) {
         case 'date':
             return (
                 <span className="tabular-nums">
-                    {formatDisplayDate(val, field.locale ?? undefined)}
+                    {formatDisplayDate(
+                        val,
+                        field.locale ??
+                            (settingsActive
+                                ? crudSettings?.general.numberLocale
+                                : undefined),
+                        settingsActive
+                            ? {
+                                  timeZone: crudSettings?.general.timezone,
+                                  dateFormat: crudSettings?.general.dateFormat,
+                              }
+                            : undefined,
+                    )}
                 </span>
             );
 
         case 'datetime':
             return (
                 <span className="tabular-nums">
-                    {formatDisplayDateTime(val, field.locale ?? undefined)}
+                    {formatDisplayDateTime(
+                        val,
+                        field.locale ??
+                            (settingsActive
+                                ? crudSettings?.general.numberLocale
+                                : undefined),
+                        settingsActive
+                            ? {
+                                  timeZone: crudSettings?.general.timezone,
+                                  dateFormat: crudSettings?.general.dateFormat,
+                                  timeFormat: crudSettings?.general.timeFormat,
+                              }
+                            : undefined,
+                    )}
                 </span>
             );
 
@@ -190,22 +235,30 @@ function renderShowValue(field: ShowFieldConfig) {
         case 'currency': {
             const num = Number(val);
             if (Number.isNaN(num)) return <span>{String(val)}</span>;
-            try {
-                return (
-                    <span className="font-mono font-medium tabular-nums">
-                        {new Intl.NumberFormat(field.locale || undefined, {
-                            style: 'currency',
-                            currency: field.currency || 'USD',
-                        }).format(num)}
-                    </span>
-                );
-            } catch {
-                return (
-                    <span className="font-mono tabular-nums">
-                        {num.toFixed(2)}
-                    </span>
-                );
-            }
+            return (
+                <span className="font-mono font-medium tabular-nums">
+                    {formatCurrencyValue(num, {
+                        currency:
+                            field.currency ||
+                            (settingsActive
+                                ? crudSettings?.general.currencyCode
+                                : 'USD'),
+                        locale:
+                            field.locale ||
+                            (settingsActive
+                                ? crudSettings?.general.numberLocale
+                                : undefined),
+                        symbol:
+                            !field.currency && settingsActive
+                                ? crudSettings?.general.currencySymbol
+                                : undefined,
+                        position:
+                            !field.currency && settingsActive
+                                ? crudSettings?.general.currencyPosition
+                                : undefined,
+                    })}
+                </span>
+            );
         }
 
         case 'color': {
@@ -466,6 +519,7 @@ export default function ResourceShow<
         title ?? recordLabel ?? meta.title ?? `${resourceName} Details`;
     // Do not repeat the resource index description verbatim on Show pages unless explicitly configured
     const pageDescription = description ?? meta.show_description ?? undefined;
+    const crudSettings = useCrudSettings();
     const effectiveBaseRoute =
         baseRoute ?? meta.routes?.index ?? meta.base_route;
     const actions = meta.actions ?? [];
@@ -995,7 +1049,10 @@ export default function ResourceShow<
                                                       field.value,
                                                       record,
                                                   )
-                                                : renderShowValue(field)}
+                                                : renderShowValue(
+                                                      field,
+                                                      crudSettings,
+                                                  )}
                                         </dd>
                                     </div>
                                 ))}

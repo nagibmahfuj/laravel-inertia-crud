@@ -88,16 +88,90 @@ export function parseLocalDate(value: unknown): Date | undefined {
     return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
+export interface DisplayDateOptions {
+    timeZone?: string;
+    dateFormat?: string;
+    timeFormat?: string;
+}
+
+function formatWithPhpTokens(
+    date: Date,
+    dateFmt: string,
+    timeFmt?: string,
+    timeZone?: string,
+): string {
+    const tzOption = timeZone ? { timeZone } : {};
+    const parts = new Intl.DateTimeFormat('en-US', {
+        ...tzOption,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+    }).formatToParts(date);
+
+    const monthShort = new Intl.DateTimeFormat('en-US', {
+        ...tzOption,
+        month: 'short',
+    }).format(date);
+
+    const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+    const Y = map.year ?? '';
+    const y = Y.slice(-2);
+    const m = map.month ?? '';
+    const d = map.day ?? '';
+
+    const renderedDate = dateFmt
+        .replace('Y', Y)
+        .replace('y', y)
+        .replace('M', monthShort)
+        .replace('m', m)
+        .replace('d', d);
+
+    if (!timeFmt) return renderedDate;
+
+    const H24 = Number(map.hour === '24' ? '0' : (map.hour ?? '0'));
+    const H = String(H24).padStart(2, '0');
+    const h12 = String(H24 % 12 || 12).padStart(2, '0');
+    const i = map.minute ?? '00';
+    const s = map.second ?? '00';
+    const A = H24 >= 12 ? 'PM' : 'AM';
+
+    const renderedTime = timeFmt
+        .replace('H', H)
+        .replace('h', h12)
+        .replace('i', i)
+        .replace('s', s)
+        .replace('A', A);
+
+    return `${renderedDate} ${renderedTime}`;
+}
+
 /**
- * Format a date value using `Intl.DateTimeFormat` with invalid-date protection.
+ * Format a date value using `Intl.DateTimeFormat` or configured App Settings format & timezone.
  */
-export function formatDisplayDate(value: unknown, locale?: string): string {
+export function formatDisplayDate(
+    value: unknown,
+    locale?: string,
+    options?: DisplayDateOptions,
+): string {
     const date = parseLocalDate(value);
     if (!date) return '—';
 
     try {
+        if (options?.dateFormat) {
+            return formatWithPhpTokens(
+                date,
+                options.dateFormat,
+                undefined,
+                options.timeZone,
+            );
+        }
         return new Intl.DateTimeFormat(locale || undefined, {
             dateStyle: 'medium',
+            ...(options?.timeZone ? { timeZone: options.timeZone } : {}),
         }).format(date);
     } catch {
         return date.toLocaleDateString();
@@ -105,19 +179,68 @@ export function formatDisplayDate(value: unknown, locale?: string): string {
 }
 
 /**
- * Format a datetime value using `Intl.DateTimeFormat` (medium date + short time).
+ * Format a datetime value using `Intl.DateTimeFormat` or configured App Settings format & timezone.
  */
-export function formatDisplayDateTime(value: unknown, locale?: string): string {
+export function formatDisplayDateTime(
+    value: unknown,
+    locale?: string,
+    options?: DisplayDateOptions,
+): string {
     const date = parseLocalDate(value);
     if (!date) return '—';
 
     try {
+        if (options?.dateFormat) {
+            return formatWithPhpTokens(
+                date,
+                options.dateFormat,
+                options.timeFormat || 'h:i A',
+                options.timeZone,
+            );
+        }
         return new Intl.DateTimeFormat(locale || undefined, {
             dateStyle: 'medium',
             timeStyle: 'short',
+            ...(options?.timeZone ? { timeZone: options.timeZone } : {}),
         }).format(date);
     } catch {
         return date.toLocaleString();
+    }
+}
+
+/**
+ * Format a numeric value as currency honoring per-column overrides or App Settings defaults.
+ */
+export function formatCurrencyValue(
+    value: number,
+    options?: {
+        currency?: string;
+        locale?: string;
+        symbol?: string;
+        position?: string;
+    },
+): string {
+    if (options?.symbol && options?.position === 'after') {
+        try {
+            const num = new Intl.NumberFormat(options.locale || undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+            }).format(value);
+            return `${num} ${options.symbol}`;
+        } catch {
+            return `${value.toFixed(2)} ${options.symbol}`;
+        }
+    }
+
+    try {
+        return new Intl.NumberFormat(options?.locale || undefined, {
+            style: 'currency',
+            currency: options?.currency || 'USD',
+        }).format(value);
+    } catch {
+        return options?.symbol
+            ? `${options.symbol}${value.toFixed(2)}`
+            : value.toFixed(2);
     }
 }
 

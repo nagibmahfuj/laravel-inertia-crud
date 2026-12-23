@@ -52,6 +52,7 @@ const sidebarGroups = [
       { text: 'Actions, Export, Import & Soft Deletes', link: '/guide/actions-import-export' },
       { text: 'Permissions & Roles', link: '/guide/permissions' },
       { text: 'Navigation, Layouts & Theming', link: '/guide/navigation-and-theming' },
+      { text: 'App Settings Hub & Sessions', link: '/guide/app-settings' },
       { text: 'Customization & Hooks', link: '/guide/customization' },
     ],
   },

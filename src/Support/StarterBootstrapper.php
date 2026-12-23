@@ -215,6 +215,23 @@ class StarterBootstrapper
         $this->wireAppearancePageShell($force);
     }
 
+    /**
+     * Phase 4: Wire the opt-in 8-tab App Settings Hub (`/dashboard/settings/*`),
+     * Active Browser Sessions (`/dashboard/account/sessions`), Personal Account route
+     * shift (`/settings/*` -> `/dashboard/account/*`), `<CrudAppLogo />`, and `<CrudAuthLayout />`.
+     */
+    public function wireAppSettingsHub(bool $force = false): void
+    {
+        $this->enableSettingsInConfig();
+        $this->scaffoldSettingsHubPages($force);
+        $this->scaffoldSessionsPage($force);
+        $this->wireAccountRouteShift();
+        $this->wireAccountSettingsLayout($force);
+        $this->wireSettingsInertiaProps();
+        $this->wireCrudAppLogo($force);
+        $this->wireCrudAuthLayout($force);
+    }
+
     // ── Resource Scaffolding Helpers ─────────────────────────
 
     protected function scaffoldCrudPages(string $pagePrefix, bool $force, string $labelPrefix): void
@@ -783,6 +800,12 @@ TSX;
 
         $content = $this->files->get($path);
         if (str_contains($content, 'useNavGroups')) {
+            $cleaned = $this->stripStarterKitFooterLinks($content);
+            if ($cleaned !== $content) {
+                $this->files->put($path, $cleaned);
+                $this->results[] = ['AppSidebar', 'UPDATED', 'Removed stock Laravel Starter Kit footer links from app-sidebar.tsx'];
+                return;
+            }
             $this->results[] = ['AppSidebar', 'EXISTS', 'resources/js/components/app-sidebar.tsx already uses useNavGroups()'];
             return;
         }
@@ -810,6 +833,7 @@ TSX;
 
             $navReplacement = "{navGroups.length > 0 ? (\n                    navGroups.map((group) => (\n                        {$navMainTag}\n                    ))\n                ) : (\n                    <NavMain items={mainNavItems} />\n                )}";
             $updated = str_replace('<NavMain items={mainNavItems} />', $navReplacement, $updated);
+            $updated = $this->stripStarterKitFooterLinks($updated);
 
             $this->files->put($path, $updated);
             $this->results[] = ['AppSidebar', 'UPDATED', 'Wired dynamic useNavGroups() in resources/js/components/app-sidebar.tsx'];
@@ -817,6 +841,75 @@ TSX;
         }
 
         $this->results[] = ['AppSidebar', 'MANUAL', 'Wire useNavGroups() in resources/js/components/app-sidebar.tsx'];
+    }
+
+    /**
+     * Remove stock Laravel React Starter Kit boilerplate footer links
+     * (`Repository` → github.com/laravel/react-starter-kit & `Documentation` → laravel.com/docs/starter-kits)
+     * while leaving any user-customized footer links untouched.
+     */
+    protected function stripStarterKitFooterLinks(string $source): string
+    {
+        if (
+            !str_contains($source, 'github.com/laravel/react-starter-kit')
+            && !str_contains($source, 'laravel.com/docs/starter-kits')
+        ) {
+            return $source;
+        }
+
+        $updated = $source;
+
+        // Remove `const footerNavItems: NavItem[] = [ ... ];`
+        $updated = preg_replace(
+            '/\r?\nconst\s+footerNavItems\s*(?::\s*NavItem\[\])?\s*=\s*\[.*?\];\r?\n/s',
+            "\n",
+            $updated,
+            1
+        ) ?? $updated;
+
+        // Remove `<NavFooter items={footerNavItems} ... />`
+        $updated = preg_replace(
+            '/[ \t]*<NavFooter\s+items=\{footerNavItems\}[^>]*\/>\r?\n?/',
+            '',
+            $updated
+        ) ?? $updated;
+
+        // Remove unused `import { NavFooter } from '@/components/nav-footer';`
+        if (!str_contains($updated, '<NavFooter')) {
+            $updated = preg_replace(
+                '/^import\s+\{\s*NavFooter\s*\}\s+from\s+[\'"]@\/components\/nav-footer[\'"];?\r?\n/m',
+                '',
+                $updated
+            ) ?? $updated;
+        }
+
+        // Remove unused boilerplate lucide-react icons (`BookOpen`, `FolderGit2`, `Folder`)
+        $updated = preg_replace_callback(
+            '/^import\s+\{([^}]+)\}\s+from\s+[\'"]lucide-react[\'"];?/m',
+            function (array $m) use ($updated): string {
+                $bodyWithoutImport = str_replace($m[0], '', $updated);
+                $icons = array_values(array_filter(
+                    array_map('trim', explode(',', $m[1])),
+                    function (string $icon) use ($bodyWithoutImport): bool {
+                        if ($icon === '') {
+                            return false;
+                        }
+                        if (in_array($icon, ['BookOpen', 'FolderGit2', 'Folder'], true)) {
+                            return (bool) preg_match('/\b' . preg_quote($icon, '/') . '\b/', $bodyWithoutImport);
+                        }
+                        return true;
+                    }
+                ));
+                if (empty($icons)) {
+                    return '';
+                }
+                return "import { " . implode(', ', $icons) . " } from 'lucide-react';";
+            },
+            $updated,
+            1
+        ) ?? $updated;
+
+        return $updated;
     }
 
     protected function wireConsoleSchedule(): void
@@ -1221,6 +1314,12 @@ TSX;
 
         $content = $this->files->get($path);
         if (str_contains($content, 'CrudNavMain') && str_contains($content, 'useCrudSidebarProps')) {
+            $cleaned = $this->stripStarterKitFooterLinks($content);
+            if ($cleaned !== $content) {
+                $this->files->put($path, $cleaned);
+                $this->results[] = ['Shell Sidebar', 'UPDATED', 'Removed stock Laravel Starter Kit footer links from app-sidebar.tsx'];
+                return;
+            }
             $this->results[] = ['Shell Sidebar', 'EXISTS', 'app-sidebar.tsx already uses CrudNavMain & useCrudSidebarProps'];
             return;
         }
@@ -1279,6 +1378,8 @@ TSX;
             $navReplacement = "{navGroups.length > 0 ? (\n                    navGroups.map((group) => (\n                        <CrudNavMain key={group.title} title={group.title} items={group.items} />\n                    ))\n                ) : (\n                    <NavMain items={mainNavItems} />\n                )}";
             $updated = str_replace('<NavMain items={mainNavItems} />', $navReplacement, $updated);
         }
+
+        $updated = $this->stripStarterKitFooterLinks($updated);
 
         $this->files->put($path, $updated);
         $this->results[] = ['Shell Sidebar', 'UPDATED', 'Wired CrudNavMain (badges & collapsed flyouts) & reactive sidebar props in app-sidebar.tsx'];
@@ -1353,6 +1454,949 @@ TSX;
 
         $this->files->put($path, $updated);
         $this->results[] = ['Appearance Page', 'UPDATED', 'Wired ThemeSettingsPanel into ' . $this->relativePath($path)];
+    }
+
+    /**
+     * Configure storage driver (`file` = JSON + Cache, `database` = DB + Cache)
+     * for Global Theme Settings and/or App Settings Hub, publishing the shared
+     * `crud_settings` migration idempotently when `database` is selected.
+     */
+    public function configureStorageDriver(
+        string $driver,
+        bool $wireShell,
+        bool $wireSettings,
+        bool $force = false
+    ): void {
+        if (!$wireShell && !$wireSettings) {
+            return;
+        }
+
+        $driver = strtolower($driver) === 'database' ? 'database' : 'file';
+        $path   = config_path('crud.php');
+
+        if ($driver === 'file') {
+            if ($this->files->exists($path)) {
+                $content = $this->files->get($path);
+                $updated = $content;
+                if ($wireShell || $wireSettings) {
+                    $updated = str_replace(
+                        "env('CRUD_THEME_STORE', 'database')",
+                        "env('CRUD_THEME_STORE', 'file')",
+                        $updated
+                    );
+                }
+                if ($wireSettings) {
+                    $updated = str_replace(
+                        "env('CRUD_SETTINGS_STORE', 'database')",
+                        "env('CRUD_SETTINGS_STORE', 'file')",
+                        $updated
+                    );
+                }
+                if ($updated !== $content) {
+                    $this->files->put($path, $updated);
+                }
+            }
+
+            $filesLabel = match (true) {
+                $wireShell && $wireSettings => 'storage/app/crud-theme.json & crud-settings.json',
+                $wireSettings               => 'storage/app/crud-settings.json & crud-theme.json',
+                default                     => 'storage/app/crud-theme.json',
+            };
+
+            $this->results[] = [
+                'Storage Driver',
+                'CONFIGURED',
+                "JSON File + Cache ({$filesLabel})",
+            ];
+
+            return;
+        }
+
+        // Database + Cache mode: update config/crud.php driver defaults & publish crud_settings migration
+        if ($this->files->exists($path)) {
+            $content = $this->files->get($path);
+            $updated = $content;
+
+            if ($wireShell || $wireSettings) {
+                if (str_contains($updated, "env('CRUD_THEME_STORE', 'file')")) {
+                    $updated = str_replace(
+                        "env('CRUD_THEME_STORE', 'file')",
+                        "env('CRUD_THEME_STORE', 'database')",
+                        $updated
+                    );
+                } elseif (!str_contains($updated, 'CRUD_THEME_STORE')) {
+                    $updated = preg_replace(
+                        "/('theme'\s*=>\s*\[.*?'manage_ability'\s*=>\s*[^,\n]+,\r?\n)/s",
+                        "$1        'driver'         => env('CRUD_THEME_STORE', 'database'),\n",
+                        $updated,
+                        1
+                    ) ?? $updated;
+                }
+            }
+            if ($wireSettings) {
+                if (str_contains($updated, "env('CRUD_SETTINGS_STORE', 'file')")) {
+                    $updated = str_replace(
+                        "env('CRUD_SETTINGS_STORE', 'file')",
+                        "env('CRUD_SETTINGS_STORE', 'database')",
+                        $updated
+                    );
+                } elseif (!str_contains($updated, 'CRUD_SETTINGS_STORE')) {
+                    $updated = preg_replace(
+                        "/('settings'\s*=>\s*\[.*?'manage_ability'\s*=>\s*[^,\n]+,\r?\n)/s",
+                        "$1        'driver'             => env('CRUD_SETTINGS_STORE', 'database'),\n",
+                        $updated,
+                        1
+                    ) ?? $updated;
+                }
+            }
+
+            if ($updated !== $content) {
+                $this->files->put($path, $updated);
+                $this->results[] = [
+                    'Storage Driver',
+                    'UPDATED',
+                    'Database + Cache (crud_settings table) for ' . ($wireSettings ? 'Theme & App Settings' : 'Theme Settings'),
+                ];
+            } else {
+                $this->results[] = [
+                    'Storage Driver',
+                    'EXISTS',
+                    'config/crud.php already configured for Database + Cache',
+                ];
+            }
+        } else {
+            $this->results[] = ['Storage Driver', 'SKIPPED', 'config/crud.php not found'];
+        }
+
+        $this->publishCrudSettingsMigration($force);
+    }
+
+    protected function publishCrudSettingsMigration(bool $force): void
+    {
+        $migrationsDir = database_path('migrations');
+        $this->files->ensureDirectoryExists($migrationsDir);
+
+        $existing = glob($migrationsDir . '/*_create_crud_settings_table.php') ?: [];
+        if (!empty($existing) && !$force) {
+            $this->results[] = [
+                'Settings Migration',
+                'EXISTS',
+                $this->relativePath($existing[0]) . ' (exists)',
+            ];
+            return;
+        }
+
+        $stubPath = __DIR__ . '/../../stubs/migrations/create_crud_settings_table.php.stub';
+        if (!$this->files->exists($stubPath)) {
+            $this->results[] = ['Settings Migration', 'SKIPPED', 'Migration stub not found'];
+            return;
+        }
+
+        $target = !empty($existing)
+            ? $existing[0]
+            : $migrationsDir . '/' . date('Y_m_d_His') . '_create_crud_settings_table.php';
+
+        $this->files->put($target, $this->files->get($stubPath));
+        $this->results[] = [
+            'Settings Migration',
+            !empty($existing) ? 'OVERWRITTEN' : 'CREATED',
+            $this->relativePath($target),
+        ];
+    }
+
+    // ── Phase 4 App Settings Hub & Browser Sessions Wiring ───
+
+    protected function enableSettingsInConfig(): void
+    {
+        $path = config_path('crud.php');
+        if (!$this->files->exists($path)) {
+            $this->results[] = ['Settings Config', 'SKIPPED', 'config/crud.php not found'];
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (!str_contains($content, "'settings'")) {
+            $this->results[] = ['Settings Config', 'MANUAL', 'Publish updated config/crud.php (--tag=crud-config --force) and set settings.enabled = true'];
+            return;
+        }
+
+        if (preg_match("/'settings'\s*=>\s*\[\s*'enabled'\s*=>\s*true/s", $content)) {
+            $this->results[] = ['Settings Config', 'EXISTS', 'config/crud.php → settings.enabled is already true'];
+            return;
+        }
+
+        $updated = preg_replace(
+            "/('settings'\s*=>\s*\[\s*'enabled'\s*=>\s*)false/s",
+            '$1true',
+            $content,
+            1,
+            $count
+        );
+
+        if ($count > 0 && $updated !== null) {
+            $this->files->put($path, $updated);
+            $this->results[] = ['Settings Config', 'UPDATED', 'Enabled config/crud.php → settings.enabled = true'];
+            return;
+        }
+
+        $this->results[] = ['Settings Config', 'MANUAL', 'Set settings.enabled => true in config/crud.php'];
+    }
+
+    protected function scaffoldSettingsHubPages(bool $force): void
+    {
+        $pagePrefix = trim((string) config('crud.settings.page_prefix', 'Dashboard/Settings'), '/');
+        $targetDir  = base_path($this->resolvePageTargetDirectory($pagePrefix));
+        $this->files->ensureDirectoryExists($targetDir);
+
+        $pages = [
+            'General.tsx' => <<<'TSX'
+import {
+    CrudSettingsLayout,
+    GeneralSettingsPanel,
+    type GeneralSettingsPanelProps,
+} from '@/components/crud/settings';
+import AppLayout from '@/layouts/app-layout';
+import { Head } from '@inertiajs/react';
+
+export default function GeneralSettingsPage(props: GeneralSettingsPanelProps) {
+    return (
+        <>
+            <Head title="General Settings" />
+            <CrudSettingsLayout
+                sectionTitle="General Settings"
+                sectionDescription="Configure basic site information, contact details, timezone, and formatting preferences."
+                sectionIcon="Settings"
+                sectionHeading="General Settings"
+                categoryBadge="System Configuration"
+                calloutTitle="Site Configuration"
+                calloutDescription="Configure basic site information, contact details, timezone, and currency defaults used across your application."
+            >
+                <GeneralSettingsPanel {...props} />
+            </CrudSettingsLayout>
+        </>
+    );
+}
+
+GeneralSettingsPage.layout = (page: any) => (
+    <AppLayout
+        breadcrumbs={[
+            { title: 'Dashboard', href: '/dashboard' },
+            { title: 'App Settings', href: '/dashboard/settings/general' },
+            { title: 'General', href: '/dashboard/settings/general' },
+        ]}
+    >
+        {page}
+    </AppLayout>
+);
+TSX,
+            'Appearance.tsx' => <<<'TSX'
+import { CrudSettingsLayout } from '@/components/crud/settings';
+import { ThemeSettingsPanel } from '@/components/crud/shell';
+import AppLayout from '@/layouts/app-layout';
+import { Head } from '@inertiajs/react';
+
+export default function AppearanceSettingsPage() {
+    return (
+        <>
+            <Head title="Appearance & Theme Studio" />
+            <CrudSettingsLayout
+                sectionTitle="Appearance & Brand Theme"
+                sectionDescription="Customize color palettes, accents, typography, menus, density, and personal workspace layout."
+                sectionIcon="Palette"
+                sectionHeading="Theme Studio"
+                categoryBadge="Visual Identity"
+                calloutTitle="Global Brand Theme & Personal Display"
+                calloutDescription="Save one global Brand Theme for all users while allowing every team member to personalize Light/Dark mode, Sidebar style, Layout, and Direction."
+            >
+                <div className="bg-card border-border rounded-xl border p-5 shadow-xs sm:p-6">
+                    <ThemeSettingsPanel variant="page" />
+                </div>
+            </CrudSettingsLayout>
+        </>
+    );
+}
+
+AppearanceSettingsPage.layout = (page: any) => (
+    <AppLayout
+        breadcrumbs={[
+            { title: 'Dashboard', href: '/dashboard' },
+            { title: 'App Settings', href: '/dashboard/settings/general' },
+            { title: 'Appearance', href: '/dashboard/settings/appearance' },
+        ]}
+    >
+        {page}
+    </AppLayout>
+);
+TSX,
+            'Branding.tsx' => <<<'TSX'
+import {
+    BrandingIdentityPanel,
+    CrudSettingsLayout,
+    type BrandingIdentityPanelProps,
+} from '@/components/crud/settings';
+import AppLayout from '@/layouts/app-layout';
+import { Head } from '@inertiajs/react';
+
+export default function BrandingSettingsPage(props: BrandingIdentityPanelProps) {
+    return (
+        <>
+            <Head title="Branding & Identity" />
+            <CrudSettingsLayout
+                sectionTitle="Branding & Identity"
+                sectionDescription="Manage your logos, sidebar icon, favicon, placeholder image, and login/auth screen experience."
+                sectionIcon="Image"
+                sectionHeading="Branding & Identity"
+                categoryBadge="Visual Identity"
+                calloutTitle="Unified Visual Identity"
+                calloutDescription="Upload light & dark logos, browser favicon, default table placeholder, and customize the auth screens with a live interactive login preview."
+                calloutIcon="Palette"
+                contentClassName="max-w-5xl"
+            >
+                <BrandingIdentityPanel {...props} />
+            </CrudSettingsLayout>
+        </>
+    );
+}
+
+BrandingSettingsPage.layout = (page: any) => (
+    <AppLayout
+        breadcrumbs={[
+            { title: 'Dashboard', href: '/dashboard' },
+            { title: 'App Settings', href: '/dashboard/settings/general' },
+            { title: 'Branding & Identity', href: '/dashboard/settings/branding' },
+        ]}
+    >
+        {page}
+    </AppLayout>
+);
+TSX,
+            'CrudDefaults.tsx' => <<<'TSX'
+import {
+    CrudDefaultsSettingsPanel,
+    CrudSettingsLayout,
+    type CrudDefaultsSettingsPanelProps,
+} from '@/components/crud/settings';
+import AppLayout from '@/layouts/app-layout';
+import { Head } from '@inertiajs/react';
+
+export default function CrudDefaultsSettingsPage(
+    props: CrudDefaultsSettingsPanelProps,
+) {
+    return (
+        <>
+            <Head title="CRUD & Table Defaults" />
+            <CrudSettingsLayout
+                sectionTitle="CRUD & Table Defaults"
+                sectionDescription="Set workspace-wide pagination, export/import format, table UX, and toast defaults."
+                sectionIcon="Table"
+                sectionHeading="CRUD & Table Defaults"
+                categoryBadge="Workspace UX"
+                calloutTitle="3-Tier Precedence"
+                calloutDescription="Explicit settings inside a controller's resourceConfig() always take priority over these global App Settings, which in turn override static config/crud.php defaults."
+            >
+                <CrudDefaultsSettingsPanel {...props} />
+            </CrudSettingsLayout>
+        </>
+    );
+}
+
+CrudDefaultsSettingsPage.layout = (page: any) => (
+    <AppLayout
+        breadcrumbs={[
+            { title: 'Dashboard', href: '/dashboard' },
+            { title: 'App Settings', href: '/dashboard/settings/general' },
+            { title: 'CRUD & Tables', href: '/dashboard/settings/crud-defaults' },
+        ]}
+    >
+        {page}
+    </AppLayout>
+);
+TSX,
+            'Uploads.tsx' => <<<'TSX'
+import {
+    CrudSettingsLayout,
+    UploadsSettingsPanel,
+    type UploadsSettingsPanelProps,
+} from '@/components/crud/settings';
+import AppLayout from '@/layouts/app-layout';
+import { Head } from '@inertiajs/react';
+
+export default function UploadsSettingsPage(props: UploadsSettingsPanelProps) {
+    return (
+        <>
+            <Head title="Uploads & Imports" />
+            <CrudSettingsLayout
+                sectionTitle="Uploads & Imports"
+                sectionDescription="Configure native chunked file upload limits and background CSV import thresholds."
+                sectionIcon="Upload"
+                sectionHeading="Uploads & Imports"
+                categoryBadge="Storage & Queues"
+                calloutTitle="Runtime Upload & Import Defaults"
+                calloutDescription="Adjust default disk, chunk sizes, and auto-queue thresholds cleanly from the dashboard without editing PHP config files."
+            >
+                <UploadsSettingsPanel {...props} />
+            </CrudSettingsLayout>
+        </>
+    );
+}
+
+UploadsSettingsPage.layout = (page: any) => (
+    <AppLayout
+        breadcrumbs={[
+            { title: 'Dashboard', href: '/dashboard' },
+            { title: 'App Settings', href: '/dashboard/settings/general' },
+            { title: 'Uploads & Imports', href: '/dashboard/settings/uploads' },
+        ]}
+    >
+        {page}
+    </AppLayout>
+);
+TSX,
+            'Mail.tsx' => <<<'TSX'
+import {
+    CrudSettingsLayout,
+    MailSettingsPanel,
+    type MailSettingsPanelProps,
+} from '@/components/crud/settings';
+import AppLayout from '@/layouts/app-layout';
+import { Head } from '@inertiajs/react';
+
+export default function MailSettingsPage(props: MailSettingsPanelProps) {
+    return (
+        <>
+            <Head title="Email & Mailer Settings" />
+            <CrudSettingsLayout
+                sectionTitle="Email & Mailer"
+                sectionDescription="Manage outgoing email transport, encrypted credentials, sender identity, and live test delivery."
+                sectionIcon="Mail"
+                sectionHeading="Email & Mailer"
+                categoryBadge="Messaging"
+                calloutTitle="Encrypted Runtime Mail Configuration"
+                calloutDescription="All mail secrets are encrypted with Laravel APP_KEY inside your settings store and applied safely at runtime (including queue workers) without modifying .env."
+            >
+                <MailSettingsPanel {...props} />
+            </CrudSettingsLayout>
+        </>
+    );
+}
+
+MailSettingsPage.layout = (page: any) => (
+    <AppLayout
+        breadcrumbs={[
+            { title: 'Dashboard', href: '/dashboard' },
+            { title: 'App Settings', href: '/dashboard/settings/general' },
+            { title: 'Email & Mailer', href: '/dashboard/settings/mail' },
+        ]}
+    >
+        {page}
+    </AppLayout>
+);
+TSX,
+            'Security.tsx' => <<<'TSX'
+import {
+    CrudSettingsLayout,
+    SecuritySettingsPanel,
+    type SecuritySettingsPanelProps,
+} from '@/components/crud/settings';
+import AppLayout from '@/layouts/app-layout';
+import { Head } from '@inertiajs/react';
+
+export default function SecuritySettingsPage(props: SecuritySettingsPanelProps) {
+    return (
+        <>
+            <Head title="Security & Access" />
+            <CrudSettingsLayout
+                sectionTitle="Security & Access"
+                sectionDescription="Configure destructive-delete confirmation defaults, password policies, and review role permissions."
+                sectionIcon="Shield"
+                sectionHeading="Security & Access"
+                categoryBadge="Security"
+                calloutTitle="Workspace Safety & Role Matrix"
+                calloutDescription="Enforce consistent destructive-delete guards and password requirements across the dashboard, and inspect active resource permissions."
+            >
+                <SecuritySettingsPanel {...props} />
+            </CrudSettingsLayout>
+        </>
+    );
+}
+
+SecuritySettingsPage.layout = (page: any) => (
+    <AppLayout
+        breadcrumbs={[
+            { title: 'Dashboard', href: '/dashboard' },
+            { title: 'App Settings', href: '/dashboard/settings/general' },
+            { title: 'Security & Access', href: '/dashboard/settings/security' },
+        ]}
+    >
+        {page}
+    </AppLayout>
+);
+TSX,
+            'System.tsx' => <<<'TSX'
+import {
+    CrudSettingsLayout,
+    SystemSettingsPanel,
+    type SystemSettingsPanelProps,
+} from '@/components/crud/settings';
+import AppLayout from '@/layouts/app-layout';
+import { Head } from '@inertiajs/react';
+
+export default function SystemSettingsPage(props: SystemSettingsPanelProps) {
+    return (
+        <>
+            <Head title="Announcements & System" />
+            <CrudSettingsLayout
+                sectionTitle="Announcements & System"
+                sectionDescription="Publish scheduled workspace notice banners, manage SEO privacy, and monitor runtime health."
+                sectionIcon="Megaphone"
+                sectionHeading="Announcements & System"
+                categoryBadge="Operations"
+                calloutTitle="Workspace Operations"
+                calloutDescription="Broadcast dismissible announcements across all dashboard headers, protect private admin routes from search crawlers, and clear settings caches on demand."
+            >
+                <SystemSettingsPanel {...props} />
+            </CrudSettingsLayout>
+        </>
+    );
+}
+
+SystemSettingsPage.layout = (page: any) => (
+    <AppLayout
+        breadcrumbs={[
+            { title: 'Dashboard', href: '/dashboard' },
+            { title: 'App Settings', href: '/dashboard/settings/general' },
+            { title: 'Announcements & System', href: '/dashboard/settings/system' },
+        ]}
+    >
+        {page}
+    </AppLayout>
+);
+TSX,
+        ];
+
+        $created = 0;
+        foreach ($pages as $filename => $source) {
+            $path   = "{$targetDir}/{$filename}";
+            $exists = $this->files->exists($path);
+            if ($exists && !$force) {
+                continue;
+            }
+            $this->files->put($path, $source . "\n");
+            $created++;
+        }
+
+        $this->results[] = [
+            'Settings Hub Pages',
+            $created > 0 ? 'CREATED' : 'EXISTS',
+            $this->relativePath($targetDir) . " ({$created} written / 8 total)",
+        ];
+    }
+
+    protected function resolvePagesRoot(): string
+    {
+        $jsDir = resource_path('js');
+        if ($this->files->isDirectory($jsDir)) {
+            $entries = @scandir($jsDir) ?: [];
+            if (in_array('pages', $entries, true)) {
+                return "{$jsDir}/pages";
+            }
+            if (in_array('Pages', $entries, true)) {
+                return "{$jsDir}/Pages";
+            }
+        }
+
+        return resource_path('js/pages');
+    }
+
+    protected function scaffoldSessionsPage(bool $force): void
+    {
+        $baseDir = $this->resolvePagesRoot() . '/settings';
+
+        $path   = "{$baseDir}/sessions.tsx";
+        $exists = $this->files->exists($path);
+        if ($exists && !$force) {
+            $this->results[] = ['Sessions Page', 'EXISTS', $this->relativePath($path) . ' (exists)'];
+            return;
+        }
+
+        $appTsx     = resource_path('js/app.tsx');
+        $usesV3Auto = $this->files->exists($appTsx)
+            && str_contains($this->files->get($appTsx), "name.startsWith('settings/')");
+
+        if ($usesV3Auto) {
+            $content = <<<'TSX'
+import {
+    BrowserSessionsPanel,
+    type BrowserSessionsPanelProps,
+} from '@/components/crud/settings';
+import { Head } from '@inertiajs/react';
+
+export default function Sessions(props: BrowserSessionsPanelProps) {
+    return (
+        <>
+            <Head title="Browser sessions" />
+            <h1 className="sr-only">Browser sessions</h1>
+            <BrowserSessionsPanel {...props} />
+        </>
+    );
+}
+
+Sessions.layout = {
+    breadcrumbs: [
+        {
+            title: 'Browser sessions',
+            href: '/dashboard/account/sessions',
+        },
+    ],
+};
+TSX;
+        } else {
+            $content = <<<'TSX'
+import {
+    BrowserSessionsPanel,
+    type BrowserSessionsPanelProps,
+} from '@/components/crud/settings';
+import AppLayout from '@/layouts/app-layout';
+import SettingsLayout from '@/layouts/settings/layout';
+import { Head } from '@inertiajs/react';
+
+export default function Sessions(props: BrowserSessionsPanelProps) {
+    return (
+        <>
+            <Head title="Browser sessions" />
+            <h1 className="sr-only">Browser sessions</h1>
+            <BrowserSessionsPanel {...props} />
+        </>
+    );
+}
+
+Sessions.layout = (page: any) => (
+    <AppLayout
+        breadcrumbs={[
+            { title: 'Account', href: '/dashboard/account/profile' },
+            { title: 'Sessions', href: '/dashboard/account/sessions' },
+        ]}
+    >
+        <SettingsLayout>{page}</SettingsLayout>
+    </AppLayout>
+);
+TSX;
+        }
+
+        $this->files->ensureDirectoryExists($baseDir);
+        $this->files->put($path, $content . "\n");
+        $this->results[] = ['Sessions Page', $exists ? 'OVERWRITTEN' : 'CREATED', $this->relativePath($path)];
+    }
+
+    /**
+     * Shift personal account routes in `routes/settings.php` from `/settings/*`
+     * to `/dashboard/account/*` while preserving every route name (`profile.edit`,
+     * `security.edit`, `appearance.edit`, etc.) and adding legacy redirects.
+     */
+    protected function wireAccountRouteShift(): void
+    {
+        $path = base_path('routes/settings.php');
+        if (!$this->files->exists($path)) {
+            $this->results[] = ['Account Routes', 'SKIPPED', 'routes/settings.php not found'];
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (str_contains($content, 'dashboard/account/profile')) {
+            $this->results[] = ['Account Routes', 'EXISTS', 'routes/settings.php already uses /dashboard/account/*'];
+            return;
+        }
+
+        $updated = $content;
+        $updated = str_replace(
+            [
+                "Route::redirect('settings', '/settings/profile');",
+                "Route::get('settings/profile',",
+                "Route::patch('settings/profile',",
+                "Route::delete('settings/profile',",
+                "Route::get('settings/security',",
+                "Route::get('settings/password',",
+                "Route::put('settings/password',",
+                "Route::get('settings/two-factor',",
+                "Route::inertia('settings/appearance',",
+                "Route::get('settings/appearance',",
+            ],
+            [
+                "Route::redirect('dashboard/account', '/dashboard/account/profile');\n    Route::redirect('settings', '/dashboard/account/profile');\n    Route::redirect('settings/profile', '/dashboard/account/profile');\n    Route::redirect('settings/security', '/dashboard/account/security');\n    Route::redirect('settings/appearance', '/dashboard/account/appearance');",
+                "Route::get('dashboard/account/profile',",
+                "Route::patch('dashboard/account/profile',",
+                "Route::delete('dashboard/account/profile',",
+                "Route::get('dashboard/account/security',",
+                "Route::get('dashboard/account/password',",
+                "Route::put('dashboard/account/password',",
+                "Route::get('dashboard/account/two-factor',",
+                "Route::inertia('dashboard/account/appearance',",
+                "Route::get('dashboard/account/appearance',",
+            ],
+            $updated
+        );
+
+        if ($updated !== $content) {
+            $this->files->put($path, $updated);
+            $this->results[] = ['Account Routes', 'UPDATED', 'Shifted personal routes to /dashboard/account/* (+ legacy /settings/* redirects) in routes/settings.php'];
+            return;
+        }
+
+        $this->results[] = ['Account Routes', 'MANUAL', 'Move personal account routes to /dashboard/account/* in routes/settings.php'];
+    }
+
+    protected function wireAccountSettingsLayout(bool $force): void
+    {
+        $path = resource_path('js/layouts/settings/layout.tsx');
+        if (!$this->files->exists($path)) {
+            $this->results[] = ['Account Layout', 'SKIPPED', 'resources/js/layouts/settings/layout.tsx not found'];
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (str_contains($content, 'CrudSettingsLayout')) {
+            $this->results[] = ['Account Layout', 'EXISTS', 'resources/js/layouts/settings/layout.tsx already uses CrudSettingsLayout'];
+            return;
+        }
+
+        if (!$force && !str_contains($content, 'sidebarNavItems')) {
+            $this->results[] = ['Account Layout', 'SKIPPED', 'Custom layouts/settings/layout.tsx detected (use --force to upgrade to CrudSettingsLayout)'];
+            return;
+        }
+
+        $layout = <<<'TSX'
+import { CrudSettingsLayout } from '@/components/crud/settings';
+import type { CrudSettingsNavGroup } from '@/hooks/use-crud-settings';
+import type { PropsWithChildren } from 'react';
+
+const accountNavGroups: CrudSettingsNavGroup[] = [
+    {
+        title: 'General',
+        items: [
+            {
+                title: 'Account',
+                href: '/dashboard/account/profile',
+                icon: 'User',
+            },
+            {
+                title: 'Sessions',
+                href: '/dashboard/account/sessions',
+                icon: 'Laptop',
+            },
+            {
+                title: 'Appearance',
+                href: '/dashboard/account/appearance',
+                icon: 'Palette',
+            },
+        ],
+    },
+    {
+        title: 'Security',
+        items: [
+            {
+                title: 'Security',
+                href: '/dashboard/account/security',
+                icon: 'Shield',
+            },
+        ],
+    },
+];
+
+export default function SettingsLayout({ children }: PropsWithChildren) {
+    return (
+        <CrudSettingsLayout
+            title="Profile"
+            description="Manage your account's profile information, active browser sessions, and security settings."
+            groups={accountNavGroups}
+            contentClassName="max-w-2xl"
+        >
+            <div className="space-y-8">{children}</div>
+        </CrudSettingsLayout>
+    );
+}
+TSX;
+
+        $this->files->put($path, $layout . "\n");
+        $this->results[] = ['Account Layout', 'UPDATED', 'Upgraded layouts/settings/layout.tsx to CrudSettingsLayout with Sessions tab'];
+    }
+
+    protected function wireSettingsInertiaProps(): void
+    {
+        $path = app_path('Http/Middleware/HandleInertiaRequests.php');
+        if (!$this->files->exists($path)) {
+            $this->results[] = ['Settings Inertia Props', 'SKIPPED', 'app/Http/Middleware/HandleInertiaRequests.php not found'];
+            return;
+        }
+
+        $content = $this->files->get($path);
+        $updated = $content;
+        $changed = false;
+
+        if (!str_contains($updated, 'NagibMahfuj\\Crud\\Services\\SettingsService')) {
+            $updated = preg_replace(
+                '/(use\s+Inertia\\\\Middleware;\r?\n)/',
+                "$1use NagibMahfuj\\Crud\\Services\\SettingsService;\n",
+                $updated,
+                1
+            ) ?? $updated;
+            $changed = true;
+        }
+
+        // Shift starter nav links from `/settings/*` -> `/dashboard/account/*`
+        $replacements = [
+            "'/settings/profile'"    => "'/dashboard/account/profile'",
+            "'/settings/security'"   => "'/dashboard/account/security'",
+            "'/settings/appearance'" => "'/dashboard/account/appearance'",
+        ];
+        foreach ($replacements as $from => $to) {
+            if (str_contains($updated, $from)) {
+                $updated = str_replace($from, $to, $updated);
+                $changed = true;
+            }
+        }
+
+        // Add Sessions link under Account/Settings submenu when missing
+        if (str_contains($updated, "'/dashboard/account/profile'") && !str_contains($updated, "'/dashboard/account/sessions'")) {
+            $updated = str_replace(
+                "['title' => 'Profile',    'href' => '/dashboard/account/profile',    'icon' => 'User'],",
+                "['title' => 'Profile',    'href' => '/dashboard/account/profile',    'icon' => 'User'],\n                                ['title' => 'Sessions',   'href' => '/dashboard/account/sessions',   'icon' => 'Laptop'],",
+                $updated
+            );
+            $changed = true;
+        }
+
+        // Rename the nested personal 'Settings' collapsible to 'Account' when adding 'App Settings'
+        if (str_contains($updated, "'/dashboard/account/profile'") && preg_match("/'title'\s*=>\s*'Settings',\s*\r?\n\s*'icon'\s*=>\s*'Settings',/", $updated)) {
+            $updated = preg_replace(
+                "/'title'\s*=>\s*'Settings',(\s*\r?\n\s*)'icon'\s*=>\s*'Settings',/",
+                "'title' => 'Account',$1'icon'  => 'User',",
+                $updated,
+                1
+            ) ?? $updated;
+            $changed = true;
+        }
+
+        // Add role-gated App Settings link inside the Settings nav group when missing
+        if (str_contains($updated, "'title' => 'Settings'") && !str_contains($updated, "'/dashboard/settings/general'")) {
+            $appSettingsItem = "['title' => 'App Settings', 'href' => '/dashboard/settings/general', 'icon' => 'SlidersHorizontal', 'permission' => fn (\$u) => app(SettingsService::class)->canManage(\$u)],\n                        ";
+            $updated = preg_replace(
+                "/('title'\s*=>\s*'Settings',\s*'items'\s*=>\s*\[\r?\n\s*)/",
+                "$1{$appSettingsItem}",
+                $updated,
+                1,
+                $navCount
+            ) ?? $updated;
+            if ($navCount > 0) {
+                $changed = true;
+            }
+        }
+
+        // Share `crudSettings` prop
+        if (!str_contains($updated, "'crudSettings'")) {
+            $snippet  = "\n            'crudSettings' => fn () => app(SettingsService::class)->sharedProps(\$request->user()),\n";
+            $patterns = [
+                '/(\.\.\.parent::share\(\$request\),\r?\n)/',
+                '/(return\s+array_merge\(parent::share\(\$request\),\s*\[\r?\n)/',
+            ];
+            foreach ($patterns as $pattern) {
+                $candidate = preg_replace($pattern, "$1{$snippet}", $updated, 1, $count);
+                if ($count > 0 && $candidate !== null) {
+                    $updated = $candidate;
+                    $changed = true;
+                    break;
+                }
+            }
+        }
+
+        if ($changed && $updated !== $content) {
+            $this->files->put($path, $updated);
+            $this->results[] = ['Settings Inertia Props', 'UPDATED', 'Shared crudSettings & wired /dashboard/settings + /dashboard/account links in HandleInertiaRequests.php'];
+            return;
+        }
+
+        $this->results[] = ['Settings Inertia Props', 'EXISTS', 'HandleInertiaRequests already shares crudSettings'];
+    }
+
+    protected function wireCrudAppLogo(bool $force): void
+    {
+        $path = resource_path('js/components/app-logo.tsx');
+        if (!$this->files->exists($path)) {
+            $this->results[] = ['App Logo', 'SKIPPED', 'resources/js/components/app-logo.tsx not found'];
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (str_contains($content, 'CrudAppLogo')) {
+            $this->results[] = ['App Logo', 'EXISTS', 'resources/js/components/app-logo.tsx already uses CrudAppLogo'];
+            return;
+        }
+
+        if (!$force && !str_contains($content, 'AppLogoIcon')) {
+            $this->results[] = ['App Logo', 'SKIPPED', 'Custom app-logo.tsx detected (use --force or drop in <CrudAppLogo /> manually)'];
+            return;
+        }
+
+        $logo = <<<'TSX'
+import AppLogoIcon from '@/components/app-logo-icon';
+import { CrudAppLogo } from '@/components/crud/shell';
+
+export default function AppLogo() {
+    return (
+        <CrudAppLogo
+            fallbackIcon={
+                <AppLogoIcon className="size-5 fill-current text-white dark:text-black" />
+            }
+        />
+    );
+}
+TSX;
+
+        $this->files->put($path, $logo . "\n");
+        $this->results[] = ['App Logo', 'UPDATED', 'Wired dynamic CrudAppLogo into resources/js/components/app-logo.tsx'];
+    }
+
+    protected function wireCrudAuthLayout(bool $force): void
+    {
+        $path = resource_path('js/layouts/auth-layout.tsx');
+        if (!$this->files->exists($path)) {
+            $this->results[] = ['Auth Layout', 'SKIPPED', 'resources/js/layouts/auth-layout.tsx not found'];
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (str_contains($content, 'CrudAuthLayout')) {
+            $this->results[] = ['Auth Layout', 'EXISTS', 'resources/js/layouts/auth-layout.tsx already uses CrudAuthLayout'];
+            return;
+        }
+
+        if (!$force && !str_contains($content, 'AuthLayoutTemplate')) {
+            $this->results[] = ['Auth Layout', 'SKIPPED', 'Custom auth-layout.tsx detected (use --force or render <CrudAuthLayout /> manually)'];
+            return;
+        }
+
+        $authLayout = <<<'TSX'
+import { CrudAuthLayout } from '@/components/crud/shell';
+import type { ReactNode } from 'react';
+
+export default function AuthLayout({
+    title = '',
+    description = '',
+    children,
+}: {
+    title?: string;
+    description?: string;
+    children: ReactNode;
+}) {
+    return (
+        <CrudAuthLayout title={title} description={description}>
+            {children}
+        </CrudAuthLayout>
+    );
+}
+TSX;
+
+        $this->files->put($path, $authLayout . "\n");
+        $this->results[] = ['Auth Layout', 'UPDATED', 'Wired dynamic CrudAuthLayout into resources/js/layouts/auth-layout.tsx'];
     }
 
     // ── Low-Level File Utilities ─────────────────────────────
