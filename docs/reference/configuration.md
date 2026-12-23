@@ -21,9 +21,10 @@ return [
     'default_export_format' => 'csv',      // 'csv' | 'xlsx' (overridable per controller)
     'bulk_actions_style'    => 'inline',   // 'inline' (default) | 'floating'
     'row_actions_style'  => 'inline',   // 'inline' (default) | 'dropdown'
-    'column_header_menu' => true,       // true (Asc/Desc/Hide menu) | false (1-click sort)
-    'sticky_actions'     => false,      // false (default) | true (pin Actions column right)
-    'toggle_style'       => 'checkbox', // 'checkbox' (default) | 'switch' (inline table toggles)
+    'column_header_menu'  => true,       // true (Asc/Desc/Hide menu) | false (1-click sort)
+    'sticky_actions'      => false,      // false (default) | true (pin Actions column right)
+    'pagination_position' => 'inline',   // 'inline' (below table, default) | 'sticky' (pinned to viewport bottom)
+    'toggle_style'        => 'checkbox', // 'checkbox' (default) | 'switch' (inline table toggles)
     'date_field_picker'  => true,       // true (shadcn Calendar DatePicker) | false (native date input)
 
     'breadcrumbs' => [

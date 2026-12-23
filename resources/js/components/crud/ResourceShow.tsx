@@ -531,11 +531,13 @@ export default function ResourceShow<
 
     const [pendingActionForm, setPendingActionForm] =
         useState<CustomActionConfig | null>(null);
+    const [actionFormOpen, setActionFormOpen] = useState(false);
     const [pendingOptionConfirm, setPendingOptionConfirm] = useState<{
         action: CustomActionConfig;
         value: string;
         optionLabel: string;
     } | null>(null);
+    const [optionConfirmOpen, setOptionConfirmOpen] = useState(false);
 
     const canEdit =
         actions.includes('edit') &&
@@ -676,9 +678,10 @@ export default function ResourceShow<
                                         }
                                         size="sm"
                                         className="cursor-pointer"
-                                        onClick={() =>
-                                            setPendingActionForm(action)
-                                        }
+                                        onClick={() => {
+                                            setPendingActionForm(action);
+                                            setActionFormOpen(true);
+                                        }}
                                     >
                                         {Icon && (
                                             <Icon
@@ -747,6 +750,9 @@ export default function ResourceShow<
                                                                         optionLabel:
                                                                             opt.label,
                                                                     },
+                                                                );
+                                                                setOptionConfirmOpen(
+                                                                    true,
                                                                 );
                                                             } else {
                                                                 executeCustomAction(
@@ -1066,10 +1072,8 @@ export default function ResourceShow<
 
             {pendingOptionConfirm && (
                 <ConfirmDialog
-                    open={true}
-                    onOpenChange={(open) => {
-                        if (!open) setPendingOptionConfirm(null);
-                    }}
+                    open={optionConfirmOpen}
+                    onOpenChange={setOptionConfirmOpen}
                     title={
                         pendingOptionConfirm.action.confirm?.title ??
                         `${pendingOptionConfirm.action.label}: ${pendingOptionConfirm.optionLabel}?`
@@ -1112,10 +1116,8 @@ export default function ResourceShow<
             )}
 
             <ActionFormDialog
-                open={Boolean(pendingActionForm)}
-                onOpenChange={(open) => {
-                    if (!open) setPendingActionForm(null);
-                }}
+                open={actionFormOpen}
+                onOpenChange={setActionFormOpen}
                 action={pendingActionForm}
                 targetId={record.id}
                 recordLabel={recordLabel}

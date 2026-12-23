@@ -23,6 +23,7 @@ export interface CrudDefaultsSettingsValues {
     row_actions_style: 'inline' | 'dropdown' | string;
     column_header_menu: boolean;
     sticky_actions: boolean;
+    pagination_position: 'inline' | 'sticky' | string;
     toggle_style: 'checkbox' | 'switch' | string;
     date_field_picker: boolean;
     toast_position: string;
@@ -294,6 +295,29 @@ export function CrudDefaultsSettingsPanel({
                                 label: 'Compact Dropdown (⋯)',
                                 description:
                                     'Single clean trigger menu ideal for dense multi-column tables.',
+                            },
+                        ]}
+                    />
+                </div>
+
+                <div className="space-y-2">
+                    <Label>Pagination Bar Position</Label>
+                    <ChoicePair
+                        ariaLabel="Pagination bar position"
+                        value={form.data.pagination_position}
+                        onChange={(v) => form.setData('pagination_position', v)}
+                        options={[
+                            {
+                                value: 'inline',
+                                label: 'Below Table (Default)',
+                                description:
+                                    'Renders directly underneath the data table rows.',
+                            },
+                            {
+                                value: 'sticky',
+                                label: 'Sticky Bottom Bar',
+                                description:
+                                    'Pins pagination to the bottom edge of the viewport while scrolling.',
                             },
                         ]}
                     />

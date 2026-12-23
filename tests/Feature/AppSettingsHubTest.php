@@ -203,9 +203,10 @@ it('applies 3-tier precedence for CRUD & Table defaults and Security delete conf
             'export_format'      => 'xlsx',
             'bulk_actions_style' => 'floating',
             'row_actions_style'  => 'dropdown',
-            'column_header_menu' => false,
-            'sticky_actions'     => true,
-            'toggle_style'       => 'switch',
+            'column_header_menu'  => false,
+            'sticky_actions'      => true,
+            'pagination_position' => 'sticky',
+            'toggle_style'        => 'switch',
             'date_field_picker'  => false,
             'toast_position'     => 'bottom-right',
             'toast_duration'     => 6000,
@@ -246,6 +247,7 @@ it('applies 3-tier precedence for CRUD & Table defaults and Security delete conf
         ->and($metaInherited['bulk_actions_style'])->toBe('floating')
         ->and($metaInherited['row_actions_style'])->toBe('dropdown')
         ->and($metaInherited['sticky_actions'])->toBeTrue()
+        ->and($metaInherited['pagination_position'])->toBe('sticky')
         ->and($metaInherited['toggle_style'])->toBe('switch')
         ->and($metaInherited['delete_confirm'])->toBe([
             'confirm_text' => 'CONFIRM',
@@ -257,9 +259,10 @@ it('applies 3-tier precedence for CRUD & Table defaults and Security delete conf
         'per_page'           => 50,
         'export_format'      => 'csv',
         'import'             => ['format' => 'csv'],
-        'bulk_actions_style' => 'inline',
-        'row_actions_style'  => 'inline',
-        'delete_confirm'     => ['confirm_text' => 'REMOVE'],
+        'bulk_actions_style'  => 'inline',
+        'row_actions_style'   => 'inline',
+        'pagination_position' => 'inline',
+        'delete_confirm'      => ['confirm_text' => 'REMOVE'],
     ]);
 
     $metaOverridden = $crud->buildMeta($overrideConfig, 'index');
@@ -268,6 +271,7 @@ it('applies 3-tier precedence for CRUD & Table defaults and Security delete conf
         ->and($metaOverridden['import_format'])->toBe('csv')
         ->and($metaOverridden['bulk_actions_style'])->toBe('inline')
         ->and($metaOverridden['row_actions_style'])->toBe('inline')
+        ->and($metaOverridden['pagination_position'])->toBe('inline')
         ->and($metaOverridden['delete_confirm'])->toBe(['confirm_text' => 'REMOVE']);
 
     // Reusable Password policy helper honors Security Settings

@@ -279,8 +279,20 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
     });
     const [pendingConfirm, setPendingConfirm] =
         useState<PendingConfirmState | null>(null);
+    const [confirmOpen, setConfirmOpen] = useState(false);
     const [pendingActionForm, setPendingActionForm] =
         useState<PendingActionFormState | null>(null);
+    const [actionFormOpen, setActionFormOpen] = useState(false);
+
+    const openConfirm = useCallback((cfg: PendingConfirmState) => {
+        setPendingConfirm(cfg);
+        setConfirmOpen(true);
+    }, []);
+
+    const openActionForm = useCallback((state: PendingActionFormState) => {
+        setPendingActionForm(state);
+        setActionFormOpen(true);
+    }, []);
 
     // Guard against empty PHP arrays (`[]`) serialized as JSON arrays (where `[].sort` is `Array.prototype.sort`)
     const currentFilters = useMemo<Record<string, string>>(() => {
@@ -324,6 +336,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
     const rowActionsStyle = meta.row_actions_style ?? 'inline';
     const columnHeaderMenu = meta.column_header_menu !== false;
     const stickyActions = Boolean(meta.sticky_actions);
+    const paginationPosition = meta.pagination_position ?? 'inline';
 
     const canCreate = actions.includes('create');
     const canShow = actions.includes('show');
@@ -696,7 +709,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 : `this ${singularName.toLowerCase()}`;
             const cfg = meta.delete_confirm;
 
-            setPendingConfirm({
+            openConfirm({
                 title:
                     cfg?.title ??
                     (softDeletes
@@ -724,7 +737,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                     }),
             });
         },
-        [effectiveBaseRoute, singularName, softDeletes, meta.delete_confirm],
+        [effectiveBaseRoute, singularName, softDeletes, meta.delete_confirm, openConfirm],
     );
 
     const openForceDeleteConfirm = useCallback(
@@ -735,7 +748,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 : `this ${singularName.toLowerCase()}`;
             const cfg = meta.delete_confirm;
 
-            setPendingConfirm({
+            openConfirm({
                 title: `Permanently delete ${targetDisplay}?`,
                 description:
                     'This action cannot be undone and will delete associated files.',
@@ -753,7 +766,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                     }),
             });
         },
-        [effectiveBaseRoute, singularName, meta.delete_confirm],
+        [effectiveBaseRoute, singularName, meta.delete_confirm, openConfirm],
     );
 
     const executeCustomAction = useCallback(
@@ -802,7 +815,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
             const itemId = item ? item.id : undefined;
 
             if (hasFields) {
-                setPendingActionForm({
+                openActionForm({
                     action,
                     targetId: itemId ?? null,
                     selectedIds: options?.selected,
@@ -823,7 +836,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
             const run = () => executeCustomAction(action, payload, itemId);
 
             if (action.confirm) {
-                setPendingConfirm({
+                openConfirm({
                     title: action.confirm.title ?? `${action.label}?`,
                     description:
                         action.confirm.description ??
@@ -849,7 +862,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
 
             run();
         },
-        [executeCustomAction],
+        [executeCustomAction, openActionForm, openConfirm],
     );
 
     const mutateInlineCell = useCallback(
@@ -2566,8 +2579,10 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
             <div
                 className={cn(
                     'flex flex-1 flex-col gap-4 p-4 sm:gap-6 sm:p-6',
+                    paginationPosition === 'sticky' && 'pb-0 sm:pb-0',
                     bulkActionsStyle === 'floating' &&
                         selectedIds.size > 0 &&
+                        paginationPosition !== 'sticky' &&
                         'pb-20',
                 )}
             >
@@ -2783,6 +2798,11 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                             selectedIds.has(item.id),
                         )}
                         variant={bulkActionsStyle}
+                        floatingBottomClass={
+                            paginationPosition === 'sticky'
+                                ? 'bottom-20 sm:bottom-16'
+                                : undefined
+                        }
                         resourceLabel={
                             selectedIds.size === 1
                                 ? singularName.toLowerCase()
@@ -2833,6 +2853,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                     columns={tableColumns}
                     storageKey={meta.route_prefix}
                     maxPerPage={meta.max_per_page}
+                    paginationPosition={paginationPosition}
                     loading={isNavigating}
                     emptyState={emptyStateNode}
                     isRowSelected={(item: any) => selectedIds.has(item.id)}
@@ -3005,13 +3026,11 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                     )}
                 </CrudDrawer>
             )}
-            {/* Controlled Confirmation Dialog (Row/Header/Dropdown/Tiered Delete) */}
+            {/* Controlled Confirmation Dialog (kept mounted so close animations play smoothly) */}
             {pendingConfirm && (
                 <ConfirmDialog
-                    open={true}
-                    onOpenChange={(open) => {
-                        if (!open) setPendingConfirm(null);
-                    }}
+                    open={confirmOpen}
+                    onOpenChange={setConfirmOpen}
                     title={pendingConfirm.title}
                     description={pendingConfirm.description}
                     confirmLabel={pendingConfirm.confirmLabel}
@@ -3023,12 +3042,10 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 />
             )}
 
-            {/* Controlled Action Form Modal (Header/Row/Bulk custom actions with fields) */}
+            {/* Controlled Action Form Modal (kept mounted so close animations play smoothly) */}
             <ActionFormDialog
-                open={Boolean(pendingActionForm)}
-                onOpenChange={(open) => {
-                    if (!open) setPendingActionForm(null);
-                }}
+                open={actionFormOpen}
+                onOpenChange={setActionFormOpen}
                 action={pendingActionForm?.action ?? null}
                 targetId={pendingActionForm?.targetId ?? null}
                 selectedIds={pendingActionForm?.selectedIds}

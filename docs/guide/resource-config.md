@@ -87,6 +87,7 @@ Show.layout = (page: any) => (
 | `row_actions_style` | `'inline'\|'dropdown'` | Row action layout (defaults to `config('crud.row_actions_style', 'inline')`; `'dropdown'` renders a compact `⋯` menu with submenus) |
 | `column_header_menu` | `bool` | Sortable column header `Asc` / `Desc` / `Hide` dropdown menu (default `true`; set `false` for 1-click toggle) |
 | `sticky_actions` | `bool` | Pin the trailing `Actions` column to the right edge on horizontal scroll (defaults to `config('crud.sticky_actions', false)`) |
+| `pagination_position` | `'inline'\|'sticky'` | Pagination footer placement: `'inline'` below the table (default) or `'sticky'` pinned to the viewport bottom (defaults to `config('crud.pagination_position', 'inline')` / App Settings) |
 | `toggle_style` | `'checkbox'\|'switch'` | Inline `toggle` column control style (defaults to `config('crud.toggle_style', 'checkbox')`; `'switch'` renders compact `<CrudSwitch />`) |
 | `date_field_picker` | `bool` | Render shadcn Calendar `<DatePicker />` for `date` form fields (defaults to `config('crud.date_field_picker', true)`) |
 | `delete_confirm` | `array\|null` | Optional tiered confirmation for single delete (`field`, `confirm_text`, `warning`, `title`, `description`, `confirm_label`) |
@@ -110,7 +111,7 @@ Show.layout = (page: any) => (
 
 - **Identity & Titles:** `resource_name`, `resource_plural`, `title`, `record_title`, `description`, `show_description`, `route_prefix`, `base_route`
 - **Resolved Routes (`meta.routes`):** `index`, `create`, `store`, `update`, `export`, `import`, `import_sample`, `bulk_destroy`, `bulk_restore`, `bulk_force_destroy`, `action_base`, `chunk_upload`
-- **Layout & UX:** `breadcrumbs`, `form_mode`, `form_columns`, `form_sections`, `soft_deletes`, `soft_delete_abilities`, `searchable`, `default_sort`, `default_direction`, `max_per_page`, `row_selection`, `bulk_actions_style`, `row_actions_style`, `column_header_menu`, `sticky_actions`, `toggle_style`, `date_field_picker`, `delete_confirm`, `bulk_force_delete_confirm`, `per_page`, `default_separator`
+- **Layout & UX:** `breadcrumbs`, `form_mode`, `form_columns`, `form_sections`, `soft_deletes`, `soft_delete_abilities`, `searchable`, `default_sort`, `default_direction`, `max_per_page`, `row_selection`, `bulk_actions_style`, `row_actions_style`, `column_header_menu`, `sticky_actions`, `pagination_position`, `toggle_style`, `date_field_picker`, `delete_confirm`, `bulk_force_delete_confirm`, `per_page`, `default_separator`
 - **Permissions & Schema:** Policy-filtered `actions`, `custom_actions`, `columns`, `filters`, plus `import_format_url`, `import_accept`, `import_max_size_mb`, `import_chunked`, and `import_mode`
 
 ---

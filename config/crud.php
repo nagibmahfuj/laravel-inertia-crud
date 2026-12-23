@@ -42,12 +42,13 @@ return [
     |  - 'date_field_picker'  — true (shadcn Calendar DatePicker) | false (native date input)
     |
     */
-    'bulk_actions_style' => 'inline',
-    'row_actions_style'  => 'inline',
-    'column_header_menu' => true,
-    'sticky_actions'     => false,
-    'toggle_style'       => 'checkbox',
-    'date_field_picker'  => true,
+    'bulk_actions_style'  => 'inline',
+    'row_actions_style'   => 'inline',
+    'column_header_menu'  => true,
+    'sticky_actions'      => false,
+    'pagination_position' => 'inline', // 'inline' (below table, default) | 'sticky' (pinned to viewport bottom)
+    'toggle_style'        => 'checkbox',
+    'date_field_picker'   => true,
 
     /*
     |--------------------------------------------------------------------------

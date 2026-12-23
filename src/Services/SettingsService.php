@@ -74,6 +74,8 @@ class SettingsService
 
     public const ROW_ACTION_STYLES = ['inline', 'dropdown'];
 
+    public const PAGINATION_POSITIONS = ['inline', 'sticky'];
+
     public const TOGGLE_STYLES = ['checkbox', 'switch'];
 
     public const TOAST_POSITIONS = [
@@ -946,9 +948,10 @@ class SettingsService
                 'exportFormat'     => (string) $crudDefaults['export_format'],
                 'bulkActionsStyle' => (string) $crudDefaults['bulk_actions_style'],
                 'rowActionsStyle'  => (string) $crudDefaults['row_actions_style'],
-                'columnHeaderMenu' => (bool) $crudDefaults['column_header_menu'],
-                'stickyActions'    => (bool) $crudDefaults['sticky_actions'],
-                'toggleStyle'      => (string) $crudDefaults['toggle_style'],
+                'columnHeaderMenu'   => (bool) $crudDefaults['column_header_menu'],
+                'stickyActions'      => (bool) $crudDefaults['sticky_actions'],
+                'paginationPosition' => (string) $crudDefaults['pagination_position'],
+                'toggleStyle'        => (string) $crudDefaults['toggle_style'],
                 'dateFieldPicker'  => (bool) $crudDefaults['date_field_picker'],
                 'toastPosition'    => (string) $crudDefaults['toast_position'],
                 'toastDuration'    => (int) $crudDefaults['toast_duration'],
@@ -1051,9 +1054,10 @@ class SettingsService
                 'export_format'      => (string) config('crud.default_export_format', 'csv'),
                 'bulk_actions_style' => (string) config('crud.bulk_actions_style', 'inline'),
                 'row_actions_style'  => (string) config('crud.row_actions_style', 'inline'),
-                'column_header_menu' => (bool) config('crud.column_header_menu', true),
-                'sticky_actions'     => (bool) config('crud.sticky_actions', false),
-                'toggle_style'       => (string) config('crud.toggle_style', 'checkbox'),
+                'column_header_menu'  => (bool) config('crud.column_header_menu', true),
+                'sticky_actions'      => (bool) config('crud.sticky_actions', false),
+                'pagination_position' => (string) config('crud.pagination_position', 'inline'),
+                'toggle_style'        => (string) config('crud.toggle_style', 'checkbox'),
                 'date_field_picker'  => (bool) config('crud.date_field_picker', true),
                 'toast_position'     => 'top-center',
                 'toast_duration'     => 4000,
@@ -1196,9 +1200,10 @@ class SettingsService
                     'export_format'      => $pick($values['export_format'] ?? null, self::IMPORT_EXPORT_FORMATS, 'csv'),
                     'bulk_actions_style' => $pick($values['bulk_actions_style'] ?? null, self::BULK_ACTION_STYLES, 'inline'),
                     'row_actions_style'  => $pick($values['row_actions_style'] ?? null, self::ROW_ACTION_STYLES, 'inline'),
-                    'column_header_menu' => $bool($values['column_header_menu'] ?? true, true),
-                    'sticky_actions'     => $bool($values['sticky_actions'] ?? false, false),
-                    'toggle_style'       => $pick($values['toggle_style'] ?? null, self::TOGGLE_STYLES, 'checkbox'),
+                    'column_header_menu'  => $bool($values['column_header_menu'] ?? true, true),
+                    'sticky_actions'      => $bool($values['sticky_actions'] ?? false, false),
+                    'pagination_position' => $pick($values['pagination_position'] ?? null, self::PAGINATION_POSITIONS, 'inline'),
+                    'toggle_style'        => $pick($values['toggle_style'] ?? null, self::TOGGLE_STYLES, 'checkbox'),
                     'date_field_picker'  => $bool($values['date_field_picker'] ?? true, true),
                     'toast_position'     => $pick($values['toast_position'] ?? null, self::TOAST_POSITIONS, 'top-center'),
                     'toast_duration'     => $clampInt($values['toast_duration'] ?? null, 1500, 15000, 4000),

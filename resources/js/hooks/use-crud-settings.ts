@@ -50,6 +50,7 @@ export interface CrudDefaultsSettings {
     rowActionsStyle: 'inline' | 'dropdown' | string;
     columnHeaderMenu: boolean;
     stickyActions: boolean;
+    paginationPosition: 'inline' | 'sticky' | string;
     toggleStyle: 'checkbox' | 'switch' | string;
     dateFieldPicker: boolean;
     toastPosition:
@@ -164,6 +165,7 @@ const DEFAULT_CRUD_SETTINGS: CrudSettingsSharedProp = {
         rowActionsStyle: 'inline',
         columnHeaderMenu: true,
         stickyActions: false,
+        paginationPosition: 'inline',
         toggleStyle: 'checkbox',
         dateFieldPicker: true,
         toastPosition: 'top-center',

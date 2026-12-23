@@ -60,7 +60,34 @@ export function ActionFormDialog({
     onSuccess,
 }: ActionFormDialogProps) {
     const idPrefix = useId();
-    const fields = useMemo(() => action?.fields ?? [], [action?.fields]);
+    // Retain last non-null action payload during close so Radix Dialog plays
+    // its smooth exit animation instead of unmounting instantly.
+    const [retained, setRetained] = useState<{
+        action: CustomActionConfig;
+        targetId?: string | number | null;
+        selectedIds?: (string | number)[];
+        recordLabel?: string | null;
+    } | null>(
+        action
+            ? { action, targetId, selectedIds, recordLabel }
+            : null,
+    );
+
+    useEffect(() => {
+        if (action) {
+            setRetained({ action, targetId, selectedIds, recordLabel });
+        }
+    }, [action, targetId, selectedIds, recordLabel]);
+
+    const activeAction = action ?? retained?.action ?? null;
+    const activeTargetId = action ? targetId : retained?.targetId;
+    const activeSelectedIds = action ? selectedIds : retained?.selectedIds;
+    const activeRecordLabel = action ? recordLabel : retained?.recordLabel;
+
+    const fields = useMemo(
+        () => activeAction?.fields ?? [],
+        [activeAction?.fields],
+    );
     const [uploadingKeys, setUploadingKeys] = useState<Set<string>>(
         () => new Set(),
     );
@@ -70,19 +97,27 @@ export function ActionFormDialog({
 
     // Re-initialize form defaults whenever the modal opens for an action
     useEffect(() => {
-        if (!open || !action) return;
+        if (!open || !activeAction) return;
 
         const nextData = buildInitialFieldData(fields);
-        if (action.scope === 'row' && targetId !== undefined && targetId !== null) {
-            nextData.id = targetId;
-        } else if (action.scope === 'bulk' && selectedIds && selectedIds.length > 0) {
-            nextData.ids = selectedIds;
+        if (
+            activeAction.scope === 'row' &&
+            activeTargetId !== undefined &&
+            activeTargetId !== null
+        ) {
+            nextData.id = activeTargetId;
+        } else if (
+            activeAction.scope === 'bulk' &&
+            activeSelectedIds &&
+            activeSelectedIds.length > 0
+        ) {
+            nextData.ids = activeSelectedIds;
         }
 
         setData(nextData);
         clearErrors();
         setUploadingKeys(new Set());
-    }, [open, action?.key, targetId, selectedIds?.length]);
+    }, [open, activeAction?.key, activeTargetId, activeSelectedIds?.length]);
 
     const handleUploadingChange = useCallback(
         (key: string, isUploading: boolean) => {
@@ -96,25 +131,27 @@ export function ActionFormDialog({
         [],
     );
 
-    if (!action) return null;
+    if (!activeAction) return null;
 
     const isUploading = uploadingKeys.size > 0;
     const isTwoCol =
-        action.modal_columns === 2 || fields.some((f) => f.col_span === 2);
+        activeAction.modal_columns === 2 || fields.some((f) => f.col_span === 2);
 
     const resolvedUrl =
-        targetId !== undefined && targetId !== null
-            ? action.url.replace('{id}', String(targetId))
-            : action.url;
+        activeTargetId !== undefined && activeTargetId !== null
+            ? activeAction.url.replace('{id}', String(activeTargetId))
+            : activeAction.url;
 
     const modalTitle =
-        action.modal_title ??
-        (recordLabel ? `${action.label} — ${recordLabel}` : action.label);
+        activeAction.modal_title ??
+        (activeRecordLabel
+            ? `${activeAction.label} — ${activeRecordLabel}`
+            : activeAction.label);
     const modalDescription =
-        action.modal_description ??
-        (action.scope === 'bulk' && selectedIds?.length
-            ? `Complete the fields below to run "${action.label}" on ${selectedIds.length} selected ${selectedIds.length === 1 ? 'record' : 'records'}.`
-            : `Complete the fields below and submit to run "${action.label}".`);
+        activeAction.modal_description ??
+        (activeAction.scope === 'bulk' && activeSelectedIds?.length
+            ? `Complete the fields below to run "${activeAction.label}" on ${activeSelectedIds.length} selected ${activeSelectedIds.length === 1 ? 'record' : 'records'}.`
+            : `Complete the fields below and submit to run "${activeAction.label}".`);
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -130,7 +167,7 @@ export function ActionFormDialog({
             },
         };
 
-        const method = action.method ?? 'post';
+        const method = activeAction.method ?? 'post';
         if (method === 'put') {
             put(resolvedUrl, options);
         } else if (method === 'patch') {
@@ -160,11 +197,11 @@ export function ActionFormDialog({
                 <DialogHeader>
                     <div className="flex flex-wrap items-center gap-2">
                         <DialogTitle>{modalTitle}</DialogTitle>
-                        {action.scope === 'bulk' &&
-                            selectedIds &&
-                            selectedIds.length > 0 && (
+                        {activeAction.scope === 'bulk' &&
+                            activeSelectedIds &&
+                            activeSelectedIds.length > 0 && (
                                 <Badge variant="secondary" className="tabular-nums">
-                                    {selectedIds.length} selected
+                                    {activeSelectedIds.length} selected
                                 </Badge>
                             )}
                     </div>
@@ -191,7 +228,7 @@ export function ActionFormDialog({
                             >
                                 <FormField
                                     field={field}
-                                    idPrefix={`${idPrefix}-${action.key}`}
+                                    idPrefix={`${idPrefix}-${activeAction.key}`}
                                     value={data[field.key]}
                                     error={errors[field.key]}
                                     errors={errors}
@@ -217,7 +254,7 @@ export function ActionFormDialog({
                         <Button
                             type="submit"
                             variant={
-                                action.variant === 'destructive'
+                                activeAction.variant === 'destructive'
                                     ? 'destructive'
                                     : 'default'
                             }
@@ -234,7 +271,7 @@ export function ActionFormDialog({
                                 ? 'Uploading…'
                                 : processing
                                   ? 'Submitting…'
-                                  : (action.submit_label ?? action.label)}
+                                  : (activeAction.submit_label ?? activeAction.label)}
                         </Button>
                     </DialogFooter>
                 </form>

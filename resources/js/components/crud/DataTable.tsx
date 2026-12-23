@@ -87,6 +87,8 @@ interface DataTableProps<T> {
     getRowKey?: (item: T, index: number) => string | number;
     rowClassName?: (item: T) => string | undefined;
     isRowSelected?: (item: T) => boolean;
+    /** Pagination bar placement: `'inline'` (below table, default) or `'sticky'` (pinned to viewport bottom). */
+    paginationPosition?: 'inline' | 'sticky';
     // Retained optional props for backward compatibility with older host callers
     onSearch?: (query: string) => void;
     onPageChange?: (page: number) => void;
@@ -155,6 +157,7 @@ export function DataTable<T>({
     getRowKey,
     rowClassName,
     isRowSelected,
+    paginationPosition = 'inline',
 }: DataTableProps<T>) {
     const tableWrapperRef = useRef<HTMLDivElement>(null);
     const headerCellRefs = useRef<(HTMLTableCellElement | null)[]>([]);
@@ -447,7 +450,7 @@ export function DataTable<T>({
                 'sticky bg-background',
                 isHeader
                     ? 'z-20'
-                    : 'z-10 transition-colors group-hover/row:bg-[color-mix(in_oklab,var(--background)_55%,var(--muted))] group-data-[state=selected]/row:bg-muted group-data-[state=selected]/row:group-hover/row:bg-muted',
+                    : 'z-10 transition-colors group-hover/row:bg-[color-mix(in_oklab,var(--background)_55%,var(--muted))] group-has-aria-expanded/row:bg-[color-mix(in_oklab,var(--background)_55%,var(--muted))] group-has-[[data-state=open]]/row:bg-[color-mix(in_oklab,var(--background)_55%,var(--muted))] group-data-[state=selected]/row:bg-muted group-data-[state=selected]/row:group-hover/row:bg-muted group-data-[state=selected]/row:group-has-aria-expanded/row:bg-muted group-data-[state=selected]/row:group-has-[[data-state=open]]/row:bg-muted',
                 isLastLeft &&
                     'shadow-[inset_-1px_0_0_var(--border),6px_0_10px_-6px_rgb(0_0_0_/_0.14)] dark:shadow-[inset_-1px_0_0_var(--border),6px_0_12px_-6px_rgb(0_0_0_/_0.5)]',
                 isFirstRight &&
@@ -456,8 +459,15 @@ export function DataTable<T>({
         };
     };
 
+    const isStickyPagination = paginationPosition === 'sticky';
+
     return (
-        <div className="flex flex-col gap-4 max-sm:has-[div[role='toolbar']]:mb-16">
+        <div
+            className={cn(
+                'flex flex-col gap-4 max-sm:has-[div[role="toolbar"]]:mb-16',
+                isStickyPagination && 'flex-1',
+            )}
+        >
             {(filters || hideableColumns.length > 0) && (
                 <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0 flex-1">{filters}</div>
@@ -609,7 +619,7 @@ export function DataTable<T>({
                                             selected ? 'selected' : undefined
                                         }
                                         className={cn(
-                                            'group/row hover:bg-[color-mix(in_oklab,var(--background)_55%,var(--muted))] data-[state=selected]:bg-muted data-[state=selected]:hover:bg-muted',
+                                            'group/row hover:bg-[color-mix(in_oklab,var(--background)_55%,var(--muted))] has-aria-expanded:bg-[color-mix(in_oklab,var(--background)_55%,var(--muted))] has-[[data-state=open]]:bg-[color-mix(in_oklab,var(--background)_55%,var(--muted))] data-[state=selected]:bg-muted data-[state=selected]:hover:bg-muted data-[state=selected]:has-aria-expanded:bg-muted data-[state=selected]:has-[[data-state=open]]:bg-muted',
                                             rowClassName?.(item),
                                         )}
                                     >
@@ -688,7 +698,14 @@ export function DataTable<T>({
                 </Table>
             </div>
 
-            <div className="flex flex-col items-center justify-between gap-3 px-1 sm:flex-row">
+            <div
+                className={cn(
+                    'flex flex-col items-center justify-between gap-3 sm:flex-row',
+                    isStickyPagination
+                        ? 'border-border bg-background sticky bottom-0 z-20 mt-auto -mx-4 border-t px-4 py-3 sm:-mx-6 sm:px-6'
+                        : 'px-1',
+                )}
+            >
                 <div className="text-muted-foreground text-sm tabular-nums">
                     {pagination.total > 0 ? (
                         <>

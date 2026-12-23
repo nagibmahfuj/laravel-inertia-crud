@@ -41,6 +41,7 @@ class CrudGenerateCommand extends Command
         {--header-menu= : Sortable column header Asc/Desc/Hide dropdown menu (true or false)}
         {--sticky-column= : Column key to pin on the left during horizontal scroll}
         {--sticky-actions : Pin the trailing Actions column on the right edge}
+        {--pagination-position= : Pagination bar placement (inline or sticky)}
         {--delete-confirm= : Tiered delete confirmation (literal like DELETE or field:email)}
         {--stats : Scaffold a starter KPI stats row}
         {--with-filters : Auto-generate starter filters from detected column types}
@@ -839,6 +840,7 @@ class CrudGenerateCommand extends Command
             $curRowStyle   = (string) ($config['row_actions_style'] ?? config('crud.row_actions_style', 'inline'));
             $curHeaderMenu = (bool) ($config['column_header_menu'] ?? config('crud.column_header_menu', true));
             $curStickyAct  = (bool) ($config['sticky_actions'] ?? config('crud.sticky_actions', false));
+            $curPagPos     = (string) ($config['pagination_position'] ?? config('crud.pagination_position', 'inline'));
             $curPerPage    = (int) ($config['per_page'] ?? 15);
             $curLeftSticky = collect($config['columns'] ?? [])->firstWhere('sticky', 'left')['key'] ?? '__none__';
 
@@ -925,6 +927,23 @@ class CrudGenerateCommand extends Command
                     $updates['sticky_actions'] = $newStickyAct;
                 }
                 $diffRows[] = ['sticky_actions', $curStickyAct ? 'true' : 'false', $newStickyAct ? 'true' : 'false'];
+            }
+
+            $newPagPos = (string) select(
+                label: 'Pagination bar position',
+                options: [
+                    'inline' => 'Below table (default)',
+                    'sticky' => 'Sticky bottom bar (pinned to viewport bottom)',
+                ],
+                default: $curPagPos,
+            );
+            if ($newPagPos !== $curPagPos) {
+                if ($newPagPos === 'inline' && config('crud.pagination_position', 'inline') === 'inline') {
+                    $removals[] = 'pagination_position';
+                } else {
+                    $updates['pagination_position'] = $newPagPos;
+                }
+                $diffRows[] = ['pagination_position', $curPagPos, $newPagPos];
             }
 
             $newPerPage = (int) text(label: 'Default rows per page', default: (string) $curPerPage);
@@ -1268,6 +1287,15 @@ class CrudGenerateCommand extends Command
             default: (bool) config('crud.sticky_actions', false),
         );
 
+        $paginationPosition = (string) select(
+            label: 'Pagination bar position',
+            options: [
+                'inline' => 'Below table (default)',
+                'sticky' => 'Sticky bottom bar (pinned to viewport bottom)',
+            ],
+            default: (string) config('crud.pagination_position', 'inline'),
+        );
+
         $perPage = (int) text(
             label: 'Default rows per page',
             default: '15',
@@ -1307,6 +1335,7 @@ class CrudGenerateCommand extends Command
             'column_header_menu'        => $columnHeaderMenu,
             'sticky_column'             => $stickyLeftColumn,
             'sticky_actions'            => $stickyActions,
+            'pagination_position'       => $paginationPosition,
             'delete_confirm'            => $deleteConfirm,
             'bulk_force_delete_confirm' => in_array('disable_bulk_force_keyword', $selectedExtras, true) ? false : null,
             'with_stats'                => in_array('stats', $selectedExtras, true),
@@ -1544,6 +1573,16 @@ class CrudGenerateCommand extends Command
         if ($this->option('sticky-actions')) {
             $updates['sticky_actions'] = true;
         }
+        if ($this->option('pagination-position') !== null) {
+            $pos = strtolower(trim((string) $this->option('pagination-position')));
+            if (in_array($pos, ['inline', 'sticky'], true)) {
+                if ($pos === 'inline' && config('crud.pagination_position', 'inline') === 'inline') {
+                    $removals[] = 'pagination_position';
+                } else {
+                    $updates['pagination_position'] = $pos;
+                }
+            }
+        }
         if ($this->option('sticky-column') !== null) {
             $col = trim((string) $this->option('sticky-column'));
             $stickyUpdate = [
@@ -1771,6 +1810,7 @@ class CrudGenerateCommand extends Command
             'column_header_menu'        => $this->option('header-menu') !== null ? $this->parseBoolOption($this->option('header-menu')) : (bool) config('crud.column_header_menu', true),
             'sticky_column'             => $this->option('sticky-column') ? trim((string) $this->option('sticky-column')) : null,
             'sticky_actions'            => (bool) $this->option('sticky-actions'),
+            'pagination_position'       => strtolower((string) $this->option('pagination-position')) === 'sticky' ? 'sticky' : (string) config('crud.pagination_position', 'inline'),
             'delete_confirm'            => $this->option('delete-confirm') !== null ? $this->parseDeleteConfirmOption((string) $this->option('delete-confirm')) : null,
             'bulk_force_delete_confirm' => null,
             'with_stats'                => (bool) $this->option('stats'),
@@ -2055,6 +2095,9 @@ class CrudGenerateCommand extends Command
         }
         if (!empty($features['sticky_actions'])) {
             $lines[] = "            'sticky_actions'     => true,";
+        }
+        if (($features['pagination_position'] ?? 'inline') === 'sticky') {
+            $lines[] = "            'pagination_position' => 'sticky',";
         }
         if (!empty($features['form_mode']) && $features['form_mode'] !== 'page') {
             $lines[] = "            'form_mode'          => '{$features['form_mode']}',";

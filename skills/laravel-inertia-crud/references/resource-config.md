@@ -27,6 +27,7 @@
 | `row_actions_style` | `'inline'\|'dropdown'` | Row actions layout (default `'inline'` in `config/crud.php`; `'dropdown'` = `⋯` menu) |
 | `column_header_menu` | `bool` | Sortable header `Asc`/`Desc`/`Hide` dropdown (default `true`) |
 | `sticky_actions` | `bool` | Pin `Actions` column on right edge (default `false`) |
+| `pagination_position` | `'inline'\|'sticky'` | Pagination footer placement: `'inline'` below table (default) or `'sticky'` pinned to viewport bottom |
 | `toggle_style` | `'checkbox'\|'switch'` | Inline table `toggle` column control style (default `'checkbox'` in `config/crud.php`) |
 | `date_field_picker` | `bool` | Render Calendar `<DatePicker />` for `date` fields (default `true`; `false` uses native `<input type="date">`) |
 | `delete_confirm` | `array\|null` | Optional tiered delete confirm (`field`, `confirm_text`, `warning`) |

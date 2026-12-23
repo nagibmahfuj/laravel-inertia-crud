@@ -21,6 +21,7 @@ export interface BulkActionsProps {
     selectedCount: number;
     selectedItems?: Record<string, unknown>[];
     variant?: 'inline' | 'floating';
+    floatingBottomClass?: string;
     resourceLabel?: string;
     softDeletes?: boolean;
     onClear?: () => void;
@@ -47,6 +48,7 @@ export function BulkActions({
     selectedCount,
     selectedItems,
     variant = 'inline',
+    floatingBottomClass,
     resourceLabel,
     softDeletes = false,
     onClear,
@@ -62,6 +64,7 @@ export function BulkActions({
 }: BulkActionsProps) {
     const [pendingConfirm, setPendingConfirm] =
         useState<PendingBulkConfirm | null>(null);
+    const [confirmOpen, setConfirmOpen] = useState(false);
 
     // Interruptible enter/exit lifecycle: retain last non-zero count during exit
     // so the badge never flashes "0 selected" while gliding out.
@@ -114,7 +117,7 @@ export function BulkActions({
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, [selectedCount, onClear]);
 
-    if (!mounted && !pendingConfirm) return null;
+    if (!mounted && !confirmOpen && !pendingConfirm) return null;
 
     const shownCount = isActive ? selectedCount : displayCount;
     const recordNoun =
@@ -366,6 +369,7 @@ export function BulkActions({
                                                         action,
                                                         option: opt,
                                                     });
+                                                    setConfirmOpen(true);
                                                 } else {
                                                     onCustomAction?.(action, {
                                                         value: opt.value,
@@ -457,7 +461,12 @@ export function BulkActions({
         <>
             {mounted &&
                 (isFloating ? (
-                    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+                    <div
+                        className={cn(
+                            'pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4',
+                            floatingBottomClass ?? 'bottom-4',
+                        )}
+                    >
                         {toolbarContent}
                     </div>
                 ) : (
@@ -466,10 +475,8 @@ export function BulkActions({
 
             {pendingConfirm && (
                 <ConfirmDialog
-                    open={true}
-                    onOpenChange={(open) => {
-                        if (!open) setPendingConfirm(null);
-                    }}
+                    open={confirmOpen}
+                    onOpenChange={setConfirmOpen}
                     title={
                         pendingConfirm.action.confirm?.title ??
                         `${pendingConfirm.action.label}${pendingConfirm.option ? `: ${pendingConfirm.option.label}` : ''} (${shownCount} selected)?`

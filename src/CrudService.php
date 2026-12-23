@@ -891,10 +891,14 @@ class CrudService
         $columnHeaderMenu  = (bool) ($appSettings
             ? $appSettings->resolveCrudDefault('column_header_menu', $config, config('crud.column_header_menu', true))
             : ($config['column_header_menu'] ?? config('crud.column_header_menu', true)));
-        $stickyActions     = (bool) ($appSettings
+        $stickyActions      = (bool) ($appSettings
             ? $appSettings->resolveCrudDefault('sticky_actions', $config, config('crud.sticky_actions', false))
             : ($config['sticky_actions'] ?? config('crud.sticky_actions', false)));
-        $toggleStyle       = $toggleRaw === 'switch' ? 'switch' : 'checkbox';
+        $paginationRaw      = $appSettings
+            ? $appSettings->resolveCrudDefault('pagination_position', $config, config('crud.pagination_position', 'inline'))
+            : ($config['pagination_position'] ?? config('crud.pagination_position', 'inline'));
+        $paginationPosition = $paginationRaw === 'sticky' ? 'sticky' : 'inline';
+        $toggleStyle        = $toggleRaw === 'switch' ? 'switch' : 'checkbox';
         $dateFieldPicker   = (bool) ($appSettings
             ? $appSettings->resolveCrudDefault('date_field_picker', $config, config('crud.date_field_picker', true))
             : ($config['date_field_picker'] ?? config('crud.date_field_picker', true)));
@@ -939,6 +943,7 @@ class CrudService
             'row_actions_style'         => $rowActionsStyle,
             'column_header_menu'        => $columnHeaderMenu,
             'sticky_actions'            => $stickyActions,
+            'pagination_position'       => $paginationPosition,
             'toggle_style'              => $toggleStyle,
             'date_field_picker'         => $dateFieldPicker,
             'export_format'             => $exportFormat,

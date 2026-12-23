@@ -303,6 +303,7 @@ export interface ResourceMeta {
     row_actions_style?: 'inline' | 'dropdown';
     column_header_menu?: boolean;
     sticky_actions?: boolean;
+    pagination_position?: 'inline' | 'sticky';
     toggle_style?: 'checkbox' | 'switch';
     date_field_picker?: boolean;
     delete_confirm?: ConfirmConfig | null;
