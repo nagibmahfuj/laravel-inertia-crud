@@ -88,7 +88,7 @@ export function CrudAppLogo({
         return (
             <div
                 className={cn(
-                    'bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 shrink-0 items-center justify-center rounded-md text-xs font-bold',
+                    'bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 shrink-0 items-center justify-center rounded-md text-xs font-bold [&_svg]:!text-sidebar-primary-foreground',
                     className,
                 )}
             >
@@ -125,7 +125,7 @@ export function CrudAppLogo({
                     />
                 </div>
             ) : (
-                <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 shrink-0 items-center justify-center rounded-md text-xs font-bold">
+                <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 shrink-0 items-center justify-center rounded-md text-xs font-bold [&_svg]:!text-sidebar-primary-foreground">
                     {fallbackIcon ?? name.slice(0, 2).toUpperCase()}
                 </div>
             )}

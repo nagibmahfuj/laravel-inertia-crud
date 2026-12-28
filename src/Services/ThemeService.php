@@ -1068,23 +1068,35 @@ class ThemeService
             $lightAccent = self::ACCENT_TOKENS[$accentKey]['light'];
             $darkAccent  = self::ACCENT_TOKENS[$accentKey]['dark'];
 
-            $rootRules['--primary']            = $lightAccent['primary'];
-            $rootRules['--primary-foreground'] = $lightAccent['foreground'];
-            $rootRules['--ring']               = $lightAccent['primary'];
+            $rootRules['--primary']                    = $lightAccent['primary'];
+            $rootRules['--primary-foreground']         = $lightAccent['foreground'];
+            $rootRules['--ring']                       = $lightAccent['primary'];
+            $rootRules['--sidebar-primary']            = $lightAccent['primary'];
+            $rootRules['--sidebar-primary-foreground'] = $lightAccent['foreground'];
+            $rootRules['--sidebar-ring']               = $lightAccent['primary'];
 
-            $darkRules['--primary']            = $darkAccent['primary'];
-            $darkRules['--primary-foreground'] = $darkAccent['foreground'];
-            $darkRules['--ring']               = $darkAccent['primary'];
+            $darkRules['--primary']                    = $darkAccent['primary'];
+            $darkRules['--primary-foreground']         = $darkAccent['foreground'];
+            $darkRules['--ring']                       = $darkAccent['primary'];
+            $darkRules['--sidebar-primary']            = $darkAccent['primary'];
+            $darkRules['--sidebar-primary-foreground'] = $darkAccent['foreground'];
+            $darkRules['--sidebar-ring']               = $darkAccent['primary'];
         } elseif ($accentKey !== 'default' && self::isHexColor($accentKey)) {
             $fg = self::contrastingForegroundForHex($accentKey);
 
-            $rootRules['--primary']            = $accentKey;
-            $rootRules['--primary-foreground'] = $fg;
-            $rootRules['--ring']               = $accentKey;
+            $rootRules['--primary']                    = $accentKey;
+            $rootRules['--primary-foreground']         = $fg;
+            $rootRules['--ring']                       = $accentKey;
+            $rootRules['--sidebar-primary']            = $accentKey;
+            $rootRules['--sidebar-primary-foreground'] = $fg;
+            $rootRules['--sidebar-ring']               = $accentKey;
 
-            $darkRules['--primary']            = $accentKey;
-            $darkRules['--primary-foreground'] = $fg;
-            $darkRules['--ring']               = $accentKey;
+            $darkRules['--primary']                    = $accentKey;
+            $darkRules['--primary-foreground']         = $fg;
+            $darkRules['--ring']                       = $accentKey;
+            $darkRules['--sidebar-primary']            = $accentKey;
+            $darkRules['--sidebar-primary-foreground'] = $fg;
+            $darkRules['--sidebar-ring']               = $accentKey;
         }
 
         // 3. Border Radius (explicit unit '0px' so calc(var(--radius) - 2px) stays valid + full Tailwind v4 --radius-xs..3xl scale)
@@ -1187,19 +1199,35 @@ class ThemeService
         if ($menuColor === 'inverted' || $menuColor === 'inverted-translucent') {
             $menuSelLight = ':root [data-slot="dropdown-menu-content"],:root [data-slot="dropdown-menu-sub-content"],:root [data-slot="popover-content"],:root [data-slot="select-content"]';
             $menuSelDark  = '.dark [data-slot="dropdown-menu-content"],.dark [data-slot="dropdown-menu-sub-content"],.dark [data-slot="popover-content"],.dark [data-slot="select-content"]';
-            $cssLines[]   = "{$menuSelLight} { --popover: oklch(0.175 0.014 260); --color-popover: oklch(0.175 0.014 260); --popover-foreground: oklch(0.965 0.004 260); --color-popover-foreground: oklch(0.965 0.004 260); --accent: oklch(0.26 0.018 260); --color-accent: oklch(0.26 0.018 260); --accent-foreground: oklch(0.985 0 0); --color-accent-foreground: oklch(0.985 0 0); --muted: oklch(0.24 0.016 260); --color-muted: oklch(0.24 0.016 260); --muted-foreground: oklch(0.74 0.014 260); --color-muted-foreground: oklch(0.74 0.014 260); --border: oklch(0.29 0.018 260); --color-border: oklch(0.29 0.018 260); background-color: var(--popover); color: var(--popover-foreground); border-color: var(--border); }";
-            $cssLines[]   = "{$menuSelDark} { --popover: oklch(0.985 0.002 260); --color-popover: oklch(0.985 0.002 260); --popover-foreground: oklch(0.16 0.014 260); --color-popover-foreground: oklch(0.16 0.014 260); --accent: oklch(0.93 0.006 260); --color-accent: oklch(0.93 0.006 260); --accent-foreground: oklch(0.16 0.014 260); --color-accent-foreground: oklch(0.16 0.014 260); --muted: oklch(0.94 0.005 260); --color-muted: oklch(0.94 0.005 260); --muted-foreground: oklch(0.45 0.014 260); --color-muted-foreground: oklch(0.45 0.014 260); --border: oklch(0.88 0.008 260); --color-border: oklch(0.88 0.008 260); background-color: var(--popover); color: var(--popover-foreground); border-color: var(--border); }";
+            $cssLines[]   = "{$menuSelLight} { --popover: oklch(0.175 0.014 260); --color-popover: oklch(0.175 0.014 260); --popover-foreground: oklch(0.965 0.004 260); --color-popover-foreground: oklch(0.965 0.004 260); --foreground: oklch(0.965 0.004 260); --color-foreground: oklch(0.965 0.004 260); --accent: oklch(0.26 0.018 260); --color-accent: oklch(0.26 0.018 260); --accent-foreground: oklch(0.985 0 0); --color-accent-foreground: oklch(0.985 0 0); --muted: oklch(0.24 0.016 260); --color-muted: oklch(0.24 0.016 260); --muted-foreground: oklch(0.74 0.014 260); --color-muted-foreground: oklch(0.74 0.014 260); --border: oklch(0.29 0.018 260); --color-border: oklch(0.29 0.018 260); --destructive: oklch(0.704 0.191 22.216); --color-destructive: oklch(0.704 0.191 22.216); background-color: var(--popover); color: var(--popover-foreground); border-color: var(--border); }";
+            $cssLines[]   = "{$menuSelDark} { --popover: oklch(0.985 0.002 260); --color-popover: oklch(0.985 0.002 260); --popover-foreground: oklch(0.16 0.014 260); --color-popover-foreground: oklch(0.16 0.014 260); --foreground: oklch(0.16 0.014 260); --color-foreground: oklch(0.16 0.014 260); --accent: oklch(0.93 0.006 260); --color-accent: oklch(0.93 0.006 260); --accent-foreground: oklch(0.16 0.014 260); --color-accent-foreground: oklch(0.16 0.014 260); --muted: oklch(0.94 0.005 260); --color-muted: oklch(0.94 0.005 260); --muted-foreground: oklch(0.45 0.014 260); --color-muted-foreground: oklch(0.45 0.014 260); --border: oklch(0.88 0.008 260); --color-border: oklch(0.88 0.008 260); --destructive: oklch(0.577 0.245 27.325); --color-destructive: oklch(0.577 0.245 27.325); background-color: var(--popover); color: var(--popover-foreground); border-color: var(--border); }";
         }
         if ($menuColor === 'translucent' || $menuColor === 'inverted-translucent') {
             $cssLines[] = ':root [data-slot="dropdown-menu-content"],:root [data-slot="dropdown-menu-sub-content"],:root [data-slot="popover-content"],:root [data-slot="select-content"],.dark [data-slot="dropdown-menu-content"],.dark [data-slot="dropdown-menu-sub-content"],.dark [data-slot="popover-content"],.dark [data-slot="select-content"] { background-color: color-mix(in oklch, var(--popover) 82%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }';
         }
         if ($theme['menu_accent'] === 'bold') {
-            $cssLines[] = '[data-slot="dropdown-menu-item"]:focus,[data-slot="dropdown-menu-item"][data-highlighted],[data-slot="select-item"]:focus,[data-slot="select-item"][data-highlighted] { background-color: var(--primary); color: var(--primary-foreground); } [data-slot="dropdown-menu-item"]:focus svg,[data-slot="dropdown-menu-item"][data-highlighted] svg { color: var(--primary-foreground); }';
-            if ($sidebarThemeKey === 'brand' || self::isHexColor($sidebarThemeKey)) {
-                $cssLines[] = '[data-slot="sidebar-menu-button"][data-active="true"],[data-slot="sidebar-menu-sub-button"][data-active="true"] { background-color: var(--sidebar-primary); color: var(--sidebar-primary-foreground); } [data-slot="sidebar-menu-button"][data-active="true"] svg { color: var(--sidebar-primary-foreground); }';
-            } else {
-                $cssLines[] = '[data-slot="sidebar-menu-button"][data-active="true"],[data-slot="sidebar-menu-sub-button"][data-active="true"] { background-color: var(--primary); color: var(--primary-foreground); } [data-slot="sidebar-menu-button"][data-active="true"] svg { color: var(--primary-foreground); }';
-            }
+            $boldMenuTargets = [
+                '[data-slot="dropdown-menu-item"]:not([data-variant="destructive"]):focus',
+                '[data-slot="dropdown-menu-item"]:not([data-variant="destructive"])[data-highlighted]',
+                '[data-slot="dropdown-menu-sub-trigger"]:focus',
+                '[data-slot="dropdown-menu-sub-trigger"][data-highlighted]',
+                '[data-slot="dropdown-menu-sub-trigger"][data-state="open"]',
+                '[data-slot="dropdown-menu-checkbox-item"]:focus',
+                '[data-slot="dropdown-menu-checkbox-item"][data-highlighted]',
+                '[data-slot="dropdown-menu-radio-item"]:focus',
+                '[data-slot="dropdown-menu-radio-item"][data-highlighted]',
+                '[data-slot="select-item"]:focus',
+                '[data-slot="select-item"][data-highlighted]',
+                '[data-slot="command-item"][data-selected="true"]',
+            ];
+            $boldMenuSvgTargets = implode(',', array_map(static fn (string $sel): string => "{$sel} svg", $boldMenuTargets));
+            $cssLines[] = implode(',', $boldMenuTargets) . ' { background-color: var(--primary); color: var(--primary-foreground); } ' . $boldMenuSvgTargets . ' { color: var(--primary-foreground); }';
+
+            $useSidebarPrimary = $sidebarThemeKey === 'brand' || self::isHexColor($sidebarThemeKey);
+            $activeBg = $useSidebarPrimary ? 'var(--sidebar-primary)' : 'var(--primary)';
+            $activeFg = $useSidebarPrimary ? 'var(--sidebar-primary-foreground)' : 'var(--primary-foreground)';
+
+            $cssLines[] = "[data-slot=\"sidebar-menu-button\"][data-active=\"true\"],[data-slot=\"sidebar-menu-sub-button\"][data-active=\"true\"],[data-slot=\"sidebar-menu-button\"][data-active=\"true\"]:hover,[data-slot=\"sidebar-menu-sub-button\"][data-active=\"true\"]:hover { background-color: {$activeBg}; color: {$activeFg}; } [data-slot=\"sidebar-menu-button\"][data-active=\"true\"] svg,[data-slot=\"sidebar-menu-sub-button\"][data-active=\"true\"] svg,[data-slot=\"sidebar-menu-button\"][data-active=\"true\"]:hover svg,[data-slot=\"sidebar-menu-sub-button\"][data-active=\"true\"]:hover svg { color: {$activeFg}; } [data-slot=\"sidebar-menu-button\"][data-active=\"true\"] [data-slot=\"badge\"],[data-slot=\"sidebar-menu-sub-button\"][data-active=\"true\"] [data-slot=\"badge\"] { background-color: color-mix(in oklch, {$activeFg} 20%, transparent); color: {$activeFg}; border-color: transparent; }";
         }
         if ($theme['density'] === 'compact') {
             $cssLines[] = 'html { font-size: 14.5px; } [data-slot="table-cell"],[data-slot="table-head"] { padding-top: 0.45rem; padding-bottom: 0.45rem; }';

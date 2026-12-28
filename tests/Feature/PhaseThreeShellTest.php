@@ -227,13 +227,15 @@ it('allows authorized super_admin to save & reset global theme while regular use
     expect($theme->sharedProps($admin)['canCustomize'])->toBeTrue()
         ->and($theme->sharedProps($viewer)['canCustomize'])->toBeFalse();
 
-    // Super admin saves global theme
+    // Super admin saves global theme (including bold menu accent + inverted menu color)
     $this->actingAs($admin)
         ->postJson('/crud/theme', [
             'palette'        => 'slate',
             'colorPreset'    => 'emerald',
             'radius'         => '0.75rem',
             'font'           => 'inter',
+            'menuColor'      => 'inverted',
+            'menuAccent'     => 'bold',
             'sidebarVariant' => 'floating',
             'sidebarLayout'  => 'compact',
             'dir'            => 'rtl',
@@ -243,6 +245,8 @@ it('allows authorized super_admin to save & reset global theme while regular use
         ->assertJsonPath('crudTheme.preferences.colorPreset', 'emerald')
         ->assertJsonPath('crudTheme.preferences.radius', '0.75rem')
         ->assertJsonPath('crudTheme.preferences.font', 'inter')
+        ->assertJsonPath('crudTheme.preferences.menuColor', 'inverted')
+        ->assertJsonPath('crudTheme.preferences.menuAccent', 'bold')
         ->assertJsonPath('crudTheme.preferences.sidebarVariant', 'floating')
         ->assertJsonPath('crudTheme.preferences.sidebarLayout', 'compact')
         ->assertJsonPath('crudTheme.preferences.dir', 'rtl');
@@ -257,7 +261,12 @@ it('allows authorized super_admin to save & reset global theme while regular use
         ->and($viewerProps['preferences']['dir'])->toBe('rtl');
 
     // @crudTheme Blade directive renders zero-FOUC head tags matching saved preset
+    // including active submenu SVG contrast, select-item SVG contrast & inverted menu foreground
     $headHtml = Blade::render('@crudTheme');
+    expect($headHtml)
+        ->toContain('[data-slot="sidebar-menu-sub-button"][data-active="true"] svg')
+        ->toContain('[data-slot="select-item"][data-highlighted] svg')
+        ->toContain('--foreground: oklch(0.965 0.004 260);');
     expect($headHtml)
         ->toContain('data-crud-font="inter"')
         ->toContain('fonts.bunny.net')

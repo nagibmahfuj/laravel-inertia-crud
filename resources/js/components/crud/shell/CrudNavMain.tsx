@@ -167,7 +167,10 @@ function AnimatedCollapsibleSubmenu({
                                     <SidebarMenuSubItem
                                         key={`${sub.title}-${sub.href}`}
                                     >
-                                        <SidebarMenuSubButton asChild>
+                                        <SidebarMenuSubButton
+                                            asChild
+                                            className="[&>svg]:text-current"
+                                        >
                                             <button
                                                 type="button"
                                                 tabIndex={open ? undefined : -1}
@@ -194,6 +197,7 @@ function AnimatedCollapsibleSubmenu({
                                     <SidebarMenuSubButton
                                         asChild
                                         isActive={subActive}
+                                        className="[&>svg]:text-current"
                                     >
                                         <Link
                                             href={sub.href}
@@ -407,7 +411,12 @@ export function CrudNavMain({ items = [], title }: CrudNavMainProps) {
                                                     >
                                                         {SubIcon && (
                                                             <SubIcon
-                                                                className="text-muted-foreground h-3.5 w-3.5 shrink-0"
+                                                                className={cn(
+                                                                    'h-3.5 w-3.5 shrink-0',
+                                                                    subActive
+                                                                        ? 'text-accent-foreground'
+                                                                        : 'text-muted-foreground',
+                                                                )}
                                                                 aria-hidden="true"
                                                             />
                                                         )}
@@ -433,7 +442,12 @@ export function CrudNavMain({ items = [], title }: CrudNavMainProps) {
                                                     >
                                                         {SubIcon && (
                                                             <SubIcon
-                                                                className="text-muted-foreground h-3.5 w-3.5 shrink-0"
+                                                                className={cn(
+                                                                    'h-3.5 w-3.5 shrink-0',
+                                                                    subActive
+                                                                        ? 'text-accent-foreground'
+                                                                        : 'text-muted-foreground',
+                                                                )}
                                                                 aria-hidden="true"
                                                             />
                                                         )}

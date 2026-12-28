@@ -2344,7 +2344,7 @@ export default function AppLogo() {
     return (
         <CrudAppLogo
             fallbackIcon={
-                <AppLogoIcon className="size-5 fill-current text-white dark:text-black" />
+                <AppLogoIcon className="size-5 fill-current text-sidebar-primary-foreground" />
             }
         />
     );

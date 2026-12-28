@@ -1705,8 +1705,8 @@ function syncShellEffectsStyle(visual: CrudVisualPreferences): void {
         const menuSelDark =
             '.dark [data-slot="dropdown-menu-content"],.dark [data-slot="dropdown-menu-sub-content"],.dark [data-slot="popover-content"],.dark [data-slot="select-content"]';
         rules.push(
-            `${menuSelLight}{--popover:oklch(0.175 0.014 260);--color-popover:oklch(0.175 0.014 260);--popover-foreground:oklch(0.965 0.004 260);--color-popover-foreground:oklch(0.965 0.004 260);--accent:oklch(0.26 0.018 260);--color-accent:oklch(0.26 0.018 260);--accent-foreground:oklch(0.985 0 0);--color-accent-foreground:oklch(0.985 0 0);--muted:oklch(0.24 0.016 260);--color-muted:oklch(0.24 0.016 260);--muted-foreground:oklch(0.74 0.014 260);--color-muted-foreground:oklch(0.74 0.014 260);--border:oklch(0.29 0.018 260);--color-border:oklch(0.29 0.018 260);background-color:var(--popover);color:var(--popover-foreground);border-color:var(--border);}`,
-            `${menuSelDark}{--popover:oklch(0.985 0.002 260);--color-popover:oklch(0.985 0.002 260);--popover-foreground:oklch(0.16 0.014 260);--color-popover-foreground:oklch(0.16 0.014 260);--accent:oklch(0.93 0.006 260);--color-accent:oklch(0.93 0.006 260);--accent-foreground:oklch(0.16 0.014 260);--color-accent-foreground:oklch(0.16 0.014 260);--muted:oklch(0.94 0.005 260);--color-muted:oklch(0.94 0.005 260);--muted-foreground:oklch(0.45 0.014 260);--color-muted-foreground:oklch(0.45 0.014 260);--border:oklch(0.88 0.008 260);--color-border:oklch(0.88 0.008 260);background-color:var(--popover);color:var(--popover-foreground);border-color:var(--border);}`,
+            `${menuSelLight}{--popover:oklch(0.175 0.014 260);--color-popover:oklch(0.175 0.014 260);--popover-foreground:oklch(0.965 0.004 260);--color-popover-foreground:oklch(0.965 0.004 260);--foreground:oklch(0.965 0.004 260);--color-foreground:oklch(0.965 0.004 260);--accent:oklch(0.26 0.018 260);--color-accent:oklch(0.26 0.018 260);--accent-foreground:oklch(0.985 0 0);--color-accent-foreground:oklch(0.985 0 0);--muted:oklch(0.24 0.016 260);--color-muted:oklch(0.24 0.016 260);--muted-foreground:oklch(0.74 0.014 260);--color-muted-foreground:oklch(0.74 0.014 260);--border:oklch(0.29 0.018 260);--color-border:oklch(0.29 0.018 260);--destructive:oklch(0.704 0.191 22.216);--color-destructive:oklch(0.704 0.191 22.216);background-color:var(--popover);color:var(--popover-foreground);border-color:var(--border);}`,
+            `${menuSelDark}{--popover:oklch(0.985 0.002 260);--color-popover:oklch(0.985 0.002 260);--popover-foreground:oklch(0.16 0.014 260);--color-popover-foreground:oklch(0.16 0.014 260);--foreground:oklch(0.16 0.014 260);--color-foreground:oklch(0.16 0.014 260);--accent:oklch(0.93 0.006 260);--color-accent:oklch(0.93 0.006 260);--accent-foreground:oklch(0.16 0.014 260);--color-accent-foreground:oklch(0.16 0.014 260);--muted:oklch(0.94 0.005 260);--color-muted:oklch(0.94 0.005 260);--muted-foreground:oklch(0.45 0.014 260);--color-muted-foreground:oklch(0.45 0.014 260);--border:oklch(0.88 0.008 260);--color-border:oklch(0.88 0.008 260);--destructive:oklch(0.577 0.245 27.325);--color-destructive:oklch(0.577 0.245 27.325);background-color:var(--popover);color:var(--popover-foreground);border-color:var(--border);}`,
         );
     }
 
@@ -1720,21 +1720,39 @@ function syncShellEffectsStyle(visual: CrudVisualPreferences): void {
     }
 
     if (visual.menuAccent === 'bold') {
+        const boldMenuTargets = [
+            '[data-slot="dropdown-menu-item"]:not([data-variant="destructive"]):focus',
+            '[data-slot="dropdown-menu-item"]:not([data-variant="destructive"])[data-highlighted]',
+            '[data-slot="dropdown-menu-sub-trigger"]:focus',
+            '[data-slot="dropdown-menu-sub-trigger"][data-highlighted]',
+            '[data-slot="dropdown-menu-sub-trigger"][data-state="open"]',
+            '[data-slot="dropdown-menu-checkbox-item"]:focus',
+            '[data-slot="dropdown-menu-checkbox-item"][data-highlighted]',
+            '[data-slot="dropdown-menu-radio-item"]:focus',
+            '[data-slot="dropdown-menu-radio-item"][data-highlighted]',
+            '[data-slot="select-item"]:focus',
+            '[data-slot="select-item"][data-highlighted]',
+            '[data-slot="command-item"][data-selected="true"]',
+        ];
+        const boldMenuSvgTargets = boldMenuTargets
+            .map((sel) => `${sel} svg`)
+            .join(',');
         rules.push(
-            '[data-slot="dropdown-menu-item"]:focus,[data-slot="dropdown-menu-item"][data-highlighted],[data-slot="select-item"]:focus,[data-slot="select-item"][data-highlighted]{background-color:var(--primary);color:var(--primary-foreground);}[data-slot="dropdown-menu-item"]:focus svg,[data-slot="dropdown-menu-item"][data-highlighted] svg{color:var(--primary-foreground);}',
+            `${boldMenuTargets.join(',')}{background-color:var(--primary);color:var(--primary-foreground);}${boldMenuSvgTargets}{color:var(--primary-foreground);}`,
         );
-        if (
-            visual.sidebarTheme === 'brand' ||
-            isHexColor(visual.sidebarTheme)
-        ) {
-            rules.push(
-                '[data-slot="sidebar-menu-button"][data-active="true"],[data-slot="sidebar-menu-sub-button"][data-active="true"]{background-color:var(--sidebar-primary);color:var(--sidebar-primary-foreground);}[data-slot="sidebar-menu-button"][data-active="true"] svg{color:var(--sidebar-primary-foreground);}',
-            );
-        } else {
-            rules.push(
-                '[data-slot="sidebar-menu-button"][data-active="true"],[data-slot="sidebar-menu-sub-button"][data-active="true"]{background-color:var(--primary);color:var(--primary-foreground);}[data-slot="sidebar-menu-button"][data-active="true"] svg{color:var(--primary-foreground);}',
-            );
-        }
+
+        const useSidebarPrimary =
+            visual.sidebarTheme === 'brand' || isHexColor(visual.sidebarTheme);
+        const activeBg = useSidebarPrimary
+            ? 'var(--sidebar-primary)'
+            : 'var(--primary)';
+        const activeFg = useSidebarPrimary
+            ? 'var(--sidebar-primary-foreground)'
+            : 'var(--primary-foreground)';
+
+        rules.push(
+            `[data-slot="sidebar-menu-button"][data-active="true"],[data-slot="sidebar-menu-sub-button"][data-active="true"],[data-slot="sidebar-menu-button"][data-active="true"]:hover,[data-slot="sidebar-menu-sub-button"][data-active="true"]:hover{background-color:${activeBg};color:${activeFg};}[data-slot="sidebar-menu-button"][data-active="true"] svg,[data-slot="sidebar-menu-sub-button"][data-active="true"] svg,[data-slot="sidebar-menu-button"][data-active="true"]:hover svg,[data-slot="sidebar-menu-sub-button"][data-active="true"]:hover svg{color:${activeFg};}[data-slot="sidebar-menu-button"][data-active="true"] [data-slot="badge"],[data-slot="sidebar-menu-sub-button"][data-active="true"] [data-slot="badge"]{background-color:color-mix(in oklch,${activeFg} 20%,transparent);color:${activeFg};border-color:transparent;}`,
+        );
     }
 
     if (visual.density === 'compact') {
@@ -1992,10 +2010,30 @@ function applyDomFromStore(removeSsrStyle = false): void {
                 }
             }
         } else {
-            // Clear any sidebar-only overrides not managed by palette surface tokens
-            root.style.removeProperty('--sidebar-primary');
-            root.style.removeProperty('--sidebar-primary-foreground');
-            root.style.removeProperty('--sidebar-ring');
+            // Clear sidebar-only overrides; keep --sidebar-primary synced with custom accent when set
+            if (accentPair) {
+                root.style.setProperty('--sidebar-primary', accentPair.primary);
+                root.style.setProperty(
+                    '--sidebar-primary-foreground',
+                    accentPair.foreground,
+                );
+                root.style.setProperty('--sidebar-ring', accentPair.primary);
+            } else if (
+                visual.colorPreset !== 'default' &&
+                isHexColor(visual.colorPreset)
+            ) {
+                const hex = visual.colorPreset.toLowerCase();
+                root.style.setProperty('--sidebar-primary', hex);
+                root.style.setProperty(
+                    '--sidebar-primary-foreground',
+                    contrastingForegroundForHex(hex),
+                );
+                root.style.setProperty('--sidebar-ring', hex);
+            } else {
+                root.style.removeProperty('--sidebar-primary');
+                root.style.removeProperty('--sidebar-primary-foreground');
+                root.style.removeProperty('--sidebar-ring');
+            }
         }
 
         // 7. Scoped Shell Effects (heading font, sidebar borders, menu surface/accent, density)
