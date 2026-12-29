@@ -8,7 +8,10 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { CrudAnnouncementBanner } from './CrudAnnouncementBanner';
 import { CrudSearchTrigger } from './CrudSearchTrigger';
 import { CrudThemeSwitch } from './CrudThemeSwitch';
-import { CrudTopNav } from './CrudTopNav';
+import {
+    CrudTopNav,
+    type CrudTopNavCollapseBreakpoint,
+} from './CrudTopNav';
 import { CrudUserMenu, type CrudUserMenuItem } from './CrudUserMenu';
 import { ThemeSettingsTrigger } from './ThemeSettingsTrigger';
 
@@ -32,6 +35,8 @@ export interface CrudHeaderProps {
      * - `'breadcrumbs'`: Classic inline breadcrumbs only.
      */
     navigationDisplay?: CrudHeaderNavigationDisplay;
+    /** Breakpoint below which `CrudTopNav` collapses into the compact Menu dropdown (default: `'xl'`). */
+    topNavCollapseBelow?: CrudTopNavCollapseBreakpoint;
     /** Stick to the top of the viewport with subtle backdrop blur on scroll (default: true). */
     sticky?: boolean;
     showSidebarTrigger?: boolean;
@@ -136,6 +141,7 @@ export function CrudHeader({
     breadcrumbs = [],
     topNav,
     navigationDisplay = 'topnav-and-breadcrumbs',
+    topNavCollapseBelow = 'xl',
     sticky = true,
     showSidebarTrigger = true,
     showSearch = true,
@@ -207,7 +213,12 @@ export function CrudHeader({
                             />
                         )}
 
-                    {showTopNavInBar && <CrudTopNav items={resolvedTopNav} />}
+                    {showTopNavInBar && (
+                        <CrudTopNav
+                            items={resolvedTopNav}
+                            collapseBelow={topNavCollapseBelow}
+                        />
+                    )}
 
                     {showBreadcrumbsInBar && (
                         <InlineBreadcrumbs breadcrumbs={breadcrumbs} />

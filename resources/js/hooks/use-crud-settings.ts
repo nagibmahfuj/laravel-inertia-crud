@@ -9,6 +9,8 @@ export interface CrudGeneralSettings {
     address: string;
     city: string;
     postalCode: string;
+    supportUrl: string;
+    docsUrl: string;
     timezone: string;
     dateFormat: string;
     timeFormat: string;
@@ -49,7 +51,9 @@ export interface CrudDefaultsSettings {
     bulkActionsStyle: 'inline' | 'floating' | string;
     rowActionsStyle: 'inline' | 'dropdown' | string;
     columnHeaderMenu: boolean;
+    stickyFirstColumn: boolean;
     stickyActions: boolean;
+    showActionsMaxVisible: number | null;
     paginationPosition: 'inline' | 'sticky' | string;
     toggleStyle: 'checkbox' | 'switch' | string;
     dateFieldPicker: boolean;
@@ -87,6 +91,15 @@ export interface CrudSettingsSharedProp {
     announcement: CrudAnnouncementSetting | null;
     meta: {
         metaDescription: string;
+        ogTitle: string;
+        ogDescription: string;
+        ogImageUrl: string | null;
+        ogImageAlt: string;
+        ogType: 'website' | 'article' | 'product' | 'profile' | string;
+        ogSiteName: string;
+        ogUrl: string;
+        twitterCard: 'summary_large_image' | 'summary' | string;
+        twitterSite: string;
         robotsNoindex: boolean;
         supportUrl: string;
         docsUrl: string;
@@ -130,6 +143,8 @@ const DEFAULT_CRUD_SETTINGS: CrudSettingsSharedProp = {
         address: '',
         city: '',
         postalCode: '',
+        supportUrl: '',
+        docsUrl: '',
         timezone: 'UTC',
         dateFormat: 'M d, Y',
         timeFormat: 'h:i A',
@@ -164,7 +179,9 @@ const DEFAULT_CRUD_SETTINGS: CrudSettingsSharedProp = {
         bulkActionsStyle: 'inline',
         rowActionsStyle: 'inline',
         columnHeaderMenu: true,
+        stickyFirstColumn: false,
         stickyActions: false,
+        showActionsMaxVisible: 2,
         paginationPosition: 'inline',
         toggleStyle: 'checkbox',
         dateFieldPicker: true,
@@ -178,6 +195,15 @@ const DEFAULT_CRUD_SETTINGS: CrudSettingsSharedProp = {
     announcement: null,
     meta: {
         metaDescription: '',
+        ogTitle: '',
+        ogDescription: '',
+        ogImageUrl: null,
+        ogImageAlt: '',
+        ogType: 'website',
+        ogSiteName: '',
+        ogUrl: '',
+        twitterCard: 'summary_large_image',
+        twitterSite: '',
         robotsNoindex: true,
         supportUrl: '',
         docsUrl: '',

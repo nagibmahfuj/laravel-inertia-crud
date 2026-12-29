@@ -3,12 +3,18 @@
 namespace {{ namespace }};
 
 use App\Models\Post;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use NagibMahfuj\Crud\CrudController;
 
 class PostController extends CrudController
 {
+    /**
+     * @return array<string, mixed>
+     */
     protected function resourceConfig(): array
     {
         return [
@@ -35,7 +41,7 @@ class PostController extends CrudController
             ],
             'actions' => ['create', 'edit', 'duplicate', 'delete', 'show', 'export', 'import'],
 
-            'stats' => fn ($query) => [
+            'stats' => static fn (Builder $query): array => [
                 [
                     'title' => 'Total Posts',
                     'value' => (clone $query)->count(),
@@ -68,8 +74,9 @@ class PostController extends CrudController
                         ['key' => 'title',   'label' => 'Title',   'type' => 'text',     'rules' => 'required|string|max:255'],
                         ['key' => 'excerpt', 'label' => 'Excerpt', 'type' => 'textarea', 'rules' => 'nullable|string|max:500'],
                     ],
-                    'handler' => function ($_, Request $request, array $validated) {
-                        $baseSlug  = Str::slug($validated['title']) ?: 'post';
+                    'handler' => static function (mixed $_, Request $request, array $validated): RedirectResponse {
+                        $title     = (string) ($validated['title'] ?? '');
+                        $baseSlug  = Str::slug($title) ?: 'post';
                         $candidate = $baseSlug;
                         $counter   = 2;
 
@@ -79,13 +86,13 @@ class PostController extends CrudController
                         }
 
                         Post::create([
-                            'title'   => $validated['title'],
+                            'title'   => $title,
                             'slug'    => $candidate,
                             'status'  => 'draft',
-                            'excerpt' => $validated['excerpt'] ?? null,
+                            'excerpt' => isset($validated['excerpt']) ? (string) $validated['excerpt'] : null,
                         ]);
 
-                        return back()->with('success', "Draft \"{$validated['title']}\" created.");
+                        return back()->with('success', "Draft \"{$title}\" created.");
                     },
                 ],
                 [
@@ -95,12 +102,12 @@ class PostController extends CrudController
                     'icon'       => 'Send',
                     'variant'    => 'ghost',
                     'permission' => 'update',
-                    'visible'    => fn (Post $post) => $post->status !== 'published',
+                    'visible'    => static fn (Post $post): bool => $post->status !== 'published',
                     'confirm'    => [
                         'title'       => 'Publish this post?',
                         'description' => 'This will mark the post as published immediately.',
                     ],
-                    'handler' => function (Post $post) {
+                    'handler' => static function (Post $post): RedirectResponse {
                         $post->update([
                             'status'       => 'published',
                             'published_at' => $post->published_at ?? now(),
@@ -121,7 +128,7 @@ class PostController extends CrudController
                         ['label' => 'Published', 'value' => 'published', 'icon' => 'CheckCircle'],
                         ['label' => 'Archived',  'value' => 'archived',  'icon' => 'Archive'],
                     ],
-                    'handler' => function (Post $post, Request $request) {
+                    'handler' => static function (Post $post, Request $request): RedirectResponse {
                         $status = (string) $request->input('value');
                         $post->update([
                             'status'       => $status,
@@ -143,12 +150,15 @@ class PostController extends CrudController
                         ['label' => 'Published', 'value' => 'published', 'icon' => 'CheckCircle'],
                         ['label' => 'Archived',  'value' => 'archived',  'icon' => 'Archive'],
                     ],
-                    'handler' => function ($records, Request $request) {
+                    /** @param Collection<int, Post> $records */
+                    'handler' => static function (Collection $records, Request $request): RedirectResponse {
                         $status = (string) $request->input('value');
-                        $records->each(fn (Post $post) => $post->update([
-                            'status'       => $status,
-                            'published_at' => $status === 'published' ? ($post->published_at ?? now()) : $post->published_at,
-                        ]));
+                        $records->each(static function (Post $post) use ($status): void {
+                            $post->update([
+                                'status'       => $status,
+                                'published_at' => $status === 'published' ? ($post->published_at ?? now()) : $post->published_at,
+                            ]);
+                        });
 
                         return back()->with('success', "{$records->count()} post(s) updated to {$status}.");
                     },
@@ -168,7 +178,11 @@ class PostController extends CrudController
                     'Featured' => ['attribute' => 'is_featured', 'rules' => 'nullable|boolean', 'cast' => 'bool', 'default' => false],
                     'Excerpt'  => ['attribute' => 'excerpt',     'rules' => 'nullable|string'],
                 ],
-                'transform' => fn (array $row) => [
+                /**
+                 * @param  array<string, mixed>  $row
+                 * @return array<string, mixed>
+                 */
+                'transform' => static fn (array $row): array => [
                     ...$row,
                     'slug' => Str::slug((string) ($row['slug'] ?: $row['title'])),
                 ],

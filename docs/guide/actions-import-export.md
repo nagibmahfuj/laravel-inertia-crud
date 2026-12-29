@@ -23,9 +23,15 @@ Control standard actions, CSV export, sync/queued background CSV imports, SoftDe
 Both new layout modes are **strictly opt-in** (defaulting to `'inline'` globally in `config/crud.php` and per resource):
 
 ```php
-'bulk_actions_style' => 'floating', // 'inline' (default) | 'floating' (elevated bottom bar with Esc clear)
-'row_actions_style'  => 'dropdown', // 'inline' (default icon buttons) | 'dropdown' (compact ⋯ menu)
-'sticky_actions'     => true,       // false (default) | true (pin Actions column right on horizontal scroll)
+'bulk_actions_style'       => 'floating', // 'inline' (default) | 'floating' (elevated bottom bar with Esc clear)
+'row_actions_style'        => 'dropdown', // 'inline' (default icon buttons) | 'dropdown' (compact ⋯ menu)
+'sticky_first_column'      => true,       // false (default) | true (pin first data column left)
+'sticky_actions'           => true,       // false (default) | true (pin Actions column right on horizontal scroll)
+'show_actions_max_visible' => 2,          // 2 (default) | 0 (all in More) | null (show all inline on ResourceShow)
+
+// Optional per-action Show header placement hints inside custom_actions:
+// 'show_pinned'  => true, // keep this action visible inline on ResourceShow
+// 'show_in_more' => true, // always place inside the "More" overflow dropdown on ResourceShow
 
 // Optional tiered destructive confirmation (type record field or literal keyword + warning callout)
 'delete_confirm' => [

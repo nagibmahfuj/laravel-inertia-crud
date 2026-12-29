@@ -30,6 +30,7 @@ import {
     formatDisplayDateTime,
     getCsrfToken,
     humanizeLabel,
+    normalizeMediaItems,
     resolveBooleanLabels,
     resolveConfirmText,
     resolveNestedValue,
@@ -52,6 +53,7 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuPortal,
     DropdownMenuSeparator,
     DropdownMenuSub,
     DropdownMenuSubContent,
@@ -69,6 +71,7 @@ import {
     Download,
     ExternalLink,
     Eye,
+    FileText,
     ImageOff,
     Inbox,
     Loader2,
@@ -335,6 +338,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
     const bulkActionsStyle = meta.bulk_actions_style ?? 'inline';
     const rowActionsStyle = meta.row_actions_style ?? 'inline';
     const columnHeaderMenu = meta.column_header_menu !== false;
+    const stickyFirstColumn = Boolean(meta.sticky_first_column);
     const stickyActions = Boolean(meta.sticky_actions);
     const paginationPosition = meta.pagination_position ?? 'inline';
 
@@ -1182,6 +1186,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                     };
 
                 case 'link':
+                case 'url':
                     return (item: any) => {
                         const val = resolveNestedValue(item, col.key);
                         if (!val) {
@@ -1456,6 +1461,87 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                         return <ThumbnailImage src={src} alt={rowLabel} />;
                     };
 
+                case 'images':
+                case 'gallery':
+                    return (item: any) => {
+                        const val = resolveNestedValue(item, col.key);
+                        const images = normalizeMediaItems(val);
+                        if (images.length === 0) {
+                            return (
+                                <span className="text-muted-foreground">—</span>
+                            );
+                        }
+                        return (
+                            <div className="flex items-center">
+                                <div className="flex -space-x-2">
+                                    {images.slice(0, 3).map((img, idx) => (
+                                        <img
+                                            key={`${img.url}-${idx}`}
+                                            src={img.url}
+                                            alt={img.name}
+                                            width={32}
+                                            height={32}
+                                            loading="lazy"
+                                            className="border-background h-8 w-8 rounded-md border-2 object-cover shadow-xs"
+                                        />
+                                    ))}
+                                </div>
+                                {images.length > 3 && (
+                                    <Badge
+                                        variant="secondary"
+                                        className="ml-2 text-[11px] tabular-nums"
+                                    >
+                                        +{images.length - 3}
+                                    </Badge>
+                                )}
+                            </div>
+                        );
+                    };
+
+                case 'file':
+                case 'chunked-file':
+                case 'files':
+                case 'attachments':
+                    return (item: any) => {
+                        const val = resolveNestedValue(item, col.key);
+                        const files = normalizeMediaItems(val);
+                        if (files.length === 0) {
+                            return (
+                                <span className="text-muted-foreground">—</span>
+                            );
+                        }
+                        if (files.length === 1) {
+                            const f = files[0];
+                            return (
+                                <a
+                                    href={f.downloadUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-primary inline-flex max-w-[180px] items-center gap-1.5 text-sm hover:underline"
+                                    title={f.name}
+                                >
+                                    <FileText
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="truncate">{f.name}</span>
+                                </a>
+                            );
+                        }
+                        return (
+                            <Badge
+                                variant="secondary"
+                                className="inline-flex items-center gap-1 font-normal tabular-nums"
+                            >
+                                <FileText
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                />
+                                <span>{files.length} files</span>
+                            </Badge>
+                        );
+                    };
+
                 default:
                     return undefined;
             }
@@ -1486,9 +1572,25 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         const someSelected =
             selectedOnPage > 0 && selectedOnPage < pageIds.length;
 
-        const hasLeftStickyColumn = meta.columns.some(
+        const hasExplicitLeftSticky = meta.columns.some(
             (c) => c.sticky === 'left',
         );
+        const autoStickyFirstKey = (() => {
+            if (!stickyFirstColumn || hasExplicitLeftSticky) return null;
+            const preferred = meta.columns.find(
+                (c) =>
+                    c.sticky !== false &&
+                    c.sticky !== 'right' &&
+                    !c.default_hidden,
+            );
+            const fallback = meta.columns.find(
+                (c) => c.sticky !== false && c.sticky !== 'right',
+            );
+            return (preferred ?? fallback)?.key ?? null;
+        })();
+
+        const hasLeftStickyColumn =
+            hasExplicitLeftSticky || autoStickyFirstKey !== null;
 
         // Row selection checkbox column
         if (meta.row_selection) {
@@ -1544,7 +1646,9 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                 columnLabel: col.label,
                 hideable: colHideable,
                 defaultHidden: Boolean(col.default_hidden),
-                sticky: col.sticky ?? false,
+                sticky:
+                    col.sticky ??
+                    (autoStickyFirstKey === col.key ? 'left' : false),
                 sortDirection: col.sortable
                     ? isSorted
                         ? effectiveDirection === 'asc'
@@ -1875,62 +1979,64 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
                                                                                 }
                                                                             </span>
                                                                         </DropdownMenuSubTrigger>
-                                                                        <DropdownMenuSubContent>
-                                                                            {action.options!.map(
-                                                                                (
-                                                                                    opt,
-                                                                                ) => {
-                                                                                    const OptIcon =
-                                                                                        resolveLucideIcon(
-                                                                                            opt.icon,
-                                                                                        );
-                                                                                    const isCurrent =
-                                                                                        currentVal !==
-                                                                                            null &&
-                                                                                        currentVal ===
-                                                                                            opt.value;
-                                                                                    return (
-                                                                                        <DropdownMenuItem
-                                                                                            key={
-                                                                                                opt.value
-                                                                                            }
-                                                                                            className="cursor-pointer gap-2"
-                                                                                            onSelect={() =>
-                                                                                                triggerCustomAction(
-                                                                                                    action,
-                                                                                                    {
-                                                                                                        item,
-                                                                                                        rowLabel,
-                                                                                                        extraPayload:
-                                                                                                            {
-                                                                                                                value: opt.value,
-                                                                                                            },
-                                                                                                    },
-                                                                                                )
-                                                                                            }
-                                                                                        >
-                                                                                            {OptIcon && (
-                                                                                                <OptIcon
-                                                                                                    className="text-muted-foreground h-3.5 w-3.5"
-                                                                                                    aria-hidden="true"
-                                                                                                />
-                                                                                            )}
-                                                                                            <span className="flex-1">
-                                                                                                {
-                                                                                                    opt.label
+                                                                        <DropdownMenuPortal>
+                                                                            <DropdownMenuSubContent>
+                                                                                {action.options!.map(
+                                                                                    (
+                                                                                        opt,
+                                                                                    ) => {
+                                                                                        const OptIcon =
+                                                                                            resolveLucideIcon(
+                                                                                                opt.icon,
+                                                                                            );
+                                                                                        const isCurrent =
+                                                                                            currentVal !==
+                                                                                                null &&
+                                                                                            currentVal ===
+                                                                                                opt.value;
+                                                                                        return (
+                                                                                            <DropdownMenuItem
+                                                                                                key={
+                                                                                                    opt.value
                                                                                                 }
-                                                                                            </span>
-                                                                                            {isCurrent && (
-                                                                                                <Check
-                                                                                                    className="text-primary h-3.5 w-3.5"
-                                                                                                    aria-hidden="true"
-                                                                                                />
-                                                                                            )}
-                                                                                        </DropdownMenuItem>
-                                                                                    );
-                                                                                },
-                                                                            )}
-                                                                        </DropdownMenuSubContent>
+                                                                                                className="cursor-pointer gap-2"
+                                                                                                onSelect={() =>
+                                                                                                    triggerCustomAction(
+                                                                                                        action,
+                                                                                                        {
+                                                                                                            item,
+                                                                                                            rowLabel,
+                                                                                                            extraPayload:
+                                                                                                                {
+                                                                                                                    value: opt.value,
+                                                                                                                },
+                                                                                                        },
+                                                                                                    )
+                                                                                                }
+                                                                                            >
+                                                                                                {OptIcon && (
+                                                                                                    <OptIcon
+                                                                                                        className="text-muted-foreground h-3.5 w-3.5"
+                                                                                                        aria-hidden="true"
+                                                                                                    />
+                                                                                                )}
+                                                                                                <span className="flex-1">
+                                                                                                    {
+                                                                                                        opt.label
+                                                                                                    }
+                                                                                                </span>
+                                                                                                {isCurrent && (
+                                                                                                    <Check
+                                                                                                        className="text-primary h-3.5 w-3.5"
+                                                                                                        aria-hidden="true"
+                                                                                                    />
+                                                                                                )}
+                                                                                            </DropdownMenuItem>
+                                                                                        );
+                                                                                    },
+                                                                                )}
+                                                                            </DropdownMenuSubContent>
+                                                                        </DropdownMenuPortal>
                                                                     </DropdownMenuSub>
                                                                 );
                                                             }
@@ -2341,6 +2447,7 @@ export default function ResourceIndex<T extends Record<string, any> = any>({
         handleSort,
         handleSortDirection,
         columnHeaderMenu,
+        stickyFirstColumn,
         stickyActions,
         rowActionsStyle,
         cellOverrides,

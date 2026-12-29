@@ -83,6 +83,8 @@ it('enforces super_admin authorization on App Settings Hub and validates & saves
             'address'           => '100 Main St',
             'city'              => 'Dhaka',
             'postal_code'       => '1212',
+            'support_url'       => 'https://support.acme.test',
+            'docs_url'          => 'https://docs.acme.test',
             'timezone'          => 'Asia/Dhaka',
             'date_format'       => 'd M, Y',
             'time_format'       => 'H:i',
@@ -93,6 +95,9 @@ it('enforces super_admin authorization on App Settings Hub and validates & saves
         ])
         ->assertOk()
         ->assertJsonPath('crudSettings.general.siteName', 'Acme Workspace')
+        ->assertJsonPath('crudSettings.general.supportUrl', 'https://support.acme.test')
+        ->assertJsonPath('crudSettings.general.docsUrl', 'https://docs.acme.test')
+        ->assertJsonPath('crudSettings.meta.supportUrl', 'https://support.acme.test')
         ->assertJsonPath('crudSettings.general.timezone', 'Asia/Dhaka')
         ->assertJsonPath('crudSettings.general.currencyCode', 'BDT')
         ->assertJsonPath('crudSettings.general.currencySymbol', '৳');
@@ -368,8 +373,6 @@ it('supports scheduled announcements, cache clearing, and DatabaseSettingsStore 
             'announcement_link_label'  => 'Status',
             'announcement_link_url'    => '/dashboard',
             'announcement_dismissible' => true,
-            'meta_description'         => 'Private Operations Portal',
-            'robots_noindex'           => true,
         ])
         ->assertOk()
         ->assertJsonPath('crudSettings.announcement.message', 'Maintenance tonight at 23:00 UTC.')
@@ -383,7 +386,6 @@ it('supports scheduled announcements, cache clearing, and DatabaseSettingsStore 
             'announcement_variant'     => 'info',
             'announcement_dismissible' => true,
             'announcement_starts_at'   => now()->addDays(2)->toDateTimeString(),
-            'robots_noindex'           => false,
         ])
         ->assertOk()
         ->assertJsonPath('crudSettings.announcement', null);
@@ -405,6 +407,158 @@ it('supports scheduled announcements, cache clearing, and DatabaseSettingsStore 
 
     $dbStore->forgetGroup('general');
     expect($dbStore->getGroup('general'))->toBe([]);
+});
+
+// ── 5b. Dedicated SEO & Social Sharing (`/dashboard/settings/seo`) ──
+
+it('saves Open Graph & Twitter Card settings under /seo, preserves legacy fallbacks, isolates resets, and renders @crudSeo / @crudTheme tags', function () {
+    Storage::fake('public');
+    $admin = $this->createUser('super_admin');
+
+    // Seed a host default image outside `crud-seo/` to verify it is NEVER deleted on replace/remove/reset
+    Storage::disk('public')->put('seed/default-og.webp', 'seeded-image-bytes');
+
+    // Legacy `defaults.system` SEO keys remain seamlessly supported as fallback
+    config()->set('crud.settings.defaults.system', [
+        'og_site_name' => 'Legacy Site Name',
+    ]);
+    config()->set('crud.settings.defaults.seo', [
+        'robots_noindex' => false,
+        'og_title'       => 'Default Campaign Share',
+        'og_description' => 'Default campaign share description.',
+        'og_image_path'  => 'seed/default-og.webp',
+        'og_image_alt'   => 'Default Campaign Poster',
+        'og_type'        => 'website',
+        'twitter_card'   => 'summary_large_image',
+    ]);
+
+    // GET /dashboard/settings/seo returns hydrated values + og_image_url
+    $this->actingAs($admin)
+        ->getJson('/dashboard/settings/seo')
+        ->assertOk()
+        ->assertJsonPath('activeSection', 'seo')
+        ->assertJsonPath('values.og_title', 'Default Campaign Share')
+        ->assertJsonPath('values.og_site_name', 'Legacy Site Name');
+
+    // Defaults render cleanly via @crudSeo with absolute og:image / twitter:image URLs
+    $defaultSeo = Blade::render('@crudSeo');
+    expect($defaultSeo)
+        ->not->toContain('name="robots"')
+        ->toContain('<meta property="og:type" content="website">')
+        ->toContain('<meta property="og:site_name" content="Legacy Site Name">')
+        ->toContain('<meta property="og:title" content="Default Campaign Share">')
+        ->toContain('<meta property="og:description" content="Default campaign share description.">')
+        ->toContain('property="og:image" content="http')
+        ->toContain('seed/default-og.webp')
+        ->toContain('<meta property="og:image:alt" content="Default Campaign Poster">')
+        ->toContain('<meta name="twitter:card" content="summary_large_image">')
+        ->toContain('<meta name="twitter:image" content="http');
+
+    // Uploading a custom OG image under /seo replaces the stored path WITHOUT deleting the seeded default image
+    $ogFile1 = UploadedFile::fake()->image('share-v1.png', 1200, 630);
+    $this->actingAs($admin)
+        ->postJson('/dashboard/settings/seo', [
+            'robots_noindex'   => false,
+            'meta_description' => 'SEO search snippet description.',
+            'og_title'         => 'Custom Social Title',
+            'og_description'   => 'Custom social description for Facebook & X.',
+            'og_image'         => $ogFile1,
+            'og_image_alt'     => 'Custom Social Banner',
+            'og_type'          => 'article',
+            'og_site_name'     => 'Acme News',
+            'og_url'           => 'https://acme.test/launch',
+            'twitter_card'     => 'summary',
+            'twitter_site'     => 'acmehqs', // should auto-normalize to @acmehqs
+        ])
+        ->assertOk()
+        ->assertJsonPath('crudSettings.meta.ogTitle', 'Custom Social Title')
+        ->assertJsonPath('crudSettings.meta.ogDescription', 'Custom social description for Facebook & X.')
+        ->assertJsonPath('crudSettings.meta.ogImageAlt', 'Custom Social Banner')
+        ->assertJsonPath('crudSettings.meta.ogType', 'article')
+        ->assertJsonPath('crudSettings.meta.ogSiteName', 'Acme News')
+        ->assertJsonPath('crudSettings.meta.ogUrl', 'https://acme.test/launch')
+        ->assertJsonPath('crudSettings.meta.twitterCard', 'summary')
+        ->assertJsonPath('crudSettings.meta.twitterSite', '@acmehqs');
+
+    /** @var SettingsService $settings */
+    $settings = app(SettingsService::class);
+    $saved1   = $settings->group('seo');
+
+    expect($saved1['og_image_path'])->toStartWith('crud-seo/');
+    Storage::disk('public')->assertExists($saved1['og_image_path']);
+    Storage::disk('public')->assertExists('seed/default-og.webp');
+
+    // Resetting /system announcements MUST NOT touch /seo settings or uploaded OG image
+    $this->actingAs($admin)
+        ->deleteJson('/dashboard/settings/system')
+        ->assertOk();
+
+    expect($settings->group('seo')['og_title'])->toBe('Custom Social Title')
+        ->and($settings->group('seo')['og_image_path'])->toBe($saved1['og_image_path']);
+    Storage::disk('public')->assertExists($saved1['og_image_path']);
+
+    // Both @crudTheme and @crudSeo emit the updated Open Graph + Twitter + Canonical tags
+    $themeHead = Blade::render('@crudTheme');
+    expect($themeHead)
+        ->toContain('<meta name="description" content="SEO search snippet description.">')
+        ->toContain('<link rel="canonical" href="https://acme.test/launch">')
+        ->toContain('<meta property="og:type" content="article">')
+        ->toContain('<meta property="og:site_name" content="Acme News">')
+        ->toContain('<meta property="og:title" content="Custom Social Title">')
+        ->toContain('<meta property="og:description" content="Custom social description for Facebook &amp; X.">')
+        ->toContain('<meta property="og:url" content="https://acme.test/launch">')
+        ->toContain($saved1['og_image_path'])
+        ->toContain('<meta name="twitter:card" content="summary">')
+        ->toContain('<meta name="twitter:site" content="@acmehqs">');
+
+    // Replacing OG image deletes the previous managed upload under crud-seo/
+    $oldOgPath = $saved1['og_image_path'];
+    $this->actingAs($admin)
+        ->postJson('/dashboard/settings/seo', [
+            'robots_noindex' => false,
+            'og_image'       => UploadedFile::fake()->image('share-v2.png', 1200, 630),
+        ])
+        ->assertOk();
+
+    $saved2 = $settings->group('seo');
+    expect($saved2['og_image_path'])->not->toBe($oldOgPath);
+    Storage::disk('public')->assertMissing($oldOgPath);
+    Storage::disk('public')->assertExists($saved2['og_image_path']);
+
+    // Explicit remove_og_image clears og_image_path and deletes the managed file
+    $v2OgPath = $saved2['og_image_path'];
+    $this->actingAs($admin)
+        ->postJson('/dashboard/settings/seo', [
+            'robots_noindex'  => false,
+            'remove_og_image' => true,
+        ])
+        ->assertOk()
+        ->assertJsonPath('values.og_image_url', null);
+
+    expect($settings->group('seo')['og_image_path'])->toBeNull();
+    Storage::disk('public')->assertMissing($v2OgPath);
+
+    // Resetting /seo restores the config default OG image without deleting seed/default-og.webp
+    $this->actingAs($admin)
+        ->deleteJson('/dashboard/settings/seo')
+        ->assertOk()
+        ->assertJsonPath('values.og_title', 'Default Campaign Share');
+
+    expect($settings->group('seo')['og_image_path'])->toBe('seed/default-og.webp');
+    Storage::disk('public')->assertExists('seed/default-og.webp');
+
+    // Rejects invalid og_type or non-image og_image upload
+    $this->actingAs($admin)
+        ->postJson('/dashboard/settings/seo', [
+            'og_type' => 'invalid_type',
+        ])
+        ->assertUnprocessable();
+
+    $this->actingAs($admin)
+        ->postJson('/dashboard/settings/seo', [
+            'og_image' => UploadedFile::fake()->create('doc.pdf', 100, 'application/pdf'),
+        ])
+        ->assertUnprocessable();
 });
 
 // ── 6. Active Browser Sessions (`/dashboard/account/sessions`) ──
@@ -584,6 +738,7 @@ PHP);
 
     expect(File::exists(resource_path('js/pages/Dashboard/Settings/General.tsx')))->toBeTrue()
         ->and(File::exists(resource_path('js/pages/Dashboard/Settings/Branding.tsx')))->toBeTrue()
+        ->and(File::exists(resource_path('js/pages/Dashboard/Settings/Seo.tsx')))->toBeTrue()
         ->and(File::exists(resource_path('js/pages/Dashboard/Settings/Mail.tsx')))->toBeTrue()
         ->and(File::exists(resource_path('js/pages/Dashboard/Settings/System.tsx')))->toBeTrue()
         ->and(File::exists(resource_path('js/pages/settings/sessions.tsx')))->toBeTrue()

@@ -45,6 +45,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import ChunkedFileInput from './ChunkedFileInput';
 import { CrudSwitch } from './CrudSwitch';
 import { DatePicker } from './DatePicker';
+import { HtmlPreview, formatPlaceholderToken } from './HtmlPreview';
 import type { FieldConfig, VisibleWhenRule } from './types';
 import { humanizeLabel, parseLocalDate, renderMarkdownSafe } from './utils';
 
@@ -172,6 +173,7 @@ function resolveAutoComplete(field: FieldConfig): string | undefined {
     if (field.autocomplete) return field.autocomplete;
     if (field.type === 'password') return 'new-password';
     if (field.type === 'email') return 'email';
+    if (field.type === 'url') return 'url';
     return AUTOCOMPLETE_KEY_MAP[field.key.toLowerCase()];
 }
 
@@ -342,6 +344,19 @@ export function FormField({
                         value={String(value ?? '')}
                         placeholder={field.placeholder}
                         disabled={isDisabled}
+                        hasError={hasError}
+                        describedBy={describedBy}
+                        onChange={(v) => onChange(field.key, v)}
+                    />
+                );
+
+            case 'html-preview':
+                return (
+                    <HtmlPreviewEditorField
+                        id={id}
+                        field={effectiveField}
+                        value={String(value ?? '')}
+                        allValues={allValues}
                         hasError={hasError}
                         describedBy={describedBy}
                         onChange={(v) => onChange(field.key, v)}
@@ -753,7 +768,8 @@ export function FormField({
                 );
 
             default: {
-                const isEmail = field.type === 'email';
+                const disableSpellCheck =
+                    field.type === 'email' || field.type === 'url';
                 return (
                     <Input
                         id={id}
@@ -761,7 +777,7 @@ export function FormField({
                         type={field.type}
                         value={value ?? ''}
                         autoComplete={resolveAutoComplete(field)}
-                        spellCheck={isEmail ? false : undefined}
+                        spellCheck={disableSpellCheck ? false : undefined}
                         onChange={(e) => onChange(field.key, e.target.value)}
                         placeholder={field.placeholder}
                         disabled={isDisabled}
@@ -2347,6 +2363,195 @@ function StringListField({
                     <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                     {field.add_label ?? `Add ${field.label}`}
                 </Button>
+            )}
+        </div>
+    );
+}
+
+/**
+ * HTML code editor paired with clickable dynamic placeholder chips and live sandboxed `<HtmlPreview />`.
+ * Supports Write, Preview, and Split (side-by-side on wide screens) modes.
+ */
+function HtmlPreviewEditorField({
+    id,
+    field,
+    value,
+    allValues,
+    hasError,
+    describedBy,
+    onChange,
+}: {
+    id: string;
+    field: FieldConfig;
+    value: string;
+    allValues?: Record<string, any>;
+    hasError: boolean;
+    describedBy?: string;
+    onChange: (next: string) => void;
+}) {
+    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const [viewMode, setViewMode] = useState<'write' | 'preview' | 'split'>(
+        field.default_view ?? 'split',
+    );
+
+    const prefix = field.placeholder_prefix ?? ':';
+    const previewHeight = field.preview_height ?? 460;
+
+    // Resolve dynamic placeholder chips from sibling `placeholders_field` or static `field.placeholders`
+    const placeholderChips: string[] = (() => {
+        if (field.placeholders_field && allValues) {
+            const siblingVal = allValues[field.placeholders_field];
+            if (Array.isArray(siblingVal) && siblingVal.length > 0) {
+                return siblingVal
+                    .map((p) => String(p).trim())
+                    .filter(Boolean);
+            }
+            if (typeof siblingVal === 'string' && siblingVal.trim() !== '') {
+                const parsed = siblingVal
+                    .split(',')
+                    .map((p) => p.trim())
+                    .filter(Boolean);
+                if (parsed.length > 0) return parsed;
+            }
+        }
+        return Array.isArray(field.placeholders) ? field.placeholders : [];
+    })();
+
+    const liveSubject =
+        field.subject_field && allValues
+            ? String(allValues[field.subject_field] ?? '')
+            : undefined;
+
+    const insertPlaceholder = (rawKey: string) => {
+        if (field.disabled) return;
+        const token = formatPlaceholderToken(rawKey, prefix);
+        if (!token) return;
+
+        const el = textareaRef.current;
+        if (!el) {
+            onChange(`${value}${token}`);
+            return;
+        }
+
+        const start = el.selectionStart ?? value.length;
+        const end = el.selectionEnd ?? value.length;
+        const nextValue = value.slice(0, start) + token + value.slice(end);
+        onChange(nextValue);
+
+        window.requestAnimationFrame(() => {
+            el.focus();
+            const cursor = start + token.length;
+            el.setSelectionRange(cursor, cursor);
+        });
+    };
+
+    const editorPane = (
+        <div className="flex flex-col gap-2">
+            {placeholderChips.length > 0 && (
+                <div className="bg-muted/30 flex flex-wrap items-center gap-1.5 rounded-lg border p-2">
+                    <span className="text-muted-foreground mr-1 text-[11px] font-medium">
+                        Insert:
+                    </span>
+                    {placeholderChips.map((chip) => {
+                        const token = formatPlaceholderToken(chip, prefix);
+                        return (
+                            <button
+                                key={chip}
+                                type="button"
+                                disabled={field.disabled}
+                                onClick={() => insertPlaceholder(chip)}
+                                className="bg-background text-foreground hover:border-primary hover:bg-primary/10 hover:text-primary cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {token}
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+
+            <Textarea
+                ref={textareaRef}
+                id={id}
+                name={field.key}
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                placeholder={field.placeholder ?? '<p>Write HTML content…</p>'}
+                disabled={field.disabled}
+                aria-invalid={hasError}
+                aria-describedby={describedBy}
+                spellCheck={false}
+                className={cn(
+                    'resize-y overflow-y-auto font-mono text-xs leading-relaxed [field-sizing:fixed]',
+                    hasError &&
+                        'border-destructive focus-visible:ring-destructive/30',
+                )}
+                style={{
+                    height: `${Math.max(300, previewHeight)}px`,
+                    minHeight: '240px',
+                }}
+            />
+        </div>
+    );
+
+    const previewPane = (
+        <HtmlPreview
+            html={value}
+            subject={liveSubject}
+            headers={field.preview_headers}
+            sampleData={field.sample_data}
+            placeholderPrefix={prefix}
+            wrapperHtml={field.wrapper_html}
+            height={previewHeight}
+            sandbox={field.sandbox}
+            title={`${field.label} live preview`}
+        />
+    );
+
+    return (
+        <div className="mt-1.5 space-y-2.5">
+            {/* View Mode Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="bg-muted/50 inline-flex items-center rounded-lg border p-0.5">
+                    {(
+                        [
+                            { key: 'write', label: 'Write', icon: Pencil },
+                            { key: 'split', label: 'Split', icon: Code },
+                            { key: 'preview', label: 'Preview', icon: Eye },
+                        ] as const
+                    ).map((tab) => {
+                        const TabIcon = tab.icon;
+                        const active = viewMode === tab.key;
+                        return (
+                            <Button
+                                key={tab.key}
+                                type="button"
+                                size="sm"
+                                variant={active ? 'default' : 'ghost'}
+                                className={cn(
+                                    'h-7 cursor-pointer gap-1.5 px-2.5 text-xs',
+                                    !active &&
+                                        'text-muted-foreground hover:text-foreground',
+                                )}
+                                onClick={() => setViewMode(tab.key)}
+                            >
+                                <TabIcon
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                />
+                                <span>{tab.label}</span>
+                            </Button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {viewMode === 'write' && editorPane}
+            {viewMode === 'preview' && previewPane}
+            {viewMode === 'split' && (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    {editorPane}
+                    {previewPane}
+                </div>
             )}
         </div>
     );

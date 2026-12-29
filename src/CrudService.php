@@ -572,6 +572,7 @@ class CrudService
                 'value'                => $value,
                 'section'              => $item['section'] ?? null,
                 'col_span'             => $item['col_span'] ?? 1,
+                'hide_label'           => (bool) ($item['hide_label'] ?? false),
                 'currency'             => $item['currency'] ?? null,
                 'locale'               => $item['locale'] ?? null,
                 'true_label'           => $item['true_label'] ?? null,
@@ -591,6 +592,23 @@ class CrudService
             }
             if (!empty($entry['prefix_badge_key'])) {
                 $entry['prefix_badge_value'] = data_get($record, $entry['prefix_badge_key']);
+            }
+
+            // Media / Gallery / File List options
+            if (array_key_exists('grid_columns', $item) || array_key_exists('columns', $item)) {
+                $cols                  = (int) ($item['grid_columns'] ?? $item['columns'] ?? 4);
+                $entry['grid_columns'] = max(1, min(6, $cols));
+            }
+            if (array_key_exists('previewable', $item)) {
+                $entry['previewable'] = (bool) $item['previewable'];
+            }
+            if (array_key_exists('downloadable', $item)) {
+                $entry['downloadable'] = (bool) $item['downloadable'];
+            }
+
+            // HTML Preview options (evaluate Closures server-side so no Closures leak to Inertia)
+            if (($entry['type'] ?? '') === 'html-preview') {
+                $entry = array_merge($entry, $this->resolveHtmlPreviewOptions($item, $record, includeSubjectValue: true));
             }
 
             $prepared[] = $entry;
@@ -888,12 +906,22 @@ class CrudService
 
         $bulkActionsStyle  = $bulkRaw === 'floating' ? 'floating' : 'inline';
         $rowActionsStyle   = $rowRaw === 'dropdown' ? 'dropdown' : 'inline';
-        $columnHeaderMenu  = (bool) ($appSettings
+        $columnHeaderMenu   = (bool) ($appSettings
             ? $appSettings->resolveCrudDefault('column_header_menu', $config, config('crud.column_header_menu', true))
             : ($config['column_header_menu'] ?? config('crud.column_header_menu', true)));
+        $stickyFirstColumn  = (bool) ($appSettings
+            ? $appSettings->resolveCrudDefault('sticky_first_column', $config, config('crud.sticky_first_column', false))
+            : ($config['sticky_first_column'] ?? config('crud.sticky_first_column', false)));
         $stickyActions      = (bool) ($appSettings
             ? $appSettings->resolveCrudDefault('sticky_actions', $config, config('crud.sticky_actions', false))
             : ($config['sticky_actions'] ?? config('crud.sticky_actions', false)));
+        $showActionsMaxVisible = $appSettings
+            ? $appSettings->resolveShowActionsMaxVisible($config)
+            : $this->normalizeShowActionsMaxVisible(
+                array_key_exists('show_actions_max_visible', $config)
+                    ? $config['show_actions_max_visible']
+                    : config('crud.show_actions_max_visible', 2)
+            );
         $paginationRaw      = $appSettings
             ? $appSettings->resolveCrudDefault('pagination_position', $config, config('crud.pagination_position', 'inline'))
             : ($config['pagination_position'] ?? config('crud.pagination_position', 'inline'));
@@ -942,7 +970,9 @@ class CrudService
             'bulk_actions_style'        => $bulkActionsStyle,
             'row_actions_style'         => $rowActionsStyle,
             'column_header_menu'        => $columnHeaderMenu,
+            'sticky_first_column'       => $stickyFirstColumn,
             'sticky_actions'            => $stickyActions,
+            'show_actions_max_visible'  => $showActionsMaxVisible,
             'pagination_position'       => $paginationPosition,
             'toggle_style'              => $toggleStyle,
             'date_field_picker'         => $dateFieldPicker,
@@ -1176,6 +1206,14 @@ class CrudService
             }
         }
 
+        // HTML Preview editor fields (evaluate Closure options safely before Inertia)
+        if ($type === 'html-preview') {
+            $sanitized = array_merge(
+                $sanitized,
+                $this->resolveHtmlPreviewOptions($field, $record, includeSubjectValue: false)
+            );
+        }
+
         return $sanitized;
     }
 
@@ -1250,6 +1288,14 @@ class CrudService
 
             if (!empty($action['value_key'])) {
                 $item['value_key'] = (string) $action['value_key'];
+            }
+
+            if (!empty($action['show_pinned'])) {
+                $item['show_pinned'] = true;
+            }
+
+            if (!empty($action['show_in_more'])) {
+                $item['show_in_more'] = true;
             }
 
             if (!empty($action['fields']) && is_array($action['fields'])) {
@@ -1369,6 +1415,115 @@ class CrudService
         }
 
         return false;
+    }
+
+    protected function normalizeShowActionsMaxVisible(mixed $value): ?int
+    {
+        if ($value === null || $value === false || $value === '' || $value === 'all') {
+            return null;
+        }
+
+        if (is_numeric($value)) {
+            return max(0, min(10, (int) $value));
+        }
+
+        return 2;
+    }
+
+    /**
+     * Resolve `html-preview` field/show options while safely evaluating Closures server-side.
+     *
+     * @param  array<string, mixed>  $def
+     * @return array<string, mixed>
+     */
+    protected function resolveHtmlPreviewOptions(
+        array $def,
+        ?Model $record = null,
+        bool $includeSubjectValue = false,
+    ): array {
+        $eval = static fn (mixed $v): mixed => $v instanceof Closure ? $v($record) : $v;
+        $out  = [];
+
+        if (isset($def['subject_field']) && is_string($def['subject_field']) && $def['subject_field'] !== '') {
+            $out['subject_field'] = $def['subject_field'];
+            if ($includeSubjectValue && $record !== null) {
+                $subjectVal = data_get($record, $def['subject_field']);
+                $out['subject_value'] = $subjectVal !== null ? (string) $subjectVal : null;
+            }
+        }
+
+        if (isset($def['placeholders_field']) && is_string($def['placeholders_field']) && $def['placeholders_field'] !== '') {
+            $out['placeholders_field'] = $def['placeholders_field'];
+        }
+
+        if (array_key_exists('placeholders', $def)) {
+            $rawPlaceholders = $eval($def['placeholders']);
+            if (is_string($rawPlaceholders)) {
+                $rawPlaceholders = array_values(array_filter(
+                    array_map(static fn (string $s): string => ltrim(trim($s), ':'), explode(',', $rawPlaceholders)),
+                    static fn (string $s): bool => $s !== ''
+                ));
+            }
+            if (is_array($rawPlaceholders)) {
+                $out['placeholders'] = array_values(array_map('strval', $rawPlaceholders));
+            }
+        }
+
+        if (isset($def['placeholder_prefix']) && is_string($def['placeholder_prefix'])) {
+            $out['placeholder_prefix'] = $def['placeholder_prefix'];
+        }
+
+        if (array_key_exists('sample_data', $def)) {
+            $rawSample = $eval($def['sample_data']);
+            if (is_array($rawSample)) {
+                $normalized = [];
+                foreach ($rawSample as $k => $v) {
+                    $normalized[(string) $k] = is_scalar($v) ? (string) $v : '';
+                }
+                $out['sample_data'] = $normalized;
+            }
+        }
+
+        if (array_key_exists('wrapper_html', $def)) {
+            $rawWrapper = $eval($def['wrapper_html']);
+            if (is_string($rawWrapper)) {
+                $out['wrapper_html'] = $rawWrapper;
+            }
+        }
+
+        if (array_key_exists('preview_headers', $def)) {
+            $rawHeaders = $eval($def['preview_headers']);
+            if (is_array($rawHeaders)) {
+                $headers = [];
+                foreach ($rawHeaders as $h) {
+                    if (is_array($h) && isset($h['label'], $h['value'])) {
+                        $headers[] = [
+                            'label' => (string) $h['label'],
+                            'value' => (string) $h['value'],
+                        ];
+                    }
+                }
+                $out['preview_headers'] = $headers;
+            }
+        }
+
+        if (isset($def['preview_height']) && is_numeric($def['preview_height'])) {
+            $out['preview_height'] = max(180, min(1600, (int) $def['preview_height']));
+        }
+
+        if (isset($def['default_view']) && in_array($def['default_view'], ['write', 'preview', 'split'], true)) {
+            $out['default_view'] = $def['default_view'];
+        }
+
+        if (array_key_exists('show_source', $def)) {
+            $out['show_source'] = (bool) $def['show_source'];
+        }
+
+        if (array_key_exists('sandbox', $def) && is_string($def['sandbox'])) {
+            $out['sandbox'] = $def['sandbox'];
+        }
+
+        return $out;
     }
 
     protected function resolveImportFormatUrl(array $config, string $routePrefix, string $baseRoute): ?string

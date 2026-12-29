@@ -19,13 +19,15 @@ return [
     'max_per_page'          => 100,
     'default_import_format' => 'csv',      // 'csv' | 'xlsx' (overridable per controller)
     'default_export_format' => 'csv',      // 'csv' | 'xlsx' (overridable per controller)
-    'bulk_actions_style'    => 'inline',   // 'inline' (default) | 'floating'
-    'row_actions_style'  => 'inline',   // 'inline' (default) | 'dropdown'
-    'column_header_menu'  => true,       // true (Asc/Desc/Hide menu) | false (1-click sort)
-    'sticky_actions'      => false,      // false (default) | true (pin Actions column right)
-    'pagination_position' => 'inline',   // 'inline' (below table, default) | 'sticky' (pinned to viewport bottom)
-    'toggle_style'        => 'checkbox', // 'checkbox' (default) | 'switch' (inline table toggles)
-    'date_field_picker'  => true,       // true (shadcn Calendar DatePicker) | false (native date input)
+    'bulk_actions_style'       => 'inline',   // 'inline' (default) | 'floating'
+    'row_actions_style'        => 'inline',   // 'inline' (default) | 'dropdown'
+    'column_header_menu'       => true,       // true (Asc/Desc/Hide menu) | false (1-click sort)
+    'sticky_first_column'      => false,      // false (default) | true (pin first data column left)
+    'sticky_actions'           => false,      // false (default) | true (pin Actions column right)
+    'show_actions_max_visible' => 2,          // 2 (default) | 0 (all in More) | null (all inline)
+    'pagination_position'      => 'inline',   // 'inline' (below table, default) | 'sticky' (pinned to viewport bottom)
+    'toggle_style'             => 'checkbox', // 'checkbox' (default) | 'switch' (inline table toggles)
+    'date_field_picker'        => true,       // true (shadcn Calendar DatePicker) | false (native date input)
 
     'breadcrumbs' => [
         'root' => [
@@ -159,7 +161,7 @@ return [
     ],
 
     /*
-    | Opt-in 8-tab App Settings Hub (`/dashboard/settings/*`).
+    | Opt-in 9-tab App Settings Hub (`/dashboard/settings/*`).
     | Supports 'file' (JSON + Cache, zero migrations) or 'database' (DB + Cache via crud_settings).
     */
     'settings' => [

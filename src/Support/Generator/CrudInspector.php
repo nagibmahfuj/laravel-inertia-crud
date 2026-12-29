@@ -258,7 +258,7 @@ class CrudInspector
         }
 
         $hasStickyCol = collect($config['columns'] ?? [])->contains(fn ($c) => !empty($c['sticky']));
-        if ($hasStickyCol || !empty($config['sticky_actions'])) {
+        if ($hasStickyCol || !empty($config['sticky_actions']) || !empty($config['sticky_first_column'])) {
             $parts[] = 'sticky';
         }
 

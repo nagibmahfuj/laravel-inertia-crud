@@ -32,6 +32,7 @@ class SettingsService
     public const EDITABLE_GROUPS = [
         'general',
         'branding',
+        'seo',
         'crud_defaults',
         'uploads',
         'mail',
@@ -106,6 +107,10 @@ class SettingsService
 
     public const ANNOUNCEMENT_VARIANTS = ['info', 'warning', 'success', 'destructive'];
 
+    public const OG_TYPES = ['website', 'article', 'product', 'profile'];
+
+    public const TWITTER_CARDS = ['summary_large_image', 'summary'];
+
     /**
      * Branding & Auth image slots mapped to `[storage_subdirectory, max_kb, allowed_mimes]`.
      *
@@ -119,6 +124,41 @@ class SettingsService
         'notification_icon_path' => ['dir' => 'crud-branding', 'max_kb' => 1024, 'mimes' => 'png,jpg,jpeg,webp,ico'],
         'default_image_path'     => ['dir' => 'crud-branding', 'max_kb' => 2048, 'mimes' => 'jpg,jpeg,png,webp'],
         'auth_image_path'        => ['dir' => 'crud-auth',     'max_kb' => 2048, 'mimes' => 'jpg,jpeg,png,webp'],
+    ];
+
+    /**
+     * SEO & Social Sharing image slots stored under the `seo` group.
+     *
+     * @var array<string, array{dir: string, max_kb: int, mimes: string}>
+     */
+    public const SEO_IMAGE_SLOTS = [
+        'og_image_path' => ['dir' => 'crud-seo', 'max_kb' => 4096, 'mimes' => 'jpg,jpeg,png,webp'],
+    ];
+
+    /**
+     * @deprecated Use SEO_IMAGE_SLOTS instead. Retained for backwards compatibility.
+     *
+     * @var array<string, array{dir: string, max_kb: int, mimes: string}>
+     */
+    public const SYSTEM_IMAGE_SLOTS = self::SEO_IMAGE_SLOTS;
+
+    /**
+     * Keys owned by the `seo` group (used for seamless fallback from legacy `system` entries).
+     *
+     * @var array<int, string>
+     */
+    protected const SEO_KEYS = [
+        'meta_description',
+        'og_title',
+        'og_description',
+        'og_image_path',
+        'og_image_alt',
+        'og_type',
+        'og_site_name',
+        'og_url',
+        'twitter_card',
+        'twitter_site',
+        'robots_noindex',
     ];
 
     /**
@@ -209,6 +249,19 @@ class SettingsService
         $defaults = $this->groupDefaults($group);
         $stored   = $this->store->getGroup($group);
 
+        // Seamless backwards-compatible fallback for legacy keys previously stored under `system`
+        if ($group === 'seo' && empty($stored)) {
+            $legacy = array_intersect_key($this->store->getGroup('system'), array_flip(self::SEO_KEYS));
+            if (!empty($legacy)) {
+                return $this->sanitizeGroup('seo', array_merge($defaults, $legacy));
+            }
+        } elseif ($group === 'general') {
+            $legacyLinks = array_intersect_key($this->store->getGroup('system'), array_flip(['support_url', 'docs_url']));
+            if (!empty($legacyLinks)) {
+                $defaults = array_merge($defaults, $legacyLinks);
+            }
+        }
+
         if (empty($stored)) {
             return $defaults;
         }
@@ -253,7 +306,9 @@ class SettingsService
         $merged  = array_merge($current, $input);
 
         if ($group === 'branding') {
-            $merged = $this->processBrandingUploads($current, $merged, $uploadedFiles, $removeFlags);
+            $merged = $this->processImageSlots(self::IMAGE_SLOTS, $current, $merged, $uploadedFiles, $removeFlags);
+        } elseif ($group === 'seo') {
+            $merged = $this->processImageSlots(self::SEO_IMAGE_SLOTS, $current, $merged, $uploadedFiles, $removeFlags);
         } elseif ($group === 'mail') {
             $merged = $this->processMailSecrets($current, $merged, $removeFlags);
         } elseif ($group === 'system') {
@@ -290,8 +345,13 @@ class SettingsService
 
         if ($group === 'branding') {
             $current = $this->group('branding');
-            foreach (array_keys(self::IMAGE_SLOTS) as $slot) {
-                $this->deleteStoredFile($current[$slot] ?? null);
+            foreach (self::IMAGE_SLOTS as $slot => $meta) {
+                $this->deleteManagedFile($current[$slot] ?? null, $meta['dir']);
+            }
+        } elseif ($group === 'seo') {
+            $current = $this->group('seo');
+            foreach (self::SEO_IMAGE_SLOTS as $slot => $meta) {
+                $this->deleteManagedFile($current[$slot] ?? null, $meta['dir']);
             }
         }
 
@@ -429,6 +489,34 @@ class SettingsService
         }
 
         return $fallback;
+    }
+
+    /**
+     * Resolve Show-page max visible header actions (`resourceConfig()['show_actions_max_visible']` → App Settings → config).
+     * Returns `null` when all actions should render inline without collapsing into a "More" dropdown.
+     */
+    public function resolveShowActionsMaxVisible(?array $resourceConfig = null): ?int
+    {
+        $normalize = static function (mixed $val): ?int {
+            if ($val === null || $val === false || $val === '' || $val === 'all') {
+                return null;
+            }
+
+            return is_numeric($val) ? max(0, min(10, (int) $val)) : 2;
+        };
+
+        if (is_array($resourceConfig) && array_key_exists('show_actions_max_visible', $resourceConfig)) {
+            return $normalize($resourceConfig['show_actions_max_visible']);
+        }
+
+        if ($this->isEnabled()) {
+            $defaults = $this->group('crud_defaults');
+            if (array_key_exists('show_actions_max_visible', $defaults)) {
+                return $normalize($defaults['show_actions_max_visible']);
+            }
+        }
+
+        return $normalize(config('crud.show_actions_max_visible', 2));
     }
 
     /**
@@ -826,6 +914,7 @@ class SettingsService
                     ['title' => 'General',             'href' => "{$prefix}/general",    'icon' => 'SlidersHorizontal'],
                     ['title' => 'Appearance',          'href' => "{$prefix}/appearance", 'icon' => 'Palette'],
                     ['title' => 'Branding & Identity', 'href' => "{$prefix}/branding",   'icon' => 'Image'],
+                    ['title' => 'SEO & Social',        'href' => "{$prefix}/seo",        'icon' => 'Globe'],
                 ],
             ],
             [
@@ -854,7 +943,8 @@ class SettingsService
     // ── Head SSR & Public Shared Inertia Props ───────────────
 
     /**
-     * Render zero-FOUC `<head>` tags for custom Favicon & Admin SEO `robots_noindex`.
+     * Render zero-FOUC `<head>` tags for custom Favicon, Admin SEO `robots_noindex`,
+     * Meta Description, Open Graph (`og:*`), and Twitter/X Card (`twitter:*`) social sharing tags.
      * Automatically appended by `@crudTheme` when App Settings are enabled.
      */
     public function renderHeadHtml(): string
@@ -865,7 +955,6 @@ class SettingsService
 
         $tags     = [];
         $branding = $this->group('branding');
-        $system   = $this->group('system');
 
         $faviconUrl = $this->resolveFileUrl($branding['favicon_path'] ?? null);
         if ($faviconUrl !== null) {
@@ -874,13 +963,105 @@ class SettingsService
             $tags[]  = "<link rel=\"shortcut icon\" data-crud-favicon=\"true\" href=\"{$safeUrl}\">";
         }
 
-        if (!empty($system['robots_noindex'])) {
+        $seoHtml = $this->renderSeoHeadHtml();
+        if ($seoHtml !== '') {
+            $tags[] = $seoHtml;
+        }
+
+        return implode("\n", $tags);
+    }
+
+    /**
+     * Render server-side SEO & Social Sharing `<meta>` tags (Meta Description, Robots,
+     * Canonical URL, Open Graph `og:*`, and Twitter/X Card `twitter:*`).
+     * Usable standalone via `@crudSeo` or automatically via `@crudTheme`.
+     */
+    public function renderSeoHeadHtml(): string
+    {
+        if (!$this->isEnabled()) {
+            return '';
+        }
+
+        $escape  = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+        $general = $this->group('general');
+        $seo     = $this->group('seo');
+        $tags    = [];
+
+        if (!empty($seo['robots_noindex'])) {
             $tags[] = '<meta name="robots" content="noindex, nofollow">';
         }
 
-        if (!empty($system['meta_description'])) {
-            $safeDesc = htmlspecialchars((string) $system['meta_description'], ENT_QUOTES, 'UTF-8');
-            $tags[]   = "<meta name=\"description\" content=\"{$safeDesc}\">";
+        $metaDesc = trim((string) ($seo['meta_description'] ?? ''));
+        if ($metaDesc !== '') {
+            $tags[] = '<meta name="description" content="' . $escape($metaDesc) . '">';
+        }
+
+        $ogTitle       = trim((string) ($seo['og_title'] ?? ''));
+        $ogDescription = trim((string) ($seo['og_description'] ?? ''));
+        $ogImageUrl    = $this->resolveAbsoluteFileUrl($seo['og_image_path'] ?? null);
+        $ogImageAlt    = trim((string) ($seo['og_image_alt'] ?? ''));
+        $ogType        = trim((string) ($seo['og_type'] ?? 'website')) ?: 'website';
+        $ogSiteName    = trim((string) ($seo['og_site_name'] ?? ''));
+        $ogUrl         = trim((string) ($seo['og_url'] ?? ''));
+        $twitterCard   = trim((string) ($seo['twitter_card'] ?? 'summary_large_image')) ?: 'summary_large_image';
+        $twitterSite   = trim((string) ($seo['twitter_site'] ?? ''));
+
+        if ($ogUrl !== '') {
+            $tags[] = '<link rel="canonical" href="' . $escape($ogUrl) . '">';
+        }
+
+        $hasSocialMeta = $ogTitle !== ''
+            || $ogDescription !== ''
+            || $ogImageUrl !== null
+            || $ogSiteName !== ''
+            || $ogUrl !== ''
+            || $twitterSite !== '';
+
+        if ($hasSocialMeta) {
+            $siteName           = trim((string) ($general['site_name'] ?: config('app.name', 'Laravel')));
+            $effectiveTitle     = $ogTitle !== '' ? $ogTitle : $siteName;
+            $effectiveDesc      = $ogDescription !== '' ? $ogDescription : $metaDesc;
+            $effectiveSiteName  = $ogSiteName !== '' ? $ogSiteName : $siteName;
+            $effectiveUrl       = $ogUrl !== ''
+                ? $ogUrl
+                : (app()->runningInConsole() ? rtrim((string) config('app.url', ''), '/') : url()->current());
+
+            $tags[] = '<meta property="og:type" content="' . $escape($ogType) . '">';
+            if ($effectiveSiteName !== '') {
+                $tags[] = '<meta property="og:site_name" content="' . $escape($effectiveSiteName) . '">';
+            }
+            if ($effectiveTitle !== '') {
+                $tags[] = '<meta property="og:title" content="' . $escape($effectiveTitle) . '">';
+            }
+            if ($effectiveDesc !== '') {
+                $tags[] = '<meta property="og:description" content="' . $escape($effectiveDesc) . '">';
+            }
+            if ($effectiveUrl !== '') {
+                $tags[] = '<meta property="og:url" content="' . $escape($effectiveUrl) . '">';
+            }
+            if ($ogImageUrl !== null) {
+                $tags[] = '<meta property="og:image" content="' . $escape($ogImageUrl) . '">';
+                if ($ogImageAlt !== '') {
+                    $tags[] = '<meta property="og:image:alt" content="' . $escape($ogImageAlt) . '">';
+                }
+            }
+
+            $tags[] = '<meta name="twitter:card" content="' . $escape($twitterCard) . '">';
+            if ($twitterSite !== '') {
+                $tags[] = '<meta name="twitter:site" content="' . $escape($twitterSite) . '">';
+            }
+            if ($effectiveTitle !== '') {
+                $tags[] = '<meta name="twitter:title" content="' . $escape($effectiveTitle) . '">';
+            }
+            if ($effectiveDesc !== '') {
+                $tags[] = '<meta name="twitter:description" content="' . $escape($effectiveDesc) . '">';
+            }
+            if ($ogImageUrl !== null) {
+                $tags[] = '<meta name="twitter:image" content="' . $escape($ogImageUrl) . '">';
+                if ($ogImageAlt !== '') {
+                    $tags[] = '<meta name="twitter:image:alt" content="' . $escape($ogImageAlt) . '">';
+                }
+            }
         }
 
         return implode("\n", $tags);
@@ -897,6 +1078,7 @@ class SettingsService
     {
         $general      = $this->group('general');
         $branding     = $this->group('branding');
+        $seo          = $this->group('seo');
         $crudDefaults = $this->group('crud_defaults');
         $security     = $this->group('security');
         $system       = $this->group('system');
@@ -916,6 +1098,8 @@ class SettingsService
                 'address'           => (string) $general['address'],
                 'city'              => (string) $general['city'],
                 'postalCode'        => (string) $general['postal_code'],
+                'supportUrl'        => (string) $general['support_url'],
+                'docsUrl'           => (string) $general['docs_url'],
                 'timezone'          => (string) $general['timezone'],
                 'dateFormat'        => (string) $general['date_format'],
                 'timeFormat'        => (string) $general['time_format'],
@@ -948,9 +1132,11 @@ class SettingsService
                 'exportFormat'     => (string) $crudDefaults['export_format'],
                 'bulkActionsStyle' => (string) $crudDefaults['bulk_actions_style'],
                 'rowActionsStyle'  => (string) $crudDefaults['row_actions_style'],
-                'columnHeaderMenu'   => (bool) $crudDefaults['column_header_menu'],
-                'stickyActions'      => (bool) $crudDefaults['sticky_actions'],
-                'paginationPosition' => (string) $crudDefaults['pagination_position'],
+                'columnHeaderMenu'      => (bool) $crudDefaults['column_header_menu'],
+                'stickyFirstColumn'     => (bool) $crudDefaults['sticky_first_column'],
+                'stickyActions'         => (bool) $crudDefaults['sticky_actions'],
+                'showActionsMaxVisible' => $crudDefaults['show_actions_max_visible'],
+                'paginationPosition'    => (string) $crudDefaults['pagination_position'],
                 'toggleStyle'        => (string) $crudDefaults['toggle_style'],
                 'dateFieldPicker'  => (bool) $crudDefaults['date_field_picker'],
                 'toastPosition'    => (string) $crudDefaults['toast_position'],
@@ -962,10 +1148,19 @@ class SettingsService
             ],
             'announcement'    => $this->resolveActiveAnnouncement($system),
             'meta'            => [
-                'metaDescription' => (string) $system['meta_description'],
-                'robotsNoindex'   => (bool) $system['robots_noindex'],
-                'supportUrl'      => (string) $system['support_url'],
-                'docsUrl'         => (string) $system['docs_url'],
+                'metaDescription' => (string) $seo['meta_description'],
+                'ogTitle'         => (string) $seo['og_title'],
+                'ogDescription'   => (string) $seo['og_description'],
+                'ogImageUrl'      => $this->resolveFileUrl($seo['og_image_path'] ?? null),
+                'ogImageAlt'      => (string) $seo['og_image_alt'],
+                'ogType'          => (string) $seo['og_type'],
+                'ogSiteName'      => (string) $seo['og_site_name'],
+                'ogUrl'           => (string) $seo['og_url'],
+                'twitterCard'     => (string) $seo['twitter_card'],
+                'twitterSite'     => (string) $seo['twitter_site'],
+                'robotsNoindex'   => (bool) $seo['robots_noindex'],
+                'supportUrl'      => (string) $general['support_url'],
+                'docsUrl'         => (string) $general['docs_url'],
             ],
         ];
     }
@@ -1002,6 +1197,38 @@ class SettingsService
         }
     }
 
+    /**
+     * Resolve a stored file path into an absolute `http(s)://` URL required by
+     * Open Graph and Twitter/X social media crawlers.
+     */
+    public function resolveAbsoluteFileUrl(?string $path): ?string
+    {
+        $resolved = $this->resolveFileUrl($path);
+        if ($resolved === null) {
+            return null;
+        }
+
+        if (str_starts_with($resolved, 'http://') || str_starts_with($resolved, 'https://')) {
+            return $resolved;
+        }
+
+        $relative = '/' . ltrim($resolved, '/');
+        if (!app()->runningInConsole()) {
+            try {
+                $host = request()->getSchemeAndHttpHost();
+                if ($host !== '') {
+                    return rtrim($host, '/') . $relative;
+                }
+            } catch (\Throwable) {
+                // Fall back to app.url below
+            }
+        }
+
+        $appUrl = rtrim((string) config('app.url', ''), '/');
+
+        return $appUrl !== '' ? $appUrl . $relative : $relative;
+    }
+
     // ── Defaults & Sanitization ──────────────────────────────
 
     /**
@@ -1009,25 +1236,50 @@ class SettingsService
      */
     public function groupDefaults(string $group): array
     {
-        $cfg = (array) config("crud.settings.defaults.{$group}", []);
+        $cfg          = (array) config("crud.settings.defaults.{$group}", []);
+        $legacySystem = (array) config('crud.settings.defaults.system', []);
 
         return match ($group) {
-            'general' => array_merge([
-                'site_name'         => (string) config('app.name', 'Laravel'),
-                'copyright_text'    => '© {year} {company_name}. All rights reserved.',
-                'site_email'        => (string) config('mail.from.address', ''),
-                'company_phone'     => '',
-                'address'           => '',
-                'city'              => '',
-                'postal_code'       => '',
-                'timezone'          => (string) config('app.timezone', 'UTC'),
-                'date_format'       => 'M d, Y',
-                'time_format'       => 'h:i A',
-                'currency_code'     => 'USD',
-                'currency_symbol'   => '$',
-                'currency_position' => 'before',
-                'number_locale'     => 'en-US',
-            ], $cfg),
+            'general' => array_merge(
+                [
+                    'site_name'         => (string) config('app.name', 'Laravel'),
+                    'copyright_text'    => '© {year} {company_name}. All rights reserved.',
+                    'site_email'        => (string) config('mail.from.address', ''),
+                    'company_phone'     => '',
+                    'address'           => '',
+                    'city'              => '',
+                    'postal_code'       => '',
+                    'support_url'       => '',
+                    'docs_url'          => '',
+                    'timezone'          => (string) config('app.timezone', 'UTC'),
+                    'date_format'       => 'M d, Y',
+                    'time_format'       => 'h:i A',
+                    'currency_code'     => 'USD',
+                    'currency_symbol'   => '$',
+                    'currency_position' => 'before',
+                    'number_locale'     => 'en-US',
+                ],
+                array_intersect_key($legacySystem, array_flip(['support_url', 'docs_url'])),
+                $cfg,
+            ),
+
+            'seo' => array_merge(
+                [
+                    'meta_description' => '',
+                    'og_title'         => '',
+                    'og_description'   => '',
+                    'og_image_path'    => null,
+                    'og_image_alt'     => '',
+                    'og_type'          => 'website',
+                    'og_site_name'     => '',
+                    'og_url'           => '',
+                    'twitter_card'     => 'summary_large_image',
+                    'twitter_site'     => '',
+                    'robots_noindex'   => true,
+                ],
+                array_intersect_key($legacySystem, array_flip(self::SEO_KEYS)),
+                $cfg,
+            ),
 
             'branding' => array_merge([
                 'logo_path'              => null,
@@ -1054,9 +1306,11 @@ class SettingsService
                 'export_format'      => (string) config('crud.default_export_format', 'csv'),
                 'bulk_actions_style' => (string) config('crud.bulk_actions_style', 'inline'),
                 'row_actions_style'  => (string) config('crud.row_actions_style', 'inline'),
-                'column_header_menu'  => (bool) config('crud.column_header_menu', true),
-                'sticky_actions'      => (bool) config('crud.sticky_actions', false),
-                'pagination_position' => (string) config('crud.pagination_position', 'inline'),
+                'column_header_menu'       => (bool) config('crud.column_header_menu', true),
+                'sticky_first_column'      => (bool) config('crud.sticky_first_column', false),
+                'sticky_actions'           => (bool) config('crud.sticky_actions', false),
+                'show_actions_max_visible' => config('crud.show_actions_max_visible', 2),
+                'pagination_position'      => (string) config('crud.pagination_position', 'inline'),
                 'toggle_style'        => (string) config('crud.toggle_style', 'checkbox'),
                 'date_field_picker'  => (bool) config('crud.date_field_picker', true),
                 'toast_position'     => 'top-center',
@@ -1118,10 +1372,6 @@ class SettingsService
                 'announcement_dismissible' => true,
                 'announcement_starts_at'   => null,
                 'announcement_ends_at'     => null,
-                'meta_description'         => '',
-                'robots_noindex'           => true,
-                'support_url'              => '',
-                'docs_url'                 => '',
             ], $cfg),
 
             default => [],
@@ -1159,6 +1409,8 @@ class SettingsService
                 'address'           => $str($values['address'] ?? null),
                 'city'              => $str($values['city'] ?? null),
                 'postal_code'       => $str($values['postal_code'] ?? null),
+                'support_url'       => $this->sanitizeSafeUrl($str($values['support_url'] ?? null)),
+                'docs_url'          => $this->sanitizeSafeUrl($str($values['docs_url'] ?? null)),
                 'timezone'          => in_array($str($values['timezone'] ?? null, 'UTC'), DateTimeZone::listIdentifiers(), true)
                     ? $str($values['timezone'], 'UTC')
                     : 'UTC',
@@ -1171,6 +1423,27 @@ class SettingsService
                     ? $str($values['number_locale'], 'en-US')
                     : 'en-US',
             ],
+
+            'seo' => (function () use ($values, $pick, $str, $bool): array {
+                $rawTwitterSite = $str($values['twitter_site'] ?? null);
+                if ($rawTwitterSite !== '' && !str_starts_with($rawTwitterSite, '@')) {
+                    $rawTwitterSite = '@' . ltrim($rawTwitterSite, '@');
+                }
+
+                return [
+                    'meta_description' => mb_substr($str($values['meta_description'] ?? null), 0, 260),
+                    'og_title'         => mb_substr($str($values['og_title'] ?? null), 0, 160),
+                    'og_description'   => mb_substr($str($values['og_description'] ?? null), 0, 320),
+                    'og_image_path'    => $this->nullablePath($values['og_image_path'] ?? null),
+                    'og_image_alt'     => mb_substr($str($values['og_image_alt'] ?? null), 0, 160),
+                    'og_type'          => $pick($values['og_type'] ?? null, self::OG_TYPES, 'website'),
+                    'og_site_name'     => mb_substr($str($values['og_site_name'] ?? null), 0, 120),
+                    'og_url'           => $this->sanitizeSafeUrl($str($values['og_url'] ?? null)),
+                    'twitter_card'     => $pick($values['twitter_card'] ?? null, self::TWITTER_CARDS, 'summary_large_image'),
+                    'twitter_site'     => mb_substr($rawTwitterSite, 0, 60),
+                    'robots_noindex'   => $bool($values['robots_noindex'] ?? true, true),
+                ];
+            })(),
 
             'branding' => [
                 'logo_path'              => $this->nullablePath($values['logo_path'] ?? null),
@@ -1200,9 +1473,15 @@ class SettingsService
                     'export_format'      => $pick($values['export_format'] ?? null, self::IMPORT_EXPORT_FORMATS, 'csv'),
                     'bulk_actions_style' => $pick($values['bulk_actions_style'] ?? null, self::BULK_ACTION_STYLES, 'inline'),
                     'row_actions_style'  => $pick($values['row_actions_style'] ?? null, self::ROW_ACTION_STYLES, 'inline'),
-                    'column_header_menu'  => $bool($values['column_header_menu'] ?? true, true),
-                    'sticky_actions'      => $bool($values['sticky_actions'] ?? false, false),
-                    'pagination_position' => $pick($values['pagination_position'] ?? null, self::PAGINATION_POSITIONS, 'inline'),
+                    'column_header_menu'       => $bool($values['column_header_menu'] ?? true, true),
+                    'sticky_first_column'      => $bool($values['sticky_first_column'] ?? false, false),
+                    'sticky_actions'           => $bool($values['sticky_actions'] ?? false, false),
+                    'show_actions_max_visible' => !array_key_exists('show_actions_max_visible', $values)
+                        ? 2
+                        : (($values['show_actions_max_visible'] === null || $values['show_actions_max_visible'] === '' || $values['show_actions_max_visible'] === false || $values['show_actions_max_visible'] === 'all')
+                            ? null
+                            : $clampInt($values['show_actions_max_visible'], 0, 10, 2)),
+                    'pagination_position'      => $pick($values['pagination_position'] ?? null, self::PAGINATION_POSITIONS, 'inline'),
                     'toggle_style'        => $pick($values['toggle_style'] ?? null, self::TOGGLE_STYLES, 'checkbox'),
                     'date_field_picker'  => $bool($values['date_field_picker'] ?? true, true),
                     'toast_position'     => $pick($values['toast_position'] ?? null, self::TOAST_POSITIONS, 'top-center'),
@@ -1282,10 +1561,6 @@ class SettingsService
                 'announcement_dismissible' => $bool($values['announcement_dismissible'] ?? true, true),
                 'announcement_starts_at'   => $this->nullableString($values['announcement_starts_at'] ?? null),
                 'announcement_ends_at'     => $this->nullableString($values['announcement_ends_at'] ?? null),
-                'meta_description'         => mb_substr($str($values['meta_description'] ?? null), 0, 260),
-                'robots_noindex'           => $bool($values['robots_noindex'] ?? true, true),
-                'support_url'              => $this->sanitizeSafeUrl($str($values['support_url'] ?? null)),
-                'docs_url'                 => $this->sanitizeSafeUrl($str($values['docs_url'] ?? null)),
             ],
 
             default => [],
@@ -1295,13 +1570,17 @@ class SettingsService
     // ── Internal Helpers ─────────────────────────────────────
 
     /**
+     * Store uploaded image slots, clean up replaced/removed managed files, and preserve untouched paths.
+     *
+     * @param  array<string, array{dir: string, max_kb: int, mimes: string}>  $slots
      * @param  array<string, mixed>  $current
      * @param  array<string, mixed>  $merged
      * @param  array<string, UploadedFile>  $uploadedFiles
      * @param  array<string, bool>  $removeFlags
      * @return array<string, mixed>
      */
-    protected function processBrandingUploads(
+    protected function processImageSlots(
+        array $slots,
         array $current,
         array $merged,
         array $uploadedFiles,
@@ -1309,7 +1588,7 @@ class SettingsService
     ): array {
         $disk = $this->disk();
 
-        foreach (self::IMAGE_SLOTS as $slot => $meta) {
+        foreach ($slots as $slot => $meta) {
             $oldPath = $current[$slot] ?? null;
             $file    = $uploadedFiles[$slot] ?? null;
 
@@ -1319,11 +1598,11 @@ class SettingsService
                 $stored   = $file->storeAs($meta['dir'], $filename, $disk);
 
                 if (is_string($stored) && $stored !== '') {
-                    $this->deleteStoredFile($oldPath);
+                    $this->deleteManagedFile($oldPath, $meta['dir']);
                     $merged[$slot] = $stored;
                 }
             } elseif (!empty($removeFlags[$slot])) {
-                $this->deleteStoredFile($oldPath);
+                $this->deleteManagedFile($oldPath, $meta['dir']);
                 $merged[$slot] = null;
             } else {
                 // Preserve existing stored path when neither uploaded nor removed
@@ -1332,6 +1611,23 @@ class SettingsService
         }
 
         return $merged;
+    }
+
+    /**
+     * Delete a stored file only when it belongs to this slot's managed upload directory
+     * (prevents accidentally deleting host-seeded or external default images).
+     */
+    protected function deleteManagedFile(mixed $path, string $managedDir): void
+    {
+        if (!is_string($path) || trim($path) === '') {
+            return;
+        }
+        $normalized = ltrim(trim($path), '/');
+        if (!str_starts_with($normalized, trim($managedDir, '/') . '/')) {
+            return;
+        }
+
+        $this->deleteStoredFile($normalized);
     }
 
     /**

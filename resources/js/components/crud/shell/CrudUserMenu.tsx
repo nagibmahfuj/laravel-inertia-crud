@@ -113,7 +113,7 @@ function isExternalUrl(href: string, explicitExternal?: boolean): boolean {
 export function CrudUserMenu({
     user: userProp,
     items: itemsProp,
-    logoutHref = '/logout',
+    logoutHref,
     confirmLogout = false,
     className,
 }: CrudUserMenuProps) {
@@ -121,9 +121,13 @@ export function CrudUserMenu({
     const items =
         itemsProp ??
         (crudSettings.enabled ? ACCOUNT_HUB_MENU_ITEMS : DEFAULT_MENU_ITEMS);
-    const pageProps = usePage<{ auth?: { user?: CrudUserShape | null } }>()
-        .props;
+    const pageProps = usePage<{
+        auth?: { user?: CrudUserShape | null };
+        crudAuth?: { logoutUrl?: string | null };
+    }>().props;
     const user = userProp !== undefined ? userProp : pageProps.auth?.user;
+    const effectiveLogoutHref =
+        logoutHref ?? pageProps.crudAuth?.logoutUrl ?? '/logout';
 
     const [avatarFailed, setAvatarFailed] = useState(false);
     const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
@@ -142,7 +146,7 @@ export function CrudUserMenu({
     const performLogout = () => {
         setLoggingOut(true);
         router.post(
-            logoutHref,
+            effectiveLogoutHref,
             {},
             {
                 onFinish: () => {

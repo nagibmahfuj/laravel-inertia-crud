@@ -32,7 +32,11 @@ export {
     CrudThemeSwitch,
     type CrudThemeSwitchProps,
 } from './CrudThemeSwitch';
-export { CrudTopNav, type CrudTopNavProps } from './CrudTopNav';
+export {
+    CrudTopNav,
+    type CrudTopNavCollapseBreakpoint,
+    type CrudTopNavProps,
+} from './CrudTopNav';
 export {
     CrudUserMenu,
     type CrudUserMenuItem,

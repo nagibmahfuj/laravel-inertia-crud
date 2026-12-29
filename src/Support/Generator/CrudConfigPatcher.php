@@ -148,7 +148,7 @@ class CrudConfigPatcher
 
         // 5. Insert brand-new top-level keys after a logical anchor key
         if (!empty($toInsert)) {
-            $anchorOrder = ['sticky_actions', 'column_header_menu', 'row_actions_style', 'bulk_actions_style', 'row_selection', 'actions', 'searchable', 'per_page', 'page_prefix', 'route_prefix', 'model'];
+            $anchorOrder = ['show_actions_max_visible', 'sticky_actions', 'sticky_first_column', 'column_header_menu', 'row_actions_style', 'bulk_actions_style', 'row_selection', 'actions', 'searchable', 'per_page', 'page_prefix', 'route_prefix', 'model'];
             $anchorEntry = null;
             foreach ($anchorOrder as $candidate) {
                 if (isset($entries[$candidate]) && !in_array($candidate, $removals, true)) {

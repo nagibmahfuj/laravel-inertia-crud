@@ -3,6 +3,7 @@
 namespace NagibMahfuj\Crud;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use NagibMahfuj\Crud\Contracts\RoleResolver;
 
 /**
@@ -36,6 +37,9 @@ abstract class BaseCrudPolicy
         return $this->hasAccess($user);
     }
 
+    /**
+     * @param  Model  $model
+     */
     public function view(Authenticatable $user, $model): bool
     {
         return $this->hasAccess($user);
@@ -46,21 +50,33 @@ abstract class BaseCrudPolicy
         return $this->hasCreateAccess($user);
     }
 
+    /**
+     * @param  Model  $model
+     */
     public function update(Authenticatable $user, $model): bool
     {
         return $this->hasWriteAccess($user);
     }
 
+    /**
+     * @param  Model  $model
+     */
     public function delete(Authenticatable $user, $model): bool
     {
         return $this->hasDeleteAccess($user);
     }
 
+    /**
+     * @param  Model  $model
+     */
     public function restore(Authenticatable $user, $model): bool
     {
         return $this->hasDeleteAccess($user);
     }
 
+    /**
+     * @param  Model  $model
+     */
     public function forceDelete(Authenticatable $user, $model): bool
     {
         return $this->hasDeleteAccess($user);
@@ -130,6 +146,9 @@ abstract class BaseCrudPolicy
 
     // ── Config Readers ───────────────────────────────────────
 
+    /**
+     * @return array<string, mixed>|null
+     */
     protected function resourceConfig(): ?array
     {
         return config("crud.resources.{$this->resourceKey()}");

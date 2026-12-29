@@ -3,13 +3,20 @@
 namespace {{ namespace }};
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 use NagibMahfuj\Crud\CrudController;
 
 class UserController extends CrudController
 {
+    /**
+     * @return array<string, mixed>
+     */
     protected function resourceConfig(): array
     {
         return [
@@ -29,7 +36,7 @@ class UserController extends CrudController
             'form_columns'      => 2,
             'actions'           => ['create', 'edit', 'delete', 'show', 'export'],
 
-            'stats' => fn ($query) => [
+            'stats' => static fn (Builder $query): array => [
                 [
                     'title' => 'Total Users',
                     'value' => (clone $query)->count(),
@@ -37,7 +44,7 @@ class UserController extends CrudController
                 ],
                 [
                     'title' => 'Admins',
-                    'value' => (clone $query)->whereHas('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'admin']))->count(),
+                    'value' => (clone $query)->whereHas('roles', static fn (Builder $q): Builder => $q->whereIn('name', ['super_admin', 'admin']))->count(),
                     'icon'  => 'Shield',
                 ],
                 [
@@ -56,8 +63,8 @@ class UserController extends CrudController
                     'label'          => 'Roles',
                     'sortable'       => false,
                     'type'           => 'tags',
-                    'display_format' => fn ($record) => $record->roles->pluck('name')->values()->all(),
-                    'export_format'  => fn ($record) => $record->roles->pluck('name')->implode(', '),
+                    'display_format' => static fn (User $record): array => $record->roles->pluck('name')->values()->all(),
+                    'export_format'  => static fn (User $record): string => $record->roles->pluck('name')->implode(', '),
                 ],
                 ['key' => 'created_at', 'label' => 'Created', 'sortable' => true, 'type' => 'datetime'],
             ],
@@ -70,7 +77,7 @@ class UserController extends CrudController
                     'label'          => 'Roles',
                     'type'           => 'tags',
                     'section'        => 'Account',
-                    'display_format' => fn ($record) => $record->roles->pluck('name')->values()->all(),
+                    'display_format' => static fn (User $record): array => $record->roles->pluck('name')->values()->all(),
                 ],
                 ['key' => 'created_at', 'label' => 'Joined',  'type' => 'datetime', 'section' => 'Activity'],
                 ['key' => 'updated_at', 'label' => 'Updated', 'type' => 'datetime', 'section' => 'Activity'],
@@ -130,6 +137,9 @@ class UserController extends CrudController
         ];
     }
 
+    /**
+     * @return InertiaResponse|JsonResponse
+     */
     public function edit(int|string $id)
     {
         $config = $this->resourceConfig();
@@ -156,13 +166,21 @@ class UserController extends CrudController
         return Inertia::render($this->pagePrefix() . '/Form', $payload);
     }
 
+    /**
+     * @param  Model  $model
+     * @param  array<string, mixed>  $data
+     */
     protected function beforeSave($model, array $data, string $action): void
     {
-        if (!empty($data['password'])) {
-            $model->password = Hash::make($data['password']);
+        if (!empty($data['password']) && is_string($data['password'])) {
+            $model->setAttribute('password', Hash::make($data['password']));
         }
     }
 
+    /**
+     * @param  Model  $model
+     * @param  array<string, mixed>  $data
+     */
     protected function afterSave($model, array $data, string $action): void
     {
         if (array_key_exists('role_names', $data) && method_exists($model, 'syncRoles')) {

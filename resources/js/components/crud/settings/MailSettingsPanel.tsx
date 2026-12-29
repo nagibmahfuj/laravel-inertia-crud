@@ -1,4 +1,3 @@
-import { CrudSwitch } from '@/components/crud/CrudSwitch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,7 +20,7 @@ import {
     X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { SettingsCard, SettingsSaveBar } from './SettingsCard';
+import { SettingsCard, SettingsSaveBar, SettingsSwitchRow } from './SettingsCard';
 
 export interface MaskedMailSettingsValues {
     override_enabled: boolean;
@@ -252,12 +251,11 @@ export function MailSettingsPanel({
                         form.data.override_enabled ? 'default' : 'secondary'
                     }
                 >
-                    <div className="border-border flex items-center justify-between gap-4 rounded-lg border p-3.5">
-                        <div className="space-y-0.5">
-                            <Label htmlFor="crud-mail-override">
-                                Enable Runtime Mail Override
-                            </Label>
-                            <p className="text-muted-foreground text-xs">
+                    <SettingsSwitchRow
+                        id="crud-mail-override"
+                        label="Enable Runtime Mail Override"
+                        description={
+                            <>
                                 When disabled, Laravel uses your stock{' '}
                                 <code className="bg-muted rounded-xs px-1">
                                     .env
@@ -267,16 +265,13 @@ export function MailSettingsPanel({
                                     config/mail.php
                                 </code>{' '}
                                 mailer ({values.env_default_mailer}).
-                            </p>
-                        </div>
-                        <CrudSwitch
-                            id="crud-mail-override"
-                            checked={form.data.override_enabled}
-                            onCheckedChange={(v) =>
-                                form.setData('override_enabled', v)
-                            }
-                        />
-                    </div>
+                            </>
+                        }
+                        checked={form.data.override_enabled}
+                        onCheckedChange={(v) =>
+                            form.setData('override_enabled', v)
+                        }
+                    />
 
                     <div className="space-y-2">
                         <Label htmlFor="crud-mail-driver">Mail Transport</Label>

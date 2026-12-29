@@ -23,6 +23,19 @@ export { LongText } from './LongText';
 export { BulkActions } from './BulkActions';
 export { ExportButton } from './ExportButton';
 export { FileImport } from './FileImport';
+export { FilePreviewList, type FilePreviewListProps } from './FilePreviewList';
+export {
+    HtmlPreview,
+    formatPlaceholderToken,
+    interpolatePlaceholders,
+    type HtmlPreviewProps,
+} from './HtmlPreview';
+export {
+    ImageGallery,
+    ImageLightbox,
+    type ImageGalleryProps,
+    type ImageLightboxProps,
+} from './ImageLightbox';
 export { DataTable } from './DataTable';
 export { DataTableColumnHeader } from './DataTableColumnHeader';
 export { DataTableFacetedFilter } from './DataTableFacetedFilter';
@@ -65,6 +78,7 @@ export type {
     CrudShellContextValue,
     CrudShellProviderProps,
     CrudThemeSwitchProps,
+    CrudTopNavCollapseBreakpoint,
     CrudTopNavProps,
     CrudUserMenuItem,
     CrudUserMenuProps,
@@ -78,6 +92,8 @@ export type {
 
 // Opt-in App Settings Hub & Browser Sessions (Phase 4)
 export {
+    AUTH_FALLBACK_STYLES,
+    AuthScreenMiniPreview,
     BrandingIdentityPanel,
     BrowserSessionsPanel,
     CrudDefaultsSettingsPanel,
@@ -85,12 +101,17 @@ export {
     GeneralSettingsPanel,
     MailSettingsPanel,
     SecuritySettingsPanel,
+    SeoSettingsPanel,
     SettingsCard,
     SettingsImageUploader,
+    SettingsSaveBar,
+    SettingsSwitchRow,
+    SocialShareCardPreview,
     SystemSettingsPanel,
     UploadsSettingsPanel,
 } from './settings';
 export type {
+    AuthScreenMiniPreviewProps,
     BrandingIdentityPanelProps,
     BrandingSettingsValues,
     BrowserSessionsPanelProps,
@@ -104,10 +125,14 @@ export type {
     PermissionsMatrixSummary,
     SecuritySettingsPanelProps,
     SecuritySettingsValues,
+    SeoSettingsPanelProps,
+    SeoSettingsValues,
     SettingsCardProps,
     SettingsImageUploaderProps,
     SettingsPreviewMode,
     SettingsSaveBarProps,
+    SettingsSwitchRowProps,
+    SocialShareCardPreviewProps,
     SystemHealthCheck,
     SystemSettingsPanelProps,
     SystemSettingsValues,
@@ -117,11 +142,14 @@ export type {
 
 export {
     containsFile,
+    detectMediaKind,
     formatCurrencyValue,
     formatDisplayDate,
     formatDisplayDateTime,
+    formatFileSize,
     getCsrfToken,
     humanizeLabel,
+    normalizeMediaItems,
     parseLocalDate,
     renderMarkdownSafe,
     resolveBooleanLabels,
@@ -130,6 +158,8 @@ export {
     resolveRecordLabel,
     resolveStorageUrl,
     sanitizeUrl,
+    type CrudMediaKind,
+    type NormalizedMediaItem,
 } from './utils';
 
 // Shared TypeScript types
@@ -139,12 +169,14 @@ export type {
     ColumnConfig,
     ConfirmConfig,
     CrudBreadcrumbItem,
+    CrudFileItem,
     CustomActionConfig,
     ExistingFile,
     FieldConfig,
     FilterConfig,
     FilterOption,
     FormSectionConfig,
+    HtmlPreviewHeader,
     ImportProgressState,
     PaginatedData,
     ResourceFormProps,

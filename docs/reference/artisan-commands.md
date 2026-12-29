@@ -24,7 +24,7 @@ php artisan crud:install --starter --roles=column --examples=users,posts --wire-
 | `--examples=` | Comma-separated starter CRUD resources to scaffold: `users`, `posts`, `users,posts`, or `none` |
 | `--wire-app` | Idempotently wire `HandleInertiaRequests.php`, `app-layout.tsx`, `app.tsx`, `app-sidebar.tsx`, and `routes/console.php` |
 | `--shell` | Wire the Phase 3 Admin Shell (`CrudShellProvider`, `CrudHeader`, `CrudNavMain`, `topNav`, `crudTheme`, `@crudTheme`, and `global_search.resources`) |
-| `--settings` | Scaffold & wire the Phase 4 8-tab App Settings Hub (`/dashboard/settings/*`), Active Browser Sessions (`/dashboard/account/sessions`), personal `/dashboard/account/*` route shift, `<CrudAppLogo />`, and `<CrudAuthLayout />` |
+| `--settings` | Scaffold & wire the Phase 4 9-tab App Settings Hub (`/dashboard/settings/*`, incl. SEO & Social), Active Browser Sessions (`/dashboard/account/sessions`), personal `/dashboard/account/*` route shift, `<CrudAppLogo />`, and `<CrudAuthLayout />` |
 | `--storage=` | Storage driver for Global Theme & App Settings: `file` (JSON + Cache, zero migrations — default) or `database` (DB + Cache via shared `crud_settings` table; auto-publishes migration) |
 | `--preset=` | Apply a [ui.shadcn.com/create](https://ui.shadcn.com/create) preset code (e.g. `a2r6bw` or `nova`) via `npx shadcn@latest apply <code> --only theme,font` |
 | `--install-deps` | Automatically install missing npm packages, shadcn/ui components, and `spatie/laravel-permission` (when `--roles=spatie`) |

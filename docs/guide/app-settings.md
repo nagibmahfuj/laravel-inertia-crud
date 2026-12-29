@@ -1,6 +1,6 @@
 # App Settings Hub & Active Browser Sessions
 
-Enable an extensible, role-gated **8-tab App Settings Hub** (`/dashboard/settings/*`) alongside a unified **Personal Account Hub** (`/dashboard/account/*`) with **Active Browser Sessions** management — zero database migrations required by default, with an opt-in database store for multi-server deployments.
+Enable an extensible, role-gated **9-tab App Settings Hub** (`/dashboard/settings/*`) alongside a unified **Personal Account Hub** (`/dashboard/account/*`) with **Active Browser Sessions** management — zero database migrations required by default, with an opt-in database store for multi-server deployments.
 
 ## Quick Setup
 
@@ -18,7 +18,7 @@ php artisan crud:install --starter --shell --settings --roles=spatie --examples=
 
 `crud:install --settings` idempotently:
 1. Sets `config('crud.settings.enabled') = true` in `config/crud.php`.
-2. Publishes the 8 thin Inertia pages under `resources/js/pages/Dashboard/Settings/` (`General`, `Appearance`, `Branding`, `CrudDefaults`, `Uploads`, `Mail`, `Security`, `System`).
+2. Publishes the 9 thin Inertia pages under `resources/js/pages/Dashboard/Settings/` (`General`, `Appearance`, `Branding`, `Seo`, `CrudDefaults`, `Uploads`, `Mail`, `Security`, `System`).
 3. Shifts personal account routes (`profile`, `security`, `appearance`) from `/settings/*` to `/dashboard/account/*` while preserving all route names (`profile.edit`, `security.edit`, `appearance.edit`) and adding legacy redirects.
 4. Scaffolds `resources/js/pages/settings/sessions.tsx` and upgrades `layouts/settings/layout.tsx` to `<CrudSettingsLayout />` (`Account`, `Sessions`, `Appearance`, `Security`).
 5. Shares `crudSettings` in `HandleInertiaRequests.php`, wires `<CrudAppLogo />` in `app-logo.tsx`, and wires `<CrudAuthLayout />` in `layouts/auth-layout.tsx`.
@@ -31,20 +31,21 @@ Strictly restricted to users passing `config('crud.settings.manage_roles')` (def
 
 | Section | Route | Highlights |
 | --- | --- | --- |
-| **General** | `/dashboard/settings/general` | Site Name, Copyright (`{company_name}`, `{year}` live preview), Contact info, searchable IANA Timezone, Date/Time format with live clock preview, and Default Currency & Number Formatting (wired to `'currency'` columns) |
+| **General** | `/dashboard/settings/general` | Site Name, Copyright (`{company_name}`, `{year}` live preview), Contact info & Support/Docs URLs, searchable IANA Timezone, Date/Time format with live clock preview, and Default Currency & Number Formatting (wired to `'currency'` columns) |
 | **Appearance** | `/dashboard/settings/appearance` | Embeds the Phase 3 Global Theme Studio (`<ThemeSettingsPanel variant="page" />`) inside the Settings Hub |
 | **Branding & Identity** | `/dashboard/settings/branding` | **2-tab Visual Studio**: **Logos & Assets** (Light & Dark Company Logo, Sidebar Icon, Favicon w/ mock browser tab, Notification Icon, Default Placeholder Image, Light/Dark/Grid preview toggle, Brand Guidelines) + **Auth & Login Screen** (`Split Left`, `Split Right`, `Centered Card`, `Minimal`, Eyebrow/Heading/Description/Quote, Visual Image or Gradient + Overlay Opacity + live interactive Login preview) |
-| **CRUD & Tables** | `/dashboard/settings/crud-defaults` | Global defaults for `per_page`, `max_per_page`, `import_format`, `export_format`, `bulk_actions_style`, `row_actions_style`, `column_header_menu`, `sticky_actions`, `pagination_position` (`inline` \| `sticky`), `toggle_style`, `date_field_picker`, and Toast position/duration |
+| **SEO & Social** | `/dashboard/settings/seo` | Search Engine `noindex` toggle, Meta Description, Canonical URL, Open Graph (`og:title`, `og:description`, `og:image` uploader, `og:image:alt`, `og:type`, `og:site_name`), X/Twitter Card (`summary_large_image` \| `summary`, `@handle`), and live Facebook/LinkedIn + X share card preview |
+| **CRUD & Tables** | `/dashboard/settings/crud-defaults` | Global defaults for `per_page`, `max_per_page`, `import_format`, `export_format`, `bulk_actions_style`, `row_actions_style`, `column_header_menu`, `sticky_first_column`, `sticky_actions`, `show_actions_max_visible`, `pagination_position` (`inline` \| `sticky`), `toggle_style`, `date_field_picker`, and Toast position/duration |
 | **Uploads & Imports** | `/dashboard/settings/uploads` | Native chunked upload disk, chunk/max sizes, TTL, allowed extensions, CSV import `auto`/`sync`/`queued` threshold, and live `storage:link` & queue checks |
 | **Email & Mailer** | `/dashboard/settings/mail` | Encrypted runtime overrides for SMTP, Resend, Postmark, Mailgun, SES, Sendmail, Log, Array; Sender Identity; `.env` fallback toggle; and built-in **Send Test Email** button |
 | **Security & Access** | `/dashboard/settings/security` | Global destructive-delete confirmation default, Password Policy (`CrudSettings::passwordRules()`), Auth toggles, and read-only Role Resolver & Resource Permissions matrix |
-| **Announcements & System** | `/dashboard/settings/system` | Scheduled dismissible site-wide Announcement Banner (`<CrudAnnouncementBanner />`), SEO `noindex` admin protection, Support/Docs links, and live System Health + Cache Clear panel |
+| **Announcements & System** | `/dashboard/settings/system` | Scheduled dismissible site-wide Announcement Banner (`<CrudAnnouncementBanner />`) with live preview, and live System Health diagnostics + Cache Clear panel |
 
 ---
 
 ## 3-Tier Precedence for CRUD Defaults
 
-Every overlapping CRUD setting (`per_page`, `max_per_page`, `import_format`, `export_format`, `bulk_actions_style`, `row_actions_style`, `column_header_menu`, `sticky_actions`, `toggle_style`, `date_field_picker`, `delete_confirm`, `currency`, `date_format`) follows strict 3-tier precedence:
+Every overlapping CRUD setting (`per_page`, `max_per_page`, `import_format`, `export_format`, `bulk_actions_style`, `row_actions_style`, `column_header_menu`, `sticky_first_column`, `sticky_actions`, `show_actions_max_visible`, `toggle_style`, `date_field_picker`, `delete_confirm`, `currency`, `date_format`) follows strict 3-tier precedence:
 
 1. **Controller `resourceConfig()`** — always wins when explicitly defined.
 2. **Saved App Settings** (`CrudSettings`) — applies globally when omitted on a controller.
@@ -88,6 +89,17 @@ Email settings **never mutate `.env`**. Instead:
 - Credentials (`password`, `resend_key`, `postmark_token`, `mailgun_secret`, `ses_secret`) are encrypted at rest via `Crypt::encryptString()` (`APP_KEY`) and **never sent back to the browser** (masked as `has_password: true`; leaving a password input blank keeps the saved secret).
 - When **Enable Runtime Mail Override** is active, `CrudServiceProvider::boot()` applies runtime `config('mail.*')` overrides cleanly (even with `php artisan config:cache`), purges cached mailer instances on save, and keeps long-running `queue:work` daemons synced via a lightweight `Queue::before()` cache-version check.
 - Disabling the toggle or clicking **Restore .env Defaults** reverts seamlessly to your stock `.env` / `config/mail.php`.
+
+---
+
+## SEO & Social Sharing (Open Graph / X Card)
+
+Configure default search metadata and social share cards directly from **SEO & Social** (`/dashboard/settings/seo`):
+
+- **Fields:** Search Engine `noindex` toggle, Meta Description, Canonical / Share URL, OG Title, OG Description, OG Share Image upload (recommended `1200×630`, JPG/PNG/WebP up to 4 MB, stored under `crud-seo/`), Image Alt Text, OG Type (`website`, `article`, `product`, `profile`), OG Site Name, X/Twitter Card (`summary_large_image` \| `summary`), and X/Twitter `@handle`.
+- **Live Share Card Preview:** Interactive **Facebook / LinkedIn** and **X (Twitter)** preview tabs (`<SocialShareCardPreview />`) inside `<SeoSettingsPanel />` update in real time as you edit text or drop a new image.
+- **Server-Rendered `<head>` Tags:** Social crawlers (Facebook, WhatsApp, X, LinkedIn) read raw HTML without running JavaScript. `@crudTheme` automatically renders all configured `<meta name="description">`, `<link rel="canonical">`, `og:*`, and `twitter:*` tags (with absolute `http(s)://...` URLs for `og:image` and `twitter:image`). If a layout does not include `@crudTheme`, place `@crudSeo` inside `<head>`.
+- **Host Defaults:** Seed default social copy and fallback images in `config/crud.php` under `settings.defaults.seo` (host-seeded paths outside `crud-seo/` are never deleted when an admin uploads or resets a custom share image; legacy `settings.defaults.system` SEO keys are also read automatically as a fallback).
 
 ---
 

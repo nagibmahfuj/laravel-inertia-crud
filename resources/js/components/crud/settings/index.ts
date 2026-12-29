@@ -1,4 +1,9 @@
 export {
+    AUTH_FALLBACK_STYLES,
+    AuthScreenMiniPreview,
+    type AuthScreenMiniPreviewProps,
+} from './AuthScreenMiniPreview';
+export {
     BrandingIdentityPanel,
     type BrandingIdentityPanelProps,
     type BrandingSettingsValues,
@@ -33,16 +38,27 @@ export {
     type SecuritySettingsValues,
 } from './SecuritySettingsPanel';
 export {
+    SeoSettingsPanel,
+    type SeoSettingsPanelProps,
+    type SeoSettingsValues,
+} from './SeoSettingsPanel';
+export {
     SettingsCard,
     SettingsSaveBar,
+    SettingsSwitchRow,
     type SettingsCardProps,
     type SettingsSaveBarProps,
+    type SettingsSwitchRowProps,
 } from './SettingsCard';
 export {
     SettingsImageUploader,
     type SettingsImageUploaderProps,
     type SettingsPreviewMode,
 } from './SettingsImageUploader';
+export {
+    SocialShareCardPreview,
+    type SocialShareCardPreviewProps,
+} from './SocialShareCardPreview';
 export {
     SystemSettingsPanel,
     type SystemHealthCheck,

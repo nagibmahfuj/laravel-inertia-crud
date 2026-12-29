@@ -86,7 +86,9 @@ Show.layout = (page: any) => (
 | `bulk_actions_style` | `'inline'\|'floating'` | Bulk bar layout (defaults to `config('crud.bulk_actions_style', 'inline')`; `'floating'` renders an elevated bottom-center toolbar with `Esc` clear) |
 | `row_actions_style` | `'inline'\|'dropdown'` | Row action layout (defaults to `config('crud.row_actions_style', 'inline')`; `'dropdown'` renders a compact `⋯` menu with submenus) |
 | `column_header_menu` | `bool` | Sortable column header `Asc` / `Desc` / `Hide` dropdown menu (default `true`; set `false` for 1-click toggle) |
+| `sticky_first_column` | `bool` | Automatically pin the first eligible data column to the left edge on horizontal scroll when no column sets `'sticky' => 'left'` (defaults to `config('crud.sticky_first_column', false)`) |
 | `sticky_actions` | `bool` | Pin the trailing `Actions` column to the right edge on horizontal scroll (defaults to `config('crud.sticky_actions', false)`) |
+| `show_actions_max_visible` | `int\|null` | Max visible inline action buttons in `ResourceShow` header before collapsing extras into a `"More"` dropdown (defaults to `config('crud.show_actions_max_visible', 2)`; set `0` for all in More, or `null` to show all inline) |
 | `pagination_position` | `'inline'\|'sticky'` | Pagination footer placement: `'inline'` below the table (default) or `'sticky'` pinned to the viewport bottom (defaults to `config('crud.pagination_position', 'inline')` / App Settings) |
 | `toggle_style` | `'checkbox'\|'switch'` | Inline `toggle` column control style (defaults to `config('crud.toggle_style', 'checkbox')`; `'switch'` renders compact `<CrudSwitch />`) |
 | `date_field_picker` | `bool` | Render shadcn Calendar `<DatePicker />` for `date` form fields (defaults to `config('crud.date_field_picker', true)`) |
@@ -111,7 +113,7 @@ Show.layout = (page: any) => (
 
 - **Identity & Titles:** `resource_name`, `resource_plural`, `title`, `record_title`, `description`, `show_description`, `route_prefix`, `base_route`
 - **Resolved Routes (`meta.routes`):** `index`, `create`, `store`, `update`, `export`, `import`, `import_sample`, `bulk_destroy`, `bulk_restore`, `bulk_force_destroy`, `action_base`, `chunk_upload`
-- **Layout & UX:** `breadcrumbs`, `form_mode`, `form_columns`, `form_sections`, `soft_deletes`, `soft_delete_abilities`, `searchable`, `default_sort`, `default_direction`, `max_per_page`, `row_selection`, `bulk_actions_style`, `row_actions_style`, `column_header_menu`, `sticky_actions`, `pagination_position`, `toggle_style`, `date_field_picker`, `delete_confirm`, `bulk_force_delete_confirm`, `per_page`, `default_separator`
+- **Layout & UX:** `breadcrumbs`, `form_mode`, `form_columns`, `form_sections`, `soft_deletes`, `soft_delete_abilities`, `searchable`, `default_sort`, `default_direction`, `max_per_page`, `row_selection`, `bulk_actions_style`, `row_actions_style`, `column_header_menu`, `sticky_first_column`, `sticky_actions`, `show_actions_max_visible`, `pagination_position`, `toggle_style`, `date_field_picker`, `delete_confirm`, `bulk_force_delete_confirm`, `per_page`, `default_separator`
 - **Permissions & Schema:** Policy-filtered `actions`, `custom_actions`, `columns`, `filters`, plus `import_format_url`, `import_accept`, `import_max_size_mb`, `import_chunked`, and `import_mode`
 
 ---
@@ -156,8 +158,16 @@ When `'show'` is in `actions`, `CrudController::show()` passes `showFields` to `
 
 ```php
 'show_fields' => [
-    ['key' => 'title',      'label' => 'Title',   'type' => 'text',      'section' => 'Overview'],
-    ['key' => 'sku',        'label' => 'SKU',     'type' => 'copyable',  'section' => 'Overview'],
+    ['key' => 'title',       'label' => 'Title',           'type' => 'text',         'section' => 'Overview'],
+    ['key' => 'sku',         'label' => 'SKU',             'type' => 'copyable',     'section' => 'Overview'],
+    ['key' => 'website',     'label' => 'Website',         'type' => 'url',          'section' => 'Overview'],
+    ['key' => 'photos',      'label' => 'Uploaded Photos', 'type' => 'images',       'section' => 'Uploaded Photos', 'col_span' => 2, 'grid_columns' => 4, 'hide_label' => true],
+    ['key' => 'attachments', 'label' => 'Documents',       'type' => 'files',        'section' => 'Documents', 'col_span' => 2, 'hide_label' => true],
+    ['key' => 'body',        'label' => 'Email Preview',   'type' => 'html-preview', 'section' => 'Rendered Email', 'col_span' => 2, 'hide_label' => true, 'subject_field' => 'subject'],
+],
+```
+
+`ResourceShow` renders single/multi-image fields with an interactive **Next/Prev Lightbox** (zoom, keyboard arrows, thumbnail filmstrip, open/download), renders `file`/`files`/`attachments` with type icons, inline modal previews (images, PDF, video, audio) & downloads, and keeps headers clean via `show_actions_max_visible` (default `2` inline buttons + `"More"` dropdown with portaled submenus).
     ['key' => 'price',      'label' => 'Price',   'type' => 'currency',  'currency' => 'USD', 'section' => 'Overview'],
     ['key' => 'cover_path', 'label' => 'Cover',   'type' => 'image',     'section' => 'Media'],
     ['key' => 'body',       'label' => 'Content', 'type' => 'rich-text', 'section' => 'Content', 'col_span' => 2],

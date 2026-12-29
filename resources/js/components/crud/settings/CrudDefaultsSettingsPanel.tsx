@@ -1,4 +1,3 @@
-import { CrudSwitch } from '@/components/crud/CrudSwitch';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -12,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { router, useForm } from '@inertiajs/react';
 import { Check } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { SettingsCard, SettingsSaveBar } from './SettingsCard';
+import { SettingsCard, SettingsSaveBar, SettingsSwitchRow } from './SettingsCard';
 
 export interface CrudDefaultsSettingsValues {
     per_page: number;
@@ -22,7 +21,9 @@ export interface CrudDefaultsSettingsValues {
     bulk_actions_style: 'inline' | 'floating' | string;
     row_actions_style: 'inline' | 'dropdown' | string;
     column_header_menu: boolean;
+    sticky_first_column: boolean;
     sticky_actions: boolean;
+    show_actions_max_visible: number | null;
     pagination_position: 'inline' | 'sticky' | string;
     toggle_style: 'checkbox' | 'switch' | string;
     date_field_picker: boolean;
@@ -346,7 +347,60 @@ export function CrudDefaultsSettingsPanel({
                     />
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
+                <div className="space-y-2">
+                    <Label htmlFor="crud-show-actions-max-visible">
+                        Show Page Visible Header Actions
+                    </Label>
+                    <Select
+                        value={
+                            form.data.show_actions_max_visible === null ||
+                            form.data.show_actions_max_visible === undefined
+                                ? 'all'
+                                : String(form.data.show_actions_max_visible)
+                        }
+                        onValueChange={(v) =>
+                            form.setData(
+                                'show_actions_max_visible',
+                                v === 'all' ? null : Number(v),
+                            )
+                        }
+                    >
+                        <SelectTrigger
+                            id="crud-show-actions-max-visible"
+                            className="w-full sm:max-w-sm"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="0">
+                                All in &ldquo;More&rdquo; menu (0 inline)
+                            </SelectItem>
+                            <SelectItem value="1">
+                                1 primary button + More dropdown
+                            </SelectItem>
+                            <SelectItem value="2">
+                                2 primary buttons + More dropdown (Default)
+                            </SelectItem>
+                            <SelectItem value="3">
+                                3 primary buttons + More dropdown
+                            </SelectItem>
+                            <SelectItem value="all">
+                                Show all buttons inline
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <p className="text-muted-foreground text-xs">
+                        Keeps Show page headers clean by grouping overflow
+                        actions into a compact More dropdown. Overridable per
+                        controller via{' '}
+                        <code className="bg-muted rounded-xs px-1">
+                            show_actions_max_visible
+                        </code>
+                        .
+                    </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
                     {(
                         [
                             {
@@ -355,9 +409,14 @@ export function CrudDefaultsSettingsPanel({
                                 desc: 'Asc / Desc / Hide dropdown',
                             },
                             {
+                                key: 'sticky_first_column',
+                                label: 'Sticky First Column',
+                                desc: 'Pin first data column left',
+                            },
+                            {
                                 key: 'sticky_actions',
                                 label: 'Sticky Actions Column',
-                                desc: 'Pin Actions on scroll',
+                                desc: 'Pin Actions column right',
                             },
                             {
                                 key: 'date_field_picker',
@@ -366,26 +425,15 @@ export function CrudDefaultsSettingsPanel({
                             },
                         ] as const
                     ).map((item) => (
-                        <div
+                        <SettingsSwitchRow
                             key={item.key}
-                            className="border-border flex items-center justify-between gap-3 rounded-lg border p-3"
-                        >
-                            <div className="min-w-0">
-                                <div className="text-foreground truncate text-xs font-medium">
-                                    {item.label}
-                                </div>
-                                <div className="text-muted-foreground truncate text-[11px]">
-                                    {item.desc}
-                                </div>
-                            </div>
-                            <CrudSwitch
-                                checked={form.data[item.key]}
-                                onCheckedChange={(v) =>
-                                    form.setData(item.key, v)
-                                }
-                                aria-label={item.label}
-                            />
-                        </div>
+                            id={`crud-default-${item.key}`}
+                            label={item.label}
+                            description={item.desc}
+                            checked={form.data[item.key]}
+                            onCheckedChange={(v) => form.setData(item.key, v)}
+                            compact
+                        />
                     ))}
                 </div>
             </SettingsCard>

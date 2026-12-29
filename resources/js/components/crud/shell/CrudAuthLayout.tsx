@@ -1,7 +1,12 @@
 import { useCrudSettings } from '@/hooks/use-crud-settings';
+import {
+    initializeCrudPreferences,
+    syncServerTheme,
+    type CrudThemeSharedProp,
+} from '@/lib/crud-theme';
 import { cn } from '@/lib/utils';
-import { Link } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import { Link, usePage } from '@inertiajs/react';
+import { useEffect, type ReactNode } from 'react';
 import { CrudAppLogo } from './CrudAppLogo';
 
 export interface CrudAuthLayoutProps {
@@ -32,6 +37,20 @@ export function CrudAuthLayout({
     homeHref = '/',
     children,
 }: CrudAuthLayoutProps) {
+    const page = usePage<{ crudTheme?: CrudThemeSharedProp }>();
+    const sharedTheme = page.props.crudTheme;
+
+    // Keep global brand theme synced across guest/auth pages (Login, Register, Reset, 2FA)
+    useEffect(() => {
+        initializeCrudPreferences(sharedTheme);
+    }, []);
+
+    useEffect(() => {
+        if (sharedTheme) {
+            syncServerTheme(sharedTheme);
+        }
+    }, [sharedTheme]);
+
     const settings = useCrudSettings();
     const { branding, general } = settings;
 

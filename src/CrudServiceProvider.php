@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Inertia\Inertia;
 use NagibMahfuj\Crud\Commands\CrudCleanupChunksCommand;
 use NagibMahfuj\Crud\Commands\CrudDoctorCommand;
 use NagibMahfuj\Crud\Commands\CrudGenerateCommand;
@@ -100,6 +101,7 @@ class CrudServiceProvider extends ServiceProvider
         $this->registerSettingsRoutes();
         $this->registerSessionRoutes();
         $this->registerBladeDirectives();
+        $this->registerInertiaSharedProps();
         $this->bootRuntimeSettings();
         $this->registerPublishing();
         $this->registerCommands();
@@ -378,6 +380,11 @@ class CrudServiceProvider extends ServiceProvider
             Route::post("{$prefix}/branding", [CrudSettingsController::class, 'updateBranding'])
                 ->name("{$namePrefix}.branding.update");
 
+            Route::get("{$prefix}/seo", [CrudSettingsController::class, 'seo'])
+                ->name("{$namePrefix}.seo");
+            Route::post("{$prefix}/seo", [CrudSettingsController::class, 'updateSeo'])
+                ->name("{$namePrefix}.seo.update");
+
             Route::get("{$prefix}/crud-defaults", [CrudSettingsController::class, 'crudDefaults'])
                 ->name("{$namePrefix}.crud-defaults");
             Route::post("{$prefix}/crud-defaults", [CrudSettingsController::class, 'updateCrudDefaults'])
@@ -408,7 +415,7 @@ class CrudServiceProvider extends ServiceProvider
                 ->name("{$namePrefix}.system.clear-cache");
 
             Route::delete("{$prefix}/{group}", [CrudSettingsController::class, 'reset'])
-                ->where('group', 'general|branding|crud-defaults|crud_defaults|uploads|mail|security|system')
+                ->where('group', 'general|branding|seo|crud-defaults|crud_defaults|uploads|mail|security|system')
                 ->name("{$namePrefix}.reset");
         });
     }
@@ -438,13 +445,33 @@ class CrudServiceProvider extends ServiceProvider
     }
 
     /**
-     * Register Blade directives (`@crudTheme` for zero-FOUC global theme styles).
+     * Register Blade directives (`@crudTheme` for zero-FOUC global theme + SEO styles,
+     * and standalone `@crudSeo` for Open Graph / Twitter Card / meta tags).
      */
     protected function registerBladeDirectives(): void
     {
         Blade::directive('crudTheme', function () {
             return '<?php echo app(\\' . ThemeService::class . '::class)->renderHeadHtml(); ?>';
         });
+
+        Blade::directive('crudSeo', function () {
+            return '<?php echo app(\\' . SettingsService::class . '::class)->renderSeoHeadHtml(); ?>';
+        });
+    }
+
+    /**
+     * Share lightweight, route-resolved auth metadata (`crudAuth.logoutUrl`) with Inertia
+     * so shell components like `<CrudUserMenu />` automatically honor custom Fortify prefixes.
+     */
+    protected function registerInertiaSharedProps(): void
+    {
+        if (!class_exists(Inertia::class)) {
+            return;
+        }
+
+        Inertia::share('crudAuth', static fn (): array => [
+            'logoutUrl' => Route::has('logout') ? route('logout', [], false) : '/logout',
+        ]);
     }
 
     /**

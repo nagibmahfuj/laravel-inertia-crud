@@ -27,7 +27,7 @@ Configure table presentation, column visibility, CSV export formatting, relation
 | `key` | `string` | Model attribute or dot-notated relationship path (e.g. `category.name`) |
 | `label` | `string` | Column header text & CSV export header |
 | `sortable` | `bool` | Whitelists this column for `?sort=` ordering |
-| `type` | `string` | Display renderer (see the 16 types below) |
+| `type` | `string` | Display renderer (see the supported types below) |
 | `className` | `string` | Optional Tailwind classes applied to `<th>` and `<td>` |
 | `default_hidden` | `bool` | Hide column by default until toggled on in the **Columns** menu |
 | `hideable` | `bool` | Set `false` to prevent hiding this column (default `true`) |
@@ -38,10 +38,10 @@ Configure table presentation, column visibility, CSV export formatting, relation
 | `max_length` | `int` | Character limit for `type => 'truncate'` (default `40`) |
 | `avatar_key` / `image_key` / `subtitle_key` | `string` | Optional image attribute and muted second-line attribute for `type => 'avatar'` (alias `'user'`) |
 | `prefix_badge_key` / `prefix_badge_variant` | `string` | Prepends an inline badge (e.g. `[Bug] Fix auth flow`) on `text` or `truncate` columns |
-| `display_format` | `Closure` | Server-side formatter `fn ($record) => ...` applied before rendering (stripped from Inertia meta) |
+| `display_format` | `Closure` | Server-side formatter `fn ($record) => ...` applied on the serialized row array (safe with Eloquent `date`/`datetime`/enum casts; stripped from Inertia meta) |
 | `export_format` | `Closure` | Custom CSV export formatter `fn ($record) => ...` (stripped from Inertia meta) |
 
-### Supported Column Types (16)
+### Supported Column Types (18)
 
 | Type | Rendered UI | Extra Options |
 | --- | --- | --- |
@@ -54,13 +54,15 @@ Configure table presentation, column visibility, CSV export formatting, relation
 | `status` | Inline `PATCH` status dropdown (when matching filter options exist + user has `edit`) | — |
 | `copyable` | Monospace text + one-click copy button with checkmark feedback | — |
 | `currency` | `Intl.NumberFormat` formatted currency | `currency` (`'USD'`), `locale` |
-| `link` | Clickable anchor with external link icon | — |
+| `link` / `url` | Clickable anchor with external link icon (`url` aliases `link` across table & show) | — |
 | `tags` | Chip badges (shows first 3 + `+N` overflow badge) | — |
 | `truncate` | Clamped text with accessible `<LongText>` click/focus popover + Copy action | `max_length` (default `40`), `prefix_badge_key` |
 | `avatar` / `user` | Circular avatar (with initials fallback) + bold primary label + muted subtitle | `avatar_key` (`image_key`), `subtitle_key` |
 | `date` | Localized date string | — |
 | `datetime` | Localized date & time string | — |
-| `image` | Thumbnail preview (supports full `http(s)://`, `/`, and `/storage/` paths) | — |
+| `image` | Thumbnail preview (supports full `http(s)://`, `/`, and `/storage/` paths; opens Lightbox on Show) | — |
+| `images` / `gallery` | Stacked mini thumbnails + `+N` count badge on Index; full responsive photo grid + Next/Prev Lightbox on Show | `grid_columns`, `previewable`, `downloadable` (Show) |
+| `file` / `files` / `attachments` | Filename download link or `N files` badge on Index; rich file list with icons, inline PDF/video/audio/image preview & download on Show | `previewable`, `downloadable` (Show) |
 
 ### Column Visibility, Header Menus & Sticky Columns
 
@@ -68,7 +70,7 @@ Configure table presentation, column visibility, CSV export formatting, relation
 - Set `'default_hidden' => true` on secondary columns to hide them by default on wide tables.
 - Set `'hideable' => false` on critical columns that should always remain visible.
 - Sortable column headers render a compact **Asc / Desc / Hide** menu by default (`column_header_menu => true`); set `'column_header_menu' => false` per resource or in `config/crud.php` to restore 1-click toggle sorting.
-- Set `'sticky' => 'left'` (or `'sticky' => true`) on primary identifier columns and `'sticky_actions' => true` to pin columns cleanly during horizontal scroll (when `'row_selection' => true`, the selection checkbox auto-pins alongside `'left'`-pinned columns).
+- Set `'sticky_first_column' => true` globally (in `config/crud.php`, App Settings Hub, or per controller) to pin the first eligible data column left automatically, or set `'sticky' => 'left'` on any specific column and `'sticky_actions' => true` to pin columns cleanly during horizontal scroll (when `'row_selection' => true`, the selection checkbox auto-pins alongside `'left'`-pinned columns).
 
 ---
 

@@ -8,8 +8,11 @@ All frontend assets are published to your application via `php artisan vendor:pu
 | --- | --- | --- |
 | `ResourceIndex.tsx` | `default` (`ResourceIndex`) | Full config-driven index with KPI stats, search, filters, SoftDeletes trash controls, custom actions, inline toggles, modal/drawer forms, CSV export, and background import polling |
 | `ResourceForm.tsx` | `default` (`ResourceForm`) | Config-driven create/edit form supporting standalone pages, embedded modal/drawer mode, card sections, 2-column grid, conditional visibility, and concurrent uploads |
-| `ResourceShow.tsx` | `default` (`ResourceShow`) | Config-driven detail view with grouped section cards, formatted field rendering, Edit/Delete header actions, and `fieldOverrides` |
-| `FormField.tsx` | `FormField`, `evaluateVisibleWhen`, `formatDateInput`, `formatDateTimeLocal`, `slugifyText` | Renders all 23 field types including revealable `password`, `disabled_when`, `<CrudSwitch />` `toggle` cards, Calendar `date`, `string-list`, `image`/`file` preview & remove, async `select`, `slug`, `tags`, `radio`, `color`, `key-value`, zero-dependency `rich-text`, `repeater`, and `chunked-file` |
+| `ResourceShow.tsx` | `default` (`ResourceShow`) | Config-driven detail view with grouped section cards, single/multi-photo Lightbox gallery, rich file list & media preview, sandboxed `html-preview`, smart `show_actions_max_visible` header overflow `"More"` dropdown, and `fieldOverrides` |
+| `HtmlPreview.tsx` | `HtmlPreview`, `formatPlaceholderToken`, `interpolatePlaceholders` | Sandboxed `<iframe>` live HTML previewer with Desktop/Mobile viewport switcher, Sample Data / Raw Placeholders toggle, simulated headers, and raw source toggle |
+| `ImageLightbox.tsx` | `ImageLightbox`, `ImageGallery` | Accessible modal lightbox with Zoom (1×/2×), Next/Prev buttons, keyboard arrows, thumbnail filmstrip, open original & download, plus responsive photo gallery grid |
+| `FilePreviewList.tsx` | `FilePreviewList` | Single or multi-file attachment list with semantic type icons, image thumbnails opening `<ImageLightbox />`, inline PDF/video/audio modal previews, and direct download |
+| `FormField.tsx` | `FormField`, `evaluateVisibleWhen`, `formatDateInput`, `formatDateTimeLocal`, `slugifyText` | Renders all 25 field types including `url`, revealable `password`, `disabled_when`, `<CrudSwitch />` `toggle` cards, Calendar `date`, `string-list`, `image`/`file` preview & remove, async `select`, `slug`, `tags`, `radio`, `color`, `key-value`, zero-dependency `rich-text`, `html-preview`, `repeater`, and `chunked-file` |
 | `CrudDrawer.tsx` | `CrudDrawer` | Accessible focus-trapped, scroll-locked slide-over drawer with `Escape` dismissal, return-focus, sticky header/footer, and smooth `380ms` Tailwind v4 slide transitions |
 | `CrudSwitch.tsx` | `CrudSwitch` | Zero-dependency accessible switch control (`role="switch"`) styled to match shadcn/ui tokens for `toggle` form cards & opt-in inline table toggles |
 | `LongText.tsx` | `LongText` | Accessible click/focus Popover viewer + Copy button for `truncate` table & detail cells (works on desktop & touch) |
@@ -36,17 +39,17 @@ Published with `--tag=crud-assets` or selectively with `--tag=crud-shell`:
 | --- | --- | --- |
 | `CrudShellProvider.tsx` | `CrudShellProvider`, `useCrudShell`, `useOptionalCrudShell` | Syncs server `crudTheme` props, listens for `Cmd+K` / `Ctrl+K`, and mounts `<CrudCommandMenu />` and role-gated `<ThemeSettingsDrawer />` |
 | `CrudHeader.tsx` | `CrudHeader` | Composable sticky top header combining `<SidebarTrigger />`, `<CrudTopNav />` + slim sub-header breadcrumbs, `<CrudSearchTrigger />`, `<CrudThemeSwitch />`, `<ThemeSettingsTrigger />`, and `<CrudUserMenu />` |
-| `CrudTopNav.tsx` | `CrudTopNav` | Header Quick Actions (desktop horizontal links, collapsing to a mobile dropdown button below `lg`) reading `useTopNav()` |
+| `CrudTopNav.tsx` | `CrudTopNav` | Header Quick Actions (desktop horizontal links collapsing to a compact dropdown below `xl` by default; configurable via `collapseBelow`) reading `useTopNav()` |
 | `CrudSearchTrigger.tsx` | `CrudSearchTrigger` | Responsive `Search… ⌘K` / `Ctrl K` header pill opening `<CrudCommandMenu />` |
 | `CrudCommandMenu.tsx` | `CrudCommandMenu` | Accessible keyboard-navigable command palette combining `useNavGroups()`, Quick Create actions, Theme switching, and debounced `GET /crud/search` record search |
 | `CrudThemeSwitch.tsx` | `CrudThemeSwitch` | Header Light / Dark / System dropdown synchronized with Laravel's `appearance` cookie & `localStorage` |
 | `ThemeSettingsTrigger.tsx` | `ThemeSettingsTrigger` | Header Settings gear button opening `<ThemeSettingsDrawer />` (shows Personal Preferences for all users and Brand Theme Studio for authorized admins) |
 | `ThemeSettingsDrawer.tsx` | `ThemeSettingsDrawer` | Slide-over Theme Studio & Display Preferences drawer built on `<CrudDrawer />` wrapping `<ThemeSettingsPanel />` |
 | `ThemeSettingsPanel.tsx` | `ThemeSettingsPanel`, `ThemeSettingsFooter` | Shared two-tab Theme Settings UI (`variant="drawer" \| "page"`): **Personal** tab (always editable for every user: Appearance, Sidebar Inset/Floating/Sidebar, Layout, LTR/RTL) + role-gated **Brand Theme** tab (Quick Style Presets `Nova`/`Vega`/`Maia`/`Lyra`/`Mira`, 10 Light+Dark Palettes, 9 Accents + Custom Hex, Sidebar Color + Custom Hex, 6 Radius presets, searchable grouped Body & Heading Font pickers with 33 built-in fonts incl. all `ui.shadcn.com/create` fonts + Urbanist & Bricolage Grotesque, Menu Surface, Menu Accent, UI Density, and Admin **"Save for All Users"** via `POST /crud/theme`) |
-| `CrudUserMenu.tsx` | `CrudUserMenu` | Header circular avatar dropdown with initials fallback, role badges, settings links, and optional `confirmLogout` modal |
+| `CrudUserMenu.tsx` | `CrudUserMenu` | Header circular avatar dropdown with initials fallback, role badges, settings links, auto-resolved Fortify logout URL (`crudAuth.logoutUrl`), and optional `confirmLogout` modal |
 | `CrudNavMain.tsx` | `CrudNavMain`, `useCrudSidebarProps` | Sidebar nav group with right-aligned badges, expandable collapsible submenus, right-side icon-mode flyout `DropdownMenu`s, and reactive sidebar variant/layout/RTL sync |
 | `CrudAppLogo.tsx` | `CrudAppLogo` | Dynamic sidebar & auth brand logo rendering Light/Dark logos, collapsed Sidebar Icon, or fallback monogram + Site Name from `useCrudSettings()` |
-| `CrudAuthLayout.tsx` | `CrudAuthLayout` | Dynamic Login/Register/Reset/2FA layout (`split-left`, `split-right`, `card`, `simple`) driven by Branding & Identity → Auth Screen settings |
+| `CrudAuthLayout.tsx` | `CrudAuthLayout` | Dynamic Login/Register/Reset/2FA layout (`split-left`, `split-right`, `card`, `simple`) driven by Branding & Identity → Auth Screen settings with automatic `crudTheme` synchronization |
 | `CrudAnnouncementBanner.tsx` | `CrudAnnouncementBanner` | Dismissible, scheduled site-wide notice banner mounted inside `<CrudHeader />` |
 | `SkipToMain.tsx` | `SkipToMain` | WCAG 2.2 AA keyboard skip-to-main-content link (`#main-content`) |
 
@@ -57,15 +60,18 @@ Published with `--tag=crud-assets` or selectively with `--tag=crud-settings`:
 | File | Export(s) | Purpose |
 | --- | --- | --- |
 | `CrudSettingsLayout.tsx` | `CrudSettingsLayout` | Extensible 2-column categorized Settings Hub layout (sticky left nav → mobile grouped `<Select>`, sub-header badge & info callout) powering both `/dashboard/settings/*` and `/dashboard/account/*` |
-| `SettingsCard.tsx` | `SettingsCard`, `SettingsSaveBar` | Card wrapper + Save / Discard / Confirmed Reset footer bar |
+| `SettingsCard.tsx` | `SettingsCard`, `SettingsSaveBar`, `SettingsSwitchRow` | Section card wrapper, Save / Discard / Confirmed Reset footer bar, and accessible switch-row primitive |
 | `SettingsImageUploader.tsx` | `SettingsImageUploader` | Drag-and-drop uploader with Light/Dark/Grid preview surfaces, honest Saved/Unsaved/Remove+Undo states, and mock browser-tab favicon preview |
-| `GeneralSettingsPanel.tsx` | `GeneralSettingsPanel` | Site Info, Copyright preview, Contact Info, searchable IANA Timezone, Date/Time & Currency formatting |
-| `BrandingIdentityPanel.tsx` | `BrandingIdentityPanel` | Merged 2-tab visual studio: **Logos & Assets** + **Auth & Login Screen** with sticky live Login screen preview |
+| `GeneralSettingsPanel.tsx` | `GeneralSettingsPanel` | Site Info, Copyright preview, Contact & Support/Docs URLs, searchable IANA Timezone, Date/Time & Currency formatting |
+| `BrandingIdentityPanel.tsx` | `BrandingIdentityPanel` | Merged 2-tab visual studio: **Logos & Assets** + **Auth & Login Screen** paired with `<AuthScreenMiniPreview />` |
+| `AuthScreenMiniPreview.tsx` | `AuthScreenMiniPreview`, `AUTH_FALLBACK_STYLES` | Interactive Light/Dark live mini-preview of `<CrudAuthLayout />` |
+| `SeoSettingsPanel.tsx` | `SeoSettingsPanel` | Dedicated Search Indexing (`noindex`), Meta Description, Canonical URL, Open Graph (`og:*`), OG image upload, and X/Twitter Card settings |
+| `SocialShareCardPreview.tsx` | `SocialShareCardPreview` | Live interactive Facebook/LinkedIn and X (Twitter) social share card preview (Large Image & Compact Summary layouts) |
 | `CrudDefaultsSettingsPanel.tsx` | `CrudDefaultsSettingsPanel` | Workspace-wide table, pagination, import/export format, toggle, and toast defaults (overridable per controller) |
 | `UploadsSettingsPanel.tsx` | `UploadsSettingsPanel` | Chunked upload & CSV import runtime settings + live `storage:link` & queue status |
 | `MailSettingsPanel.tsx` | `MailSettingsPanel` | Encrypted runtime mail config for SMTP/Resend/Postmark/Mailgun/SES/Log + **Send Test Email** |
 | `SecuritySettingsPanel.tsx` | `SecuritySettingsPanel` | Destructive-delete default, Password Policy controls, Auth toggles, and read-only Role Permissions Matrix |
-| `SystemSettingsPanel.tsx` | `SystemSettingsPanel` | Scheduled Announcement Banner builder (w/ live preview), SEO `noindex`, and System Health & Cache Clear panel |
+| `SystemSettingsPanel.tsx` | `SystemSettingsPanel` | Scheduled Announcement Banner builder (w/ live preview) and live System Health & Cache Clear panel |
 | `BrowserSessionsPanel.tsx` | `BrowserSessionsPanel` | Active Browser Sessions list with OS/Browser detection, per-device Revoke, and password-confirmed bulk logout |
 
 ## Barrel Import Example

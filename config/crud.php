@@ -34,21 +34,25 @@ return [
     | Global defaults for table & form interactions (all overridable per
     | resource in CrudController::resourceConfig()).
     |
-    |  - 'bulk_actions_style' — 'inline' (default) | 'floating'
-    |  - 'row_actions_style'  — 'inline' (default) | 'dropdown'
-    |  - 'column_header_menu' — true (Asc/Desc/Hide menu) | false (1-click sort)
-    |  - 'sticky_actions'     — false (default) | true (pin Actions column right)
-    |  - 'toggle_style'       — 'checkbox' (default) | 'switch' (inline table toggles)
-    |  - 'date_field_picker'  — true (shadcn Calendar DatePicker) | false (native date input)
+    |  - 'bulk_actions_style'       — 'inline' (default) | 'floating'
+    |  - 'row_actions_style'        — 'inline' (default) | 'dropdown'
+    |  - 'column_header_menu'       — true (Asc/Desc/Hide menu) | false (1-click sort)
+    |  - 'sticky_first_column'      — false (default) | true (pin first data column left)
+    |  - 'sticky_actions'           — false (default) | true (pin Actions column right)
+    |  - 'show_actions_max_visible' — 2 (default) | 0 (all in More) | null (all inline)
+    |  - 'toggle_style'             — 'checkbox' (default) | 'switch' (inline table toggles)
+    |  - 'date_field_picker'        — true (shadcn Calendar DatePicker) | false (native date input)
     |
     */
-    'bulk_actions_style'  => 'inline',
-    'row_actions_style'   => 'inline',
-    'column_header_menu'  => true,
-    'sticky_actions'      => false,
-    'pagination_position' => 'inline', // 'inline' (below table, default) | 'sticky' (pinned to viewport bottom)
-    'toggle_style'        => 'checkbox',
-    'date_field_picker'   => true,
+    'bulk_actions_style'       => 'inline',
+    'row_actions_style'        => 'inline',
+    'column_header_menu'       => true,
+    'sticky_first_column'      => false,
+    'sticky_actions'           => false,
+    'show_actions_max_visible' => 2,
+    'pagination_position'      => 'inline', // 'inline' (below table, default) | 'sticky' (pinned to viewport bottom)
+    'toggle_style'             => 'checkbox',
+    'date_field_picker'        => true,
 
     /*
     |--------------------------------------------------------------------------
@@ -276,10 +280,11 @@ return [
     | App Settings Hub (Phase 4 — Opt-In)
     |--------------------------------------------------------------------------
     |
-    | Turnkey 8-tab admin settings hub mounted at `/dashboard/settings/*`:
+    | Turnkey 9-tab admin settings hub mounted at `/dashboard/settings/*`:
     | General, Appearance, Branding & Identity (Logos + Auth Screen),
-    | CRUD & Tables, Uploads & Imports, Email & Mailer (encrypted secrets +
-    | runtime override), Security & Access, and Announcements & System.
+    | SEO & Social (Open Graph / X Card), CRUD & Tables, Uploads & Imports,
+    | Email & Mailer (encrypted secrets + runtime override), Security & Access,
+    | and Announcements & System.
     |
     | Defaults to `FileSettingsStore` (storage/app/crud-settings.json + Cache,
     | zero DB migrations). For multi-server deployments, publish the optional

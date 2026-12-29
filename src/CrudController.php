@@ -2,12 +2,18 @@
 
 namespace NagibMahfuj\Crud;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Base controller for config-driven CRUD operations.
@@ -30,12 +36,16 @@ abstract class CrudController extends Controller
     /**
      * Define the resource configuration.
      * Sub-controllers MUST implement this.
+     *
+     * @return array<string, mixed>
      */
     abstract protected function resourceConfig(): array;
 
     /**
      * Public accessor used by background jobs (e.g. ProcessCrudImportJob)
      * to resolve fresh resource config without serializing closures.
+     *
+     * @return array<string, mixed>
      */
     public function getResourceConfigForImport(): array
     {
@@ -45,6 +55,8 @@ abstract class CrudController extends Controller
     /**
      * Build a base query (optionally with eager-loading).
      * Override in sub-controllers to add scopes, eager loads, etc.
+     *
+     * @return Builder<Model>
      */
     protected function baseQuery()
     {
@@ -68,6 +80,7 @@ abstract class CrudController extends Controller
      * Optional KPI stat cards rendered above the index table.
      * Override in sub-controllers or define `'stats' => fn ($query) => [...]` in resourceConfig().
      *
+     * @param  Builder<Model>  $baseQuery
      * @return array<int, array{title: string, value: string|int|float, change?: int|float, description?: string, icon?: string}>
      */
     protected function stats($baseQuery): array
@@ -99,6 +112,8 @@ abstract class CrudController extends Controller
 
     /**
      * Resolve the route name prefix for redirects.
+     *
+     * @param  array<string, mixed>  $config
      */
     protected function routePrefix(array $config): string
     {
@@ -107,6 +122,9 @@ abstract class CrudController extends Controller
 
     /**
      * Hook called before saving a model.
+     *
+     * @param  Model  $model
+     * @param  array<string, mixed>  $data
      */
     protected function beforeSave($model, array $data, string $action): void
     {
@@ -115,6 +133,9 @@ abstract class CrudController extends Controller
 
     /**
      * Hook called after saving a model.
+     *
+     * @param  Model  $model
+     * @param  array<string, mixed>  $data
      */
     protected function afterSave($model, array $data, string $action): void
     {
@@ -123,6 +144,9 @@ abstract class CrudController extends Controller
 
     // ── CRUD Methods ──────────────────────────────────────────
 
+    /**
+     * @return InertiaResponse
+     */
     public function index(Request $request)
     {
         $config = $this->resourceConfig();
@@ -135,24 +159,31 @@ abstract class CrudController extends Controller
         $data      = $this->crud->paginate($query, $request, $this->crud->resolvedDefaultPerPage($config));
 
         // Apply display_format and attach per-row metadata (_can, _actions, _record_title)
+        // on a serialized row array so custom formatted strings never collide with Eloquent attribute casts.
         $columns = $config['columns'] ?? [];
         $user    = $request->user();
         $data->getCollection()->transform(function ($record) use ($columns, $config, $user) {
-            // Compute row permissions & contextual action visibility against the original model before display_format mutates attributes
+            // Compute row permissions, action visibility & display_format against the untouched Eloquent model
             $rowMeta = $this->crud->evaluateRowMetadata($config, $record, $user);
 
+            $formattedValues = [];
             foreach ($columns as $column) {
                 if (isset($column['display_format']) && is_callable($column['display_format'])) {
-                    $key = $column['key'];
-                    $record->setAttribute($key, call_user_func($column['display_format'], $record));
+                    $formattedValues[$column['key']] = call_user_func($column['display_format'], $record);
                 }
             }
 
-            foreach ($rowMeta as $metaKey => $metaVal) {
-                $record->setAttribute($metaKey, $metaVal);
+            $row = $record instanceof Model ? $record->toArray() : (array) $record;
+
+            foreach ($formattedValues as $key => $formattedVal) {
+                $row[$key] = $formattedVal;
             }
 
-            return $record;
+            foreach ($rowMeta as $metaKey => $metaVal) {
+                $row[$metaKey] = $metaVal;
+            }
+
+            return $row;
         });
 
         return Inertia::render($this->pagePrefix() . '/Index', [
@@ -167,6 +198,9 @@ abstract class CrudController extends Controller
         ]);
     }
 
+    /**
+     * @return InertiaResponse|JsonResponse
+     */
     public function create()
     {
         $config = $this->resourceConfig();
@@ -188,6 +222,9 @@ abstract class CrudController extends Controller
         return Inertia::render($this->pagePrefix() . '/Form', $payload);
     }
 
+    /**
+     * @return RedirectResponse
+     */
     public function store(Request $request)
     {
         $config = $this->resourceConfig();
@@ -222,6 +259,9 @@ abstract class CrudController extends Controller
             ->with('success', ($config['resource_name'] ?? 'Record') . ' created successfully.');
     }
 
+    /**
+     * @return InertiaResponse
+     */
     public function show(int|string $id)
     {
         $config = $this->resourceConfig();
@@ -247,6 +287,9 @@ abstract class CrudController extends Controller
         ]);
     }
 
+    /**
+     * @return InertiaResponse|JsonResponse
+     */
     public function edit(int|string $id)
     {
         $config = $this->resourceConfig();
@@ -270,6 +313,9 @@ abstract class CrudController extends Controller
         return Inertia::render($this->pagePrefix() . '/Form', $payload);
     }
 
+    /**
+     * @return RedirectResponse
+     */
     public function update(Request $request, int|string $id)
     {
         $config = $this->resourceConfig();
@@ -311,6 +357,9 @@ abstract class CrudController extends Controller
             ->with('success', ($config['resource_name'] ?? 'Record') . ' updated successfully.');
     }
 
+    /**
+     * @return RedirectResponse
+     */
     public function destroy(int|string $id)
     {
         $config = $this->resourceConfig();
@@ -325,6 +374,9 @@ abstract class CrudController extends Controller
             ->with('success', ($config['resource_name'] ?? 'Record') . ' deleted successfully.');
     }
 
+    /**
+     * @return RedirectResponse
+     */
     public function bulkDestroy(Request $request)
     {
         $config = $this->resourceConfig();
@@ -356,6 +408,9 @@ abstract class CrudController extends Controller
 
     // ── SoftDeletes Trash Management ──────────────────────────
 
+    /**
+     * @return RedirectResponse
+     */
     public function restore(int|string $id)
     {
         $config = $this->resourceConfig();
@@ -374,6 +429,9 @@ abstract class CrudController extends Controller
             ->with('success', ($config['resource_name'] ?? 'Record') . ' restored successfully.');
     }
 
+    /**
+     * @return RedirectResponse
+     */
     public function forceDestroy(int|string $id)
     {
         $config = $this->resourceConfig();
@@ -393,6 +451,9 @@ abstract class CrudController extends Controller
             ->with('success', ($config['resource_name'] ?? 'Record') . ' permanently deleted.');
     }
 
+    /**
+     * @return RedirectResponse
+     */
     public function bulkRestore(Request $request)
     {
         $config = $this->resourceConfig();
@@ -423,6 +484,9 @@ abstract class CrudController extends Controller
             ->with('success', "{$count} {$label}(s) restored successfully.");
     }
 
+    /**
+     * @return RedirectResponse
+     */
     public function bulkForceDestroy(Request $request)
     {
         $config = $this->resourceConfig();
@@ -458,6 +522,9 @@ abstract class CrudController extends Controller
     /**
      * Hook called after replicating a model in duplicate(), before saving.
      * Override in sub-controllers to customize cloned attributes (e.g., reset status or unique codes).
+     *
+     * @param  Model  $replica
+     * @param  Model  $original
      */
     protected function prepareDuplicate($replica, $original): void
     {
@@ -501,6 +568,8 @@ abstract class CrudController extends Controller
 
     /**
      * Duplicate an existing record when `'duplicate'` is enabled in `resourceConfig()['actions']`.
+     *
+     * @return RedirectResponse
      */
     public function duplicate(int|string $id)
     {
@@ -546,6 +615,9 @@ abstract class CrudController extends Controller
 
     // ── Declarative Custom Actions ────────────────────────────
 
+    /**
+     * @return mixed
+     */
     public function handleAction(Request $request, string $action)
     {
         $config    = $this->resourceConfig();
@@ -625,6 +697,9 @@ abstract class CrudController extends Controller
 
     // ── Export & Import ───────────────────────────────────────
 
+    /**
+     * @return StreamedResponse
+     */
     public function export(Request $request)
     {
         $config = $this->resourceConfig();
@@ -655,6 +730,9 @@ abstract class CrudController extends Controller
         return $this->crud->exportCsv($query, $config['columns'] ?? [], $filename);
     }
 
+    /**
+     * @return RedirectResponse|JsonResponse
+     */
     public function import(Request $request)
     {
         $config = $this->resourceConfig();
@@ -685,6 +763,9 @@ abstract class CrudController extends Controller
             ]);
     }
 
+    /**
+     * @return StreamedResponse
+     */
     public function importSample()
     {
         $config = $this->resourceConfig();
@@ -702,6 +783,9 @@ abstract class CrudController extends Controller
      * Redirect back to the index page preserving active query string (search, filters,
      * trashed scope, sort, page) when the mutation originated on the resource index URL.
      * Falls back to `route("{$routePrefix}.index")` for full-page forms or show-page deletes.
+     *
+     * @param  array<string, mixed>  $config
+     * @return RedirectResponse
      */
     protected function redirectAfterMutation(Request $request, array $config, bool $allowBack = true)
     {

@@ -1,4 +1,3 @@
-import { CrudSwitch } from '@/components/crud/CrudSwitch';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -8,13 +7,14 @@ import {
     Check,
     Image as ImageIcon,
     Info,
-    Lock,
-    Moon,
     PanelLeft,
-    Sun,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { SettingsCard, SettingsSaveBar } from './SettingsCard';
+import {
+    AUTH_FALLBACK_STYLES,
+    AuthScreenMiniPreview,
+} from './AuthScreenMiniPreview';
+import { SettingsCard, SettingsSaveBar, SettingsSwitchRow } from './SettingsCard';
 import { SettingsImageUploader } from './SettingsImageUploader';
 
 export interface BrandingSettingsValues {
@@ -77,261 +77,6 @@ const AUTH_LAYOUT_OPTIONS = [
     { value: 'card', label: 'Centered Card', desc: 'Elevated card' },
     { value: 'simple', label: 'Minimal', desc: 'Clean focused' },
 ] as const;
-
-const FALLBACK_STYLES = [
-    {
-        value: 'gradient-brand',
-        label: 'Brand Gradient',
-        preview:
-            'bg-gradient-to-br from-primary via-primary/85 to-zinc-900',
-    },
-    {
-        value: 'gradient-dark',
-        label: 'Obsidian Dark',
-        preview: 'bg-gradient-to-br from-zinc-900 via-slate-900 to-zinc-950',
-    },
-    {
-        value: 'mesh-subtle',
-        label: 'Soft Mesh',
-        preview:
-            'bg-[radial-gradient(ellipse_at_top_right,var(--primary),transparent_65%),linear-gradient(135deg,#0f172a,#1e293b)]',
-    },
-    {
-        value: 'solid-primary',
-        label: 'Solid Primary',
-        preview: 'bg-primary',
-    },
-] as const;
-
-function AuthScreenMiniPreview({
-    layout,
-    eyebrow,
-    heading,
-    description,
-    quote,
-    imageUrl,
-    logoUrl,
-    siteName,
-    fallbackStyle,
-    overlayOpacity,
-    showLogo,
-}: {
-    layout: string;
-    eyebrow: string;
-    heading: string;
-    description: string;
-    quote: string;
-    imageUrl: string | null;
-    logoUrl: string | null;
-    siteName: string;
-    fallbackStyle: string;
-    overlayOpacity: number;
-    showLogo: boolean;
-}) {
-    const [darkPreview, setDarkPreview] = useState(false);
-
-    const fallbackBg =
-        FALLBACK_STYLES.find((s) => s.value === fallbackStyle)?.preview ??
-        FALLBACK_STYLES[0].preview;
-
-    const isSplit = layout === 'split-left' || layout === 'split-right';
-    const visualFirst = layout === 'split-left';
-
-    const visualPanel = (
-        <div
-            className={cn(
-                'relative flex flex-col justify-between overflow-hidden p-4 text-white',
-                !imageUrl && fallbackBg,
-                isSplit ? 'min-h-[260px]' : 'min-h-[110px]',
-            )}
-        >
-            {imageUrl && (
-                <>
-                    <img
-                        src={imageUrl}
-                        alt="Auth visual preview"
-                        className="absolute inset-0 h-full w-full object-cover"
-                    />
-                    <div
-                        className="absolute inset-0 bg-black"
-                        style={{ opacity: overlayOpacity / 100 }}
-                    />
-                </>
-            )}
-
-            <div className="relative z-10 flex items-center gap-1.5">
-                {showLogo &&
-                    (logoUrl ? (
-                        <img
-                            src={logoUrl}
-                            alt={siteName}
-                            className="max-h-5 max-w-[110px] object-contain"
-                        />
-                    ) : (
-                        <span className="text-[11px] font-semibold tracking-tight">
-                            {siteName}
-                        </span>
-                    ))}
-            </div>
-
-            <div className="relative z-10 space-y-1">
-                {eyebrow && (
-                    <span className="inline-block rounded-full bg-white/15 px-2 py-0.5 text-[8px] font-medium tracking-wider uppercase backdrop-blur-xs">
-                        {eyebrow}
-                    </span>
-                )}
-                <div className="line-clamp-2 text-xs leading-snug font-bold">
-                    {heading || 'Welcome back'}
-                </div>
-                {description && (
-                    <p className="line-clamp-3 text-[9px] leading-relaxed text-white/80">
-                        {description}
-                    </p>
-                )}
-                {quote && (
-                    <p className="border-t border-white/15 pt-1.5 text-[8px] italic text-white/70">
-                        {quote}
-                    </p>
-                )}
-            </div>
-        </div>
-    );
-
-    const formPanel = (
-        <div
-            className={cn(
-                'flex flex-col justify-center p-4',
-                layout === 'card' &&
-                    (darkPreview
-                        ? 'bg-zinc-900 border-zinc-800 m-3 rounded-lg border shadow-sm'
-                        : 'bg-white border-zinc-200 m-3 rounded-lg border shadow-sm'),
-            )}
-        >
-            {!isSplit && showLogo && (
-                <div className="mb-2.5 flex justify-center">
-                    {logoUrl ? (
-                        <img
-                            src={logoUrl}
-                            alt={siteName}
-                            className="max-h-5 max-w-[100px] object-contain"
-                        />
-                    ) : (
-                        <span className="text-[11px] font-bold">
-                            {siteName}
-                        </span>
-                    )}
-                </div>
-            )}
-            <div className="mb-3 space-y-0.5 text-center">
-                <div className="text-[11px] font-semibold">
-                    {isSplit ? 'Sign in' : heading || 'Sign in'}
-                </div>
-                <div className="text-[9px] opacity-60">
-                    {isSplit
-                        ? 'Enter your email and password'
-                        : description || 'Enter your credentials'}
-                </div>
-            </div>
-            <div className="space-y-2">
-                <div
-                    className={cn(
-                        'h-5 rounded-sm border px-2 text-[8px] leading-5 opacity-60',
-                        darkPreview
-                            ? 'border-zinc-700 bg-zinc-950'
-                            : 'border-zinc-200 bg-zinc-50',
-                    )}
-                >
-                    admin@example.com
-                </div>
-                <div
-                    className={cn(
-                        'h-5 rounded-sm border px-2 text-[8px] leading-5 opacity-60',
-                        darkPreview
-                            ? 'border-zinc-700 bg-zinc-950'
-                            : 'border-zinc-200 bg-zinc-50',
-                    )}
-                >
-                    ••••••••
-                </div>
-                <div className="bg-primary text-primary-foreground flex h-5 items-center justify-center rounded-sm text-[9px] font-medium">
-                    <Lock className="mr-1 h-2.5 w-2.5" aria-hidden="true" />
-                    Log in
-                </div>
-            </div>
-        </div>
-    );
-
-    return (
-        <div className="bg-card border-border rounded-xl border p-4 shadow-xs">
-            <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="text-foreground text-xs font-semibold">
-                    Live Login Screen Preview
-                </span>
-                <div className="bg-muted inline-flex rounded-md p-0.5">
-                    <button
-                        type="button"
-                        onClick={() => setDarkPreview(false)}
-                        className={cn(
-                            'inline-flex cursor-pointer items-center gap-1 rounded-xs px-1.5 py-0.5 text-[10px] font-medium',
-                            !darkPreview
-                                ? 'bg-background text-foreground shadow-xs'
-                                : 'text-muted-foreground',
-                        )}
-                    >
-                        <Sun className="h-2.5 w-2.5" aria-hidden="true" />
-                        Light
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setDarkPreview(true)}
-                        className={cn(
-                            'inline-flex cursor-pointer items-center gap-1 rounded-xs px-1.5 py-0.5 text-[10px] font-medium',
-                            darkPreview
-                                ? 'bg-background text-foreground shadow-xs'
-                                : 'text-muted-foreground',
-                        )}
-                    >
-                        <Moon className="h-2.5 w-2.5" aria-hidden="true" />
-                        Dark
-                    </button>
-                </div>
-            </div>
-
-            <div
-                className={cn(
-                    'overflow-hidden rounded-lg border transition-colors',
-                    darkPreview
-                        ? 'border-zinc-800 bg-zinc-950 text-zinc-100'
-                        : 'border-zinc-200 bg-zinc-50 text-zinc-900',
-                )}
-            >
-                {isSplit ? (
-                    <div className="grid grid-cols-2">
-                        {visualFirst ? (
-                            <>
-                                {visualPanel}
-                                {formPanel}
-                            </>
-                        ) : (
-                            <>
-                                {formPanel}
-                                {visualPanel}
-                            </>
-                        )}
-                    </div>
-                ) : (
-                    <div className="min-h-[260px] flex flex-col justify-center">
-                        {formPanel}
-                    </div>
-                )}
-            </div>
-            <p className="text-muted-foreground mt-2.5 text-[11px]">
-                Updates live as you edit copy, upload an image, or switch auth
-                layouts.
-            </p>
-        </div>
-    );
-}
 
 /**
  * Merged **Branding & Identity** studio uniting Logos & Assets + Auth Screen Visual
@@ -856,7 +601,7 @@ export function BrandingIdentityPanel({
                             <div className="space-y-2 pt-2">
                                 <Label>Fallback Gradient Style</Label>
                                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                                    {FALLBACK_STYLES.map((style) => {
+                                    {AUTH_FALLBACK_STYLES.map((style) => {
                                         const selected =
                                             form.data.auth_fallback_style ===
                                             style.value;
@@ -922,24 +667,15 @@ export function BrandingIdentityPanel({
                                 </p>
                             </div>
 
-                            <div className="border-border flex items-center justify-between gap-4 rounded-lg border p-3.5">
-                                <div className="space-y-0.5">
-                                    <Label htmlFor="crud-auth-show-logo">
-                                        Show Company Logo
-                                    </Label>
-                                    <p className="text-muted-foreground text-xs">
-                                        Display your uploaded brand logo on the
-                                        auth screen.
-                                    </p>
-                                </div>
-                                <CrudSwitch
-                                    id="crud-auth-show-logo"
-                                    checked={form.data.auth_show_logo}
-                                    onCheckedChange={(v) =>
-                                        form.setData('auth_show_logo', v)
-                                    }
-                                />
-                            </div>
+                            <SettingsSwitchRow
+                                id="crud-auth-show-logo"
+                                label="Show Company Logo"
+                                description="Display your uploaded brand logo on the auth screen."
+                                checked={form.data.auth_show_logo}
+                                onCheckedChange={(v) =>
+                                    form.setData('auth_show_logo', v)
+                                }
+                            />
                         </SettingsCard>
                     </div>
 

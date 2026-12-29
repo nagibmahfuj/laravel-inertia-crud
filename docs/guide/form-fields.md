@@ -2,14 +2,15 @@
 
 Define rich create/edit forms — including 2-column layouts, grouped card sections, conditional visibility, helper text, auto-handled images/files, and async searchable selects — directly in `resourceConfig()['fields']`.
 
-## All 23 Supported Field Types
+## All 25 Supported Field Types
 
 | Type | Rendered Input | Highlights |
 | --- | --- | --- |
-| `text`, `email`, `number` | Standard `<Input />` | `email` disables spellcheck; `number` uses `tabular-nums` |
+| `text`, `email`, `url`, `number` | Standard `<Input />` | `email` & `url` set autocomplete & disable spellcheck; `number` uses `tabular-nums` |
 | `password` | `<Input />` with Eye / EyeOff reveal toggle | Ignored when empty on update; set `'revealable' => false` to disable eye toggle |
 | `textarea` | `<Textarea rows={4} />` | Plain multi-line input |
 | `rich-text` | Zero-dependency Markdown toolbar + Live Preview | Bold, Italic, Heading, Lists, Link, Code + safe preview toggle |
+| `html-preview` | HTML code editor + placeholder chips + sandboxed live `<iframe>` preview | Write / Split / Preview modes, Desktop/Mobile viewport toggle, Sample Data vs Raw Placeholders, live `subject_field`, optional `wrapper_html` Closure (evaluated server-side) |
 | `select` | Searchable Combobox (`Command`) | Supports `multiple`, lazy `Closure` options, and signed async `relationship` search |
 | `radio` | Responsive 2-col radio cards | Uses `options` |
 | `checkbox` | Card-styled `<Checkbox />` | Left-aligned checkbox card with safe boolean coercion + `placeholder` subtitle |
@@ -164,6 +165,7 @@ Repeater fields are validated recursively (`variants.*.sku`, `variants.*.price`)
 | `ignore_on_save` | `bool` | Skip assigning this key in `CrudService::fillModel()` |
 | `accept`, `disk`, `directory`, `filename`, `preserve_filename`, `visibility`, `delete_old`, `path_column`, `name_column`, `size_column`, `url_column`, `auto_handle` | various | Storage and column-mapping options for `file`, `image`, and `chunked-file` fields |
 | `fields` / `hide_add_button` / `hide_remove_button` | `array` / `bool` | Nested field schema and controls for `repeater` fields |
+| `subject_field`, `placeholders`, `placeholders_field`, `placeholder_prefix`, `sample_data`, `wrapper_html`, `preview_headers`, `preview_height`, `default_view`, `show_source`, `sandbox` | various | Configuration for `html-preview` fields & show renderers (`placeholders`, `sample_data`, `wrapper_html`, and `preview_headers` accept Closures evaluated & stripped server-side) |
 
 ---
 

@@ -1,7 +1,9 @@
 import { ConfirmDialog } from '@/components/crud/ConfirmDialog';
+import { CrudSwitch } from '@/components/crud/CrudSwitch';
 import { resolveLucideIcon } from '@/components/crud/icon-map';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { Loader2, RotateCcw, Save, Undo2 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -53,9 +55,9 @@ export function SettingsCard({
                                 aria-hidden="true"
                             />
                         )}
-                        <h4 className="text-foreground text-base font-semibold tracking-tight">
+                        <h3 className="text-foreground text-base font-semibold tracking-tight">
                             {title}
-                        </h4>
+                        </h3>
                         {badge && (
                             <Badge
                                 variant={badgeVariant}
@@ -172,6 +174,70 @@ export function SettingsSaveBar({
                     }
                 />
             )}
+        </div>
+    );
+}
+
+export interface SettingsSwitchRowProps {
+    id: string;
+    label: string;
+    description?: ReactNode;
+    checked: boolean;
+    onCheckedChange: (checked: boolean) => void;
+    compact?: boolean;
+    disabled?: boolean;
+    className?: string;
+}
+
+/**
+ * Accessible switch-card row shared across Settings Hub panels for consistent
+ * spacing, label linkage (`htmlFor` -> `id`), and keyboard/screen-reader semantics.
+ */
+export function SettingsSwitchRow({
+    id,
+    label,
+    description,
+    checked,
+    onCheckedChange,
+    compact = false,
+    disabled = false,
+    className,
+}: SettingsSwitchRowProps) {
+    return (
+        <div
+            className={cn(
+                'border-border flex items-center justify-between gap-3 rounded-lg border',
+                compact ? 'p-3' : 'gap-4 p-3.5',
+                className,
+            )}
+        >
+            <div className="min-w-0 space-y-0.5">
+                <Label
+                    htmlFor={id}
+                    className={cn(
+                        'cursor-pointer',
+                        compact && 'text-xs font-medium',
+                    )}
+                >
+                    {label}
+                </Label>
+                {description && (
+                    <p
+                        className={cn(
+                            'text-muted-foreground',
+                            compact ? 'text-[11px]' : 'text-xs',
+                        )}
+                    >
+                        {description}
+                    </p>
+                )}
+            </div>
+            <CrudSwitch
+                id={id}
+                checked={checked}
+                disabled={disabled}
+                onCheckedChange={onCheckedChange}
+            />
         </div>
     );
 }

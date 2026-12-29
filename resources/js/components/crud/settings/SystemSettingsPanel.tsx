@@ -1,4 +1,3 @@
-import { CrudSwitch } from '@/components/crud/CrudSwitch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,7 +21,7 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { SettingsCard, SettingsSaveBar } from './SettingsCard';
+import { SettingsCard, SettingsSaveBar, SettingsSwitchRow } from './SettingsCard';
 
 export interface SystemSettingsValues {
     announcement_enabled: boolean;
@@ -34,10 +33,6 @@ export interface SystemSettingsValues {
     announcement_dismissible: boolean;
     announcement_starts_at: string | null;
     announcement_ends_at: string | null;
-    meta_description: string;
-    robots_noindex: boolean;
-    support_url: string;
-    docs_url: string;
 }
 
 export interface SystemHealthCheck {
@@ -63,13 +58,23 @@ const BANNER_PREVIEW_CLASSES: Record<string, string> = {
         'border-destructive/30 bg-destructive/10 text-destructive',
 };
 
+/**
+ * Operational **Announcements & System** panel managing scheduled workspace
+ * announcement banners alongside live runtime health diagnostics and cache clearing.
+ */
 export function SystemSettingsPanel({
     values,
     systemHealth,
     settingsBaseUrl = '/dashboard/settings',
 }: SystemSettingsPanelProps) {
     const form = useForm({
-        ...values,
+        announcement_enabled: values.announcement_enabled,
+        announcement_id: values.announcement_id,
+        announcement_message: values.announcement_message,
+        announcement_variant: values.announcement_variant,
+        announcement_link_label: values.announcement_link_label,
+        announcement_link_url: values.announcement_link_url,
+        announcement_dismissible: values.announcement_dismissible,
         announcement_starts_at: values.announcement_starts_at ?? '',
         announcement_ends_at: values.announcement_ends_at ?? '',
     });
@@ -110,54 +115,72 @@ export function SystemSettingsPanel({
             <form onSubmit={handleSubmit} className="space-y-6">
                 {/* Card 1: Global Announcement Banner */}
                 <SettingsCard
-                    title="Site-Wide Announcement Banner"
-                    description="Display a top notice banner across the entire workspace via <CrudAnnouncementBanner /> (mounted automatically inside <CrudHeader />)."
+                    title="Global Announcement Banner"
+                    description="Display a dismissible, scheduled notice bar across every dashboard page via <CrudAnnouncementBanner />."
                     icon="Megaphone"
-                    iconClassName="text-blue-500"
-                    badge={form.data.announcement_enabled ? 'Active' : 'Off'}
+                    iconClassName="text-amber-500"
+                    badge={form.data.announcement_enabled ? 'Active' : 'Inactive'}
                     badgeVariant={
                         form.data.announcement_enabled ? 'default' : 'secondary'
                     }
                 >
-                    <div className="border-border flex items-center justify-between gap-4 rounded-lg border p-3.5">
-                        <div>
-                            <Label htmlFor="crud-ann-enabled">
-                                Show Global Announcement Banner
-                            </Label>
-                            <p className="text-muted-foreground text-xs">
-                                Ideal for maintenance notices, release highlights,
-                                or urgent operational alerts.
-                            </p>
-                        </div>
-                        <CrudSwitch
-                            id="crud-ann-enabled"
-                            checked={form.data.announcement_enabled}
-                            onCheckedChange={(v) =>
-                                form.setData('announcement_enabled', v)
-                            }
-                        />
-                    </div>
+                    <SettingsSwitchRow
+                        id="crud-ann-enabled"
+                        label="Enable Site-Wide Announcement Banner"
+                        description="Visible to all authenticated users until dismissed or outside its schedule window."
+                        checked={form.data.announcement_enabled}
+                        onCheckedChange={(v) =>
+                            form.setData('announcement_enabled', v)
+                        }
+                    />
 
-                    <div className="space-y-2">
-                        <Label htmlFor="crud-ann-message">Message</Label>
-                        <Textarea
-                            id="crud-ann-message"
-                            rows={2}
-                            maxLength={300}
-                            value={form.data.announcement_message}
-                            onChange={(e) =>
-                                form.setData(
-                                    'announcement_message',
-                                    e.target.value,
-                                )
-                            }
-                            placeholder="Scheduled maintenance tonight from 11:00 PM to 11:30 PM UTC."
-                        />
-                    </div>
+                    {/* Live Banner Preview */}
+                    {form.data.announcement_message.trim() !== '' && (
+                        <div
+                            className={cn(
+                                'flex flex-wrap items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs',
+                                BANNER_PREVIEW_CLASSES[
+                                    form.data.announcement_variant
+                                ] ?? BANNER_PREVIEW_CLASSES.info,
+                            )}
+                        >
+                            <Info
+                                className="h-3.5 w-3.5 shrink-0"
+                                aria-hidden="true"
+                            />
+                            <span>{form.data.announcement_message}</span>
+                            {form.data.announcement_link_label && (
+                                <span className="font-semibold underline underline-offset-2">
+                                    {form.data.announcement_link_label} →
+                                </span>
+                            )}
+                        </div>
+                    )}
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <div className="space-y-1.5 sm:col-span-2">
+                            <Label htmlFor="crud-ann-msg">Banner Message</Label>
+                            <Textarea
+                                id="crud-ann-msg"
+                                rows={2}
+                                maxLength={300}
+                                value={form.data.announcement_message}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'announcement_message',
+                                        e.target.value,
+                                    )
+                                }
+                                placeholder="Scheduled maintenance this Sunday 02:00–03:00 UTC."
+                            />
+                            {form.errors.announcement_message && (
+                                <p className="text-destructive text-xs">
+                                    {form.errors.announcement_message}
+                                </p>
+                            )}
+                        </div>
                         <div className="space-y-1.5">
-                            <Label htmlFor="crud-ann-variant">Severity</Label>
+                            <Label htmlFor="crud-ann-variant">Style</Label>
                             <Select
                                 value={form.data.announcement_variant}
                                 onValueChange={(v) =>
@@ -171,26 +194,31 @@ export function SystemSettingsPanel({
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="info">Info</SelectItem>
+                                    <SelectItem value="info">
+                                        Info (Blue)
+                                    </SelectItem>
                                     <SelectItem value="warning">
-                                        Warning
+                                        Warning (Amber)
                                     </SelectItem>
                                     <SelectItem value="success">
-                                        Success
+                                        Success (Emerald)
                                     </SelectItem>
                                     <SelectItem value="destructive">
-                                        Urgent / Destructive
+                                        Alert (Red)
                                     </SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
+                    </div>
 
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <Label htmlFor="crud-ann-link-label">
-                                CTA Label (Optional)
+                                Optional CTA Label
                             </Label>
                             <Input
                                 id="crud-ann-link-label"
+                                maxLength={60}
                                 value={form.data.announcement_link_label}
                                 onChange={(e) =>
                                     form.setData(
@@ -201,10 +229,9 @@ export function SystemSettingsPanel({
                                 placeholder="Learn more"
                             />
                         </div>
-
                         <div className="space-y-1.5">
                             <Label htmlFor="crud-ann-link-url">
-                                CTA URL (Optional)
+                                Optional CTA URL
                             </Label>
                             <Input
                                 id="crud-ann-link-url"
@@ -215,18 +242,18 @@ export function SystemSettingsPanel({
                                         e.target.value,
                                     )
                                 }
-                                placeholder="/dashboard/status or https://..."
+                                placeholder="https://status.example.com"
                             />
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <div className="space-y-1.5">
-                            <Label htmlFor="crud-ann-starts">
-                                Schedule Start (Optional)
+                            <Label htmlFor="crud-ann-start">
+                                Starts At (Optional)
                             </Label>
                             <Input
-                                id="crud-ann-starts"
+                                id="crud-ann-start"
                                 type="datetime-local"
                                 value={form.data.announcement_starts_at}
                                 onChange={(e) =>
@@ -238,11 +265,11 @@ export function SystemSettingsPanel({
                             />
                         </div>
                         <div className="space-y-1.5">
-                            <Label htmlFor="crud-ann-ends">
-                                Schedule End (Optional)
+                            <Label htmlFor="crud-ann-end">
+                                Ends At (Optional)
                             </Label>
                             <Input
-                                id="crud-ann-ends"
+                                id="crud-ann-end"
                                 type="datetime-local"
                                 value={form.data.announcement_ends_at}
                                 onChange={(e) =>
@@ -258,123 +285,16 @@ export function SystemSettingsPanel({
                                 </p>
                             )}
                         </div>
-                    </div>
-
-                    <div className="border-border flex items-center justify-between gap-4 rounded-lg border p-3">
-                        <div>
-                            <div className="text-xs font-medium">
-                                Allow Users to Dismiss
-                            </div>
-                            <div className="text-muted-foreground text-[11px]">
-                                Changing the banner message automatically resets
-                                dismissal so new notices always appear.
-                            </div>
-                        </div>
-                        <CrudSwitch
-                            checked={form.data.announcement_dismissible}
-                            onCheckedChange={(v) =>
-                                form.setData('announcement_dismissible', v)
-                            }
-                            aria-label="Allow users to dismiss banner"
-                        />
-                    </div>
-
-                    {/* Live Banner Preview */}
-                    {form.data.announcement_message.trim() !== '' && (
-                        <div
-                            className={cn(
-                                'flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-xs',
-                                BANNER_PREVIEW_CLASSES[
-                                    form.data.announcement_variant
-                                ] ?? BANNER_PREVIEW_CLASSES.info,
-                            )}
-                        >
-                            <div className="flex items-center gap-2">
-                                <Info
-                                    className="h-3.5 w-3.5 shrink-0"
-                                    aria-hidden="true"
-                                />
-                                <span>{form.data.announcement_message}</span>
-                            </div>
-                            {form.data.announcement_link_label && (
-                                <span className="font-semibold underline">
-                                    {form.data.announcement_link_label} →
-                                </span>
-                            )}
-                        </div>
-                    )}
-                </SettingsCard>
-
-                {/* Card 2: SEO / Privacy & Help Links */}
-                <SettingsCard
-                    title="SEO Privacy & Support Links"
-                    icon="Globe"
-                    iconClassName="text-violet-500"
-                >
-                    <div className="border-border flex items-center justify-between gap-4 rounded-lg border p-3.5">
-                        <div>
-                            <Label htmlFor="crud-robots-noindex">
-                                Block Search Engine Indexing (noindex)
-                            </Label>
-                            <p className="text-muted-foreground text-xs">
-                                Automatically injects{' '}
-                                <code className="bg-muted rounded-xs px-1">
-                                    &lt;meta name=&quot;robots&quot;
-                                    content=&quot;noindex, nofollow&quot;&gt;
-                                </code>{' '}
-                                via @crudTheme — recommended for private admin
-                                dashboards.
-                            </p>
-                        </div>
-                        <CrudSwitch
-                            id="crud-robots-noindex"
-                            checked={form.data.robots_noindex}
-                            onCheckedChange={(v) =>
-                                form.setData('robots_noindex', v)
-                            }
-                        />
-                    </div>
-
-                    <div className="space-y-1.5">
-                        <Label htmlFor="crud-meta-desc">
-                            Meta Description (Optional)
-                        </Label>
-                        <Input
-                            id="crud-meta-desc"
-                            maxLength={260}
-                            value={form.data.meta_description}
-                            onChange={(e) =>
-                                form.setData('meta_description', e.target.value)
-                            }
-                            placeholder="Short description emitted in <meta name='description'>."
-                        />
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div className="space-y-1.5">
-                            <Label htmlFor="crud-support-url">
-                                Support URL (Optional)
-                            </Label>
-                            <Input
-                                id="crud-support-url"
-                                value={form.data.support_url}
-                                onChange={(e) =>
-                                    form.setData('support_url', e.target.value)
+                        <div className="flex items-end">
+                            <SettingsSwitchRow
+                                id="crud-ann-dismissible"
+                                label="Dismissible"
+                                checked={form.data.announcement_dismissible}
+                                onCheckedChange={(v) =>
+                                    form.setData('announcement_dismissible', v)
                                 }
-                                placeholder="https://support.example.com"
-                            />
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label htmlFor="crud-docs-url">
-                                Documentation URL (Optional)
-                            </Label>
-                            <Input
-                                id="crud-docs-url"
-                                value={form.data.docs_url}
-                                onChange={(e) =>
-                                    form.setData('docs_url', e.target.value)
-                                }
-                                placeholder="https://docs.example.com"
+                                compact
+                                className="h-9 w-full px-3 py-0"
                             />
                         </div>
                     </div>
@@ -385,12 +305,12 @@ export function SystemSettingsPanel({
                     dirty={form.isDirty}
                     onDiscard={() => form.reset()}
                     onReset={handleReset}
-                    resetTitle="Reset Announcements & System Settings?"
-                    resetDescription="Announcement banner, SEO meta settings, and support links will revert to defaults."
+                    resetTitle="Reset Announcement Settings?"
+                    resetDescription="The site-wide announcement banner message, style, links, and schedule will be cleared."
                 />
             </form>
 
-            {/* Card 3: System Health & Cache Controls */}
+            {/* Card 2: System Health & Cache Controls */}
             <SettingsCard
                 title="System Health & Cache Controls"
                 description="Live runtime diagnostics mirroring php artisan crud:doctor."

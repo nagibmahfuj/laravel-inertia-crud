@@ -99,6 +99,8 @@ class CrudSettingsController extends Controller
             'address'           => ['nullable', 'string', 'max:255'],
             'city'              => ['nullable', 'string', 'max:100'],
             'postal_code'       => ['nullable', 'string', 'max:32'],
+            'support_url'       => ['sometimes', 'nullable', 'string', 'max:255'],
+            'docs_url'          => ['sometimes', 'nullable', 'string', 'max:255'],
             'timezone'          => ['required', 'string', 'timezone:all'],
             'date_format'       => ['required', 'string', Rule::in(SettingsService::DATE_FORMATS)],
             'time_format'       => ['required', 'string', Rule::in(SettingsService::TIME_FORMATS)],
@@ -242,7 +244,77 @@ class CrudSettingsController extends Controller
         ]);
     }
 
-    // ── 4. CRUD & Table Defaults (/dashboard/settings/crud-defaults) ─
+    // ── 4. SEO & Social Sharing (/dashboard/settings/seo) ────
+
+    public function seo(Request $request): InertiaResponse|JsonResponse
+    {
+        $this->authorizeManager($request);
+
+        $raw = $this->settings->group('seo');
+
+        $data = [
+            ...$this->hubProps($request, 'seo'),
+            'values' => [
+                ...$raw,
+                'og_image_url' => $this->settings->resolveFileUrl($raw['og_image_path'] ?? null),
+            ],
+            'siteName' => (string) $this->settings->get('general.site_name', config('app.name', 'Laravel')),
+        ];
+
+        return $this->isJsonApi($request)
+            ? response()->json($data)
+            : Inertia::render($this->pagePrefix() . '/Seo', $data);
+    }
+
+    public function updateSeo(Request $request): RedirectResponse|JsonResponse
+    {
+        $this->authorizeManager($request);
+
+        $ogMeta = SettingsService::SEO_IMAGE_SLOTS['og_image_path'];
+        $rules  = [
+            'meta_description' => ['sometimes', 'nullable', 'string', 'max:260'],
+            'og_title'         => ['sometimes', 'nullable', 'string', 'max:160'],
+            'og_description'   => ['sometimes', 'nullable', 'string', 'max:320'],
+            'og_image_alt'     => ['sometimes', 'nullable', 'string', 'max:160'],
+            'og_type'          => ['sometimes', 'string', Rule::in(SettingsService::OG_TYPES)],
+            'og_site_name'     => ['sometimes', 'nullable', 'string', 'max:120'],
+            'og_url'           => ['sometimes', 'nullable', 'string', 'max:255'],
+            'twitter_card'     => ['sometimes', 'string', Rule::in(SettingsService::TWITTER_CARDS)],
+            'twitter_site'     => ['sometimes', 'nullable', 'string', 'max:60'],
+            'remove_og_image'  => ['sometimes', 'boolean'],
+            'robots_noindex'   => ['sometimes', 'boolean'],
+        ];
+
+        if ($request->hasFile('og_image')) {
+            $rules['og_image'] = ['file', 'max:' . $ogMeta['max_kb'], 'mimes:' . $ogMeta['mimes']];
+        }
+
+        $validator = Validator::make($request->all(), $rules);
+        if ($validator->fails()) {
+            return $this->validationErrorResponse($request, $validator);
+        }
+
+        $uploadedFiles = [];
+        $removeFlags   = [];
+        if ($request->hasFile('og_image')) {
+            $uploadedFiles['og_image_path'] = $request->file('og_image');
+        }
+        if ($request->boolean('remove_og_image')) {
+            $removeFlags['og_image_path'] = true;
+        }
+
+        $textInput = array_diff_key($validator->validated(), array_flip(['og_image', 'remove_og_image']));
+        $saved     = $this->settings->saveGroup('seo', $textInput, $uploadedFiles, $removeFlags);
+
+        return $this->successResponse($request, 'SEO & Social Sharing settings saved.', [
+            'values' => [
+                ...$saved,
+                'og_image_url' => $this->settings->resolveFileUrl($saved['og_image_path'] ?? null),
+            ],
+        ]);
+    }
+
+    // ── 5. CRUD & Table Defaults (/dashboard/settings/crud-defaults) ─
 
     public function crudDefaults(Request $request): InertiaResponse|JsonResponse
     {
@@ -269,9 +341,11 @@ class CrudSettingsController extends Controller
             'export_format'      => ['required', 'string', Rule::in(SettingsService::IMPORT_EXPORT_FORMATS)],
             'bulk_actions_style' => ['required', 'string', Rule::in(SettingsService::BULK_ACTION_STYLES)],
             'row_actions_style'  => ['required', 'string', Rule::in(SettingsService::ROW_ACTION_STYLES)],
-            'column_header_menu'  => ['required', 'boolean'],
-            'sticky_actions'      => ['required', 'boolean'],
-            'pagination_position' => ['sometimes', 'string', Rule::in(SettingsService::PAGINATION_POSITIONS)],
+            'column_header_menu'       => ['required', 'boolean'],
+            'sticky_first_column'      => ['sometimes', 'boolean'],
+            'sticky_actions'           => ['required', 'boolean'],
+            'show_actions_max_visible' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:10'],
+            'pagination_position'      => ['sometimes', 'string', Rule::in(SettingsService::PAGINATION_POSITIONS)],
             'toggle_style'        => ['required', 'string', Rule::in(SettingsService::TOGGLE_STYLES)],
             'date_field_picker'  => ['required', 'boolean'],
             'toast_position'     => ['required', 'string', Rule::in(SettingsService::TOAST_POSITIONS)],
@@ -489,7 +563,7 @@ class CrudSettingsController extends Controller
         return $this->successResponse($request, 'Security & Access settings saved.', ['values' => $saved]);
     }
 
-    // ── 8. Announcements & System (/dashboard/settings/system) ─
+    // ── 9. Announcements & System (/dashboard/settings/system) ─
 
     public function system(Request $request): InertiaResponse|JsonResponse
     {
@@ -519,10 +593,6 @@ class CrudSettingsController extends Controller
             'announcement_dismissible' => ['required', 'boolean'],
             'announcement_starts_at'   => ['nullable', 'date'],
             'announcement_ends_at'     => ['nullable', 'date', 'after_or_equal:announcement_starts_at'],
-            'meta_description'         => ['nullable', 'string', 'max:260'],
-            'robots_noindex'           => ['required', 'boolean'],
-            'support_url'              => ['nullable', 'string', 'max:255'],
-            'docs_url'                 => ['nullable', 'string', 'max:255'],
         ]);
 
         if ($validator->fails()) {
@@ -531,7 +601,9 @@ class CrudSettingsController extends Controller
 
         $saved = $this->settings->saveGroup('system', $validator->validated());
 
-        return $this->successResponse($request, 'Announcements & System settings saved.', ['values' => $saved]);
+        return $this->successResponse($request, 'Announcements & System settings saved.', [
+            'values' => $saved,
+        ]);
     }
 
     public function clearCache(Request $request): RedirectResponse|JsonResponse
@@ -555,9 +627,11 @@ class CrudSettingsController extends Controller
         }
 
         $defaults = $this->settings->resetGroup($normalized);
-        $payload  = $normalized === 'mail'
-            ? ['values' => $this->settings->maskedMailForFrontend()]
-            : ['values' => $defaults];
+        $payload  = match ($normalized) {
+            'mail' => ['values' => $this->settings->maskedMailForFrontend()],
+            'seo'  => ['values' => [...$defaults, 'og_image_url' => $this->settings->resolveFileUrl($defaults['og_image_path'] ?? null)]],
+            default => ['values' => $defaults],
+        };
 
         return $this->successResponse($request, 'Section reset to defaults.', $payload);
     }

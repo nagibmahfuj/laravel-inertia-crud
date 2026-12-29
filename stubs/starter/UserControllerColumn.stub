@@ -3,11 +3,16 @@
 namespace {{ namespace }};
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use NagibMahfuj\Crud\CrudController;
 
 class UserController extends CrudController
 {
+    /**
+     * @return array<string, mixed>
+     */
     protected function resourceConfig(): array
     {
         return [
@@ -26,7 +31,7 @@ class UserController extends CrudController
             'form_columns'      => 2,
             'actions'           => ['create', 'edit', 'delete', 'show', 'export'],
 
-            'stats' => fn ($query) => [
+            'stats' => static fn (Builder $query): array => [
                 [
                     'title' => 'Total Users',
                     'value' => (clone $query)->count(),
@@ -116,10 +121,14 @@ class UserController extends CrudController
         ];
     }
 
+    /**
+     * @param  Model  $model
+     * @param  array<string, mixed>  $data
+     */
     protected function beforeSave($model, array $data, string $action): void
     {
-        if (!empty($data['password'])) {
-            $model->password = Hash::make($data['password']);
+        if (!empty($data['password']) && is_string($data['password'])) {
+            $model->setAttribute('password', Hash::make($data['password']));
         }
     }
 }

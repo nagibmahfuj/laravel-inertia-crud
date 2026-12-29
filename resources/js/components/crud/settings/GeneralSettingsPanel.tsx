@@ -42,6 +42,8 @@ export interface GeneralSettingsValues {
     address: string;
     city: string;
     postal_code: string;
+    support_url?: string;
+    docs_url?: string;
     timezone: string;
     date_format: string;
     time_format: string;
@@ -156,7 +158,11 @@ export function GeneralSettingsPanel({
     timeFormats,
     settingsBaseUrl = '/dashboard/settings',
 }: GeneralSettingsPanelProps) {
-    const form = useForm<GeneralSettingsValues>({ ...values });
+    const form = useForm<GeneralSettingsValues>({
+        ...values,
+        support_url: values.support_url ?? '',
+        docs_url: values.docs_url ?? '',
+    });
     const [tzOpen, setTzOpen] = useState(false);
 
     const nowSample = useMemo(() => new Date(), []);
@@ -276,9 +282,9 @@ export function GeneralSettingsPanel({
                 </div>
             </SettingsCard>
 
-            {/* Card 2: Contact Information */}
+            {/* Card 2: Contact & Support Information */}
             <SettingsCard
-                title="Contact Information"
+                title="Contact & Support Information"
                 icon="Phone"
                 iconClassName="text-emerald-500"
             >
@@ -381,6 +387,45 @@ export function GeneralSettingsPanel({
                             }
                             placeholder="Postal or ZIP code"
                         />
+                    </div>
+                </div>
+
+                <div className="border-border grid grid-cols-1 gap-4 border-t pt-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                        <Label htmlFor="crud-support-url">
+                            Support URL (Optional)
+                        </Label>
+                        <Input
+                            id="crud-support-url"
+                            value={form.data.support_url ?? ''}
+                            onChange={(e) =>
+                                form.setData('support_url', e.target.value)
+                            }
+                            placeholder="https://support.example.com"
+                        />
+                        {form.errors.support_url && (
+                            <p className="text-destructive text-xs">
+                                {form.errors.support_url}
+                            </p>
+                        )}
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label htmlFor="crud-docs-url">
+                            Documentation URL (Optional)
+                        </Label>
+                        <Input
+                            id="crud-docs-url"
+                            value={form.data.docs_url ?? ''}
+                            onChange={(e) =>
+                                form.setData('docs_url', e.target.value)
+                            }
+                            placeholder="https://docs.example.com"
+                        />
+                        {form.errors.docs_url && (
+                            <p className="text-destructive text-xs">
+                                {form.errors.docs_url}
+                            </p>
+                        )}
                     </div>
                 </div>
             </SettingsCard>

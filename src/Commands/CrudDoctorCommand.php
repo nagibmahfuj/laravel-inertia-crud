@@ -213,7 +213,7 @@ class CrudDoctorCommand extends Command
                 : 'DISABLED',
             $settingsEnabled
                 ? (Route::has($settingsRouteName)
-                    ? 'GET ' . route($settingsRouteName, [], false) . " (8 tabs{$settingsStoreInfo})"
+                    ? 'GET ' . route($settingsRouteName, [], false) . " (9 tabs{$settingsStoreInfo})"
                     : "Missing route '{$settingsRouteName}'")
                 : 'Opt-in disabled (run php artisan crud:install --settings)',
         ];

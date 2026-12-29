@@ -216,7 +216,7 @@ class StarterBootstrapper
     }
 
     /**
-     * Phase 4: Wire the opt-in 8-tab App Settings Hub (`/dashboard/settings/*`),
+     * Phase 4: Wire the opt-in 9-tab App Settings Hub (`/dashboard/settings/*`),
      * Active Browser Sessions (`/dashboard/account/sessions`), Personal Account route
      * shift (`/settings/*` -> `/dashboard/account/*`), `<CrudAppLogo />`, and `<CrudAuthLayout />`.
      */
@@ -1664,12 +1664,12 @@ export default function GeneralSettingsPage(props: GeneralSettingsPanelProps) {
             <Head title="General Settings" />
             <CrudSettingsLayout
                 sectionTitle="General Settings"
-                sectionDescription="Configure basic site information, contact details, timezone, and formatting preferences."
+                sectionDescription="Configure basic site information, contact & support links, timezone, and formatting preferences."
                 sectionIcon="Settings"
                 sectionHeading="General Settings"
                 categoryBadge="System Configuration"
                 calloutTitle="Site Configuration"
-                calloutDescription="Configure basic site information, contact details, timezone, and currency defaults used across your application."
+                calloutDescription="Configure basic site information, contact details, support/docs URLs, timezone, and currency defaults used across your application."
             >
                 <GeneralSettingsPanel {...props} />
             </CrudSettingsLayout>
@@ -1764,6 +1764,46 @@ BrandingSettingsPage.layout = (page: any) => (
             { title: 'Dashboard', href: '/dashboard' },
             { title: 'App Settings', href: '/dashboard/settings/general' },
             { title: 'Branding & Identity', href: '/dashboard/settings/branding' },
+        ]}
+    >
+        {page}
+    </AppLayout>
+);
+TSX,
+            'Seo.tsx' => <<<'TSX'
+import {
+    CrudSettingsLayout,
+    SeoSettingsPanel,
+    type SeoSettingsPanelProps,
+} from '@/components/crud/settings';
+import AppLayout from '@/layouts/app-layout';
+import { Head } from '@inertiajs/react';
+
+export default function SeoSettingsPage(props: SeoSettingsPanelProps) {
+    return (
+        <>
+            <Head title="SEO & Social Sharing" />
+            <CrudSettingsLayout
+                sectionTitle="SEO & Social Sharing"
+                sectionDescription="Configure search engine metadata, indexing visibility, Open Graph tags, and X/Twitter social share cards."
+                sectionIcon="Globe"
+                sectionHeading="SEO & Social Sharing"
+                categoryBadge="Discoverability"
+                calloutTitle="Server-Rendered Metadata"
+                calloutDescription="All Open Graph, X Card, canonical URL, and robots tags are emitted server-side via @crudTheme (or standalone @crudSeo) so social crawlers always receive fresh metadata."
+            >
+                <SeoSettingsPanel {...props} />
+            </CrudSettingsLayout>
+        </>
+    );
+}
+
+SeoSettingsPage.layout = (page: any) => (
+    <AppLayout
+        breadcrumbs={[
+            { title: 'Dashboard', href: '/dashboard' },
+            { title: 'App Settings', href: '/dashboard/settings/general' },
+            { title: 'SEO & Social', href: '/dashboard/settings/seo' },
         ]}
     >
         {page}
@@ -1947,12 +1987,12 @@ export default function SystemSettingsPage(props: SystemSettingsPanelProps) {
             <Head title="Announcements & System" />
             <CrudSettingsLayout
                 sectionTitle="Announcements & System"
-                sectionDescription="Publish scheduled workspace notice banners, manage SEO privacy, and monitor runtime health."
+                sectionDescription="Publish scheduled workspace announcement banners and monitor runtime system health."
                 sectionIcon="Megaphone"
                 sectionHeading="Announcements & System"
                 categoryBadge="Operations"
                 calloutTitle="Workspace Operations"
-                calloutDescription="Broadcast dismissible announcements across all dashboard headers, protect private admin routes from search crawlers, and clear settings caches on demand."
+                calloutDescription="Broadcast dismissible announcements across all dashboard headers, inspect runtime diagnostics, and clear settings & theme caches on demand."
             >
                 <SystemSettingsPanel {...props} />
             </CrudSettingsLayout>

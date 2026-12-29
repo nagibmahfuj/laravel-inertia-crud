@@ -1,4 +1,3 @@
-import { CrudSwitch } from '@/components/crud/CrudSwitch';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,7 +18,7 @@ import {
 } from '@/components/ui/table';
 import { router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import { SettingsCard, SettingsSaveBar } from './SettingsCard';
+import { SettingsCard, SettingsSaveBar, SettingsSwitchRow } from './SettingsCard';
 
 export interface SecuritySettingsValues {
     delete_confirm_mode: 'simple' | 'typed_keyword' | 'record_label' | string;
@@ -200,72 +199,47 @@ export function SecuritySettingsPanel({
                                 },
                             ] as const
                         ).map((item) => (
-                            <div
+                            <SettingsSwitchRow
                                 key={item.key}
-                                className="border-border flex items-center justify-between gap-3 rounded-lg border p-3"
-                            >
-                                <div className="min-w-0">
-                                    <div className="text-xs font-medium">
-                                        {item.label}
-                                    </div>
-                                    <div className="text-muted-foreground text-[11px]">
-                                        {item.desc}
-                                    </div>
-                                </div>
-                                <CrudSwitch
-                                    checked={form.data[item.key]}
-                                    onCheckedChange={(v) =>
-                                        form.setData(item.key, v)
-                                    }
-                                    aria-label={item.label}
-                                />
-                            </div>
+                                id={`crud-sec-${item.key}`}
+                                label={item.label}
+                                description={item.desc}
+                                checked={form.data[item.key]}
+                                onCheckedChange={(v) =>
+                                    form.setData(item.key, v)
+                                }
+                                compact
+                            />
                         ))}
                     </div>
 
                     <div className="border-border grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-2">
-                        <div className="border-border flex items-center justify-between gap-3 rounded-lg border p-3">
-                            <div>
-                                <div className="text-xs font-medium">
-                                    Allow Public Registration
-                                </div>
-                                <div className="text-muted-foreground text-[11px]">
-                                    Shared in crudSettings.security for auth
-                                    links & guards.
-                                </div>
-                            </div>
-                            <CrudSwitch
-                                checked={form.data.allow_registration}
-                                onCheckedChange={(v) =>
-                                    form.setData('allow_registration', v)
-                                }
-                                aria-label="Allow public registration"
-                            />
-                        </div>
+                        <SettingsSwitchRow
+                            id="crud-sec-allow-registration"
+                            label="Allow Public Registration"
+                            description="Shared in crudSettings.security for auth links & guards."
+                            checked={form.data.allow_registration}
+                            onCheckedChange={(v) =>
+                                form.setData('allow_registration', v)
+                            }
+                            compact
+                        />
 
-                        <div className="border-border flex items-center justify-between gap-3 rounded-lg border p-3">
-                            <div>
-                                <div className="text-xs font-medium">
-                                    Email Verification Reminder Banner
-                                </div>
-                                <div className="text-muted-foreground text-[11px]">
-                                    Remind unverified users in the workspace
-                                    header.
-                                </div>
-                            </div>
-                            <CrudSwitch
-                                checked={
-                                    form.data.require_email_verification_banner
-                                }
-                                onCheckedChange={(v) =>
-                                    form.setData(
-                                        'require_email_verification_banner',
-                                        v,
-                                    )
-                                }
-                                aria-label="Email verification reminder banner"
-                            />
-                        </div>
+                        <SettingsSwitchRow
+                            id="crud-sec-email-verification-banner"
+                            label="Email Verification Reminder Banner"
+                            description="Remind unverified users in the workspace header."
+                            checked={
+                                form.data.require_email_verification_banner
+                            }
+                            onCheckedChange={(v) =>
+                                form.setData(
+                                    'require_email_verification_banner',
+                                    v,
+                                )
+                            }
+                            compact
+                        />
                     </div>
                 </SettingsCard>
 

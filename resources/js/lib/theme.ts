@@ -2157,6 +2157,26 @@ export function getCrudThemeRegistry() {
     };
 }
 
+function shouldPreserveSsrBrand(): boolean {
+    return (
+        !serverSynced &&
+        typeof document !== 'undefined' &&
+        Boolean(document.getElementById('crud-theme-ssr'))
+    );
+}
+
+function applyAppearanceOnly(): void {
+    if (typeof document === 'undefined') return;
+    const isDark = resolveAppearance(currentAppearance) === 'dark';
+    applyingDom = true;
+    try {
+        document.documentElement.classList.toggle('dark', isDark);
+        document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+    } finally {
+        applyingDom = false;
+    }
+}
+
 /**
  * Call once in `resources/js/app.tsx` to hydrate appearance + saved preferences early.
  */
@@ -2174,7 +2194,14 @@ export function initializeCrudPreferences(
         currentLocalBrand = readStoredLocalBrand();
     }
 
-    applyDomFromStore(false);
+    // When Blade `@crudTheme` already rendered the server global theme (`#crud-theme-ssr`)
+    // and Inertia hasn't delivered `crudTheme` props yet, preserve the SSR brand CSS tokens
+    // so pages like Login never flash back to default colors before syncing.
+    if (!initialServerTheme && shouldPreserveSsrBrand()) {
+        applyAppearanceOnly();
+    } else {
+        applyDomFromStore(false);
+    }
 
     if (!initialized) {
         initialized = true;
@@ -2183,7 +2210,11 @@ export function initializeCrudPreferences(
         const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
         mq?.addEventListener('change', () => {
             if (currentAppearance === 'system') {
-                applyDomFromStore(false);
+                if (shouldPreserveSsrBrand()) {
+                    applyAppearanceOnly();
+                } else {
+                    applyDomFromStore(false);
+                }
                 notify();
             }
         });
@@ -2196,7 +2227,11 @@ export function initializeCrudPreferences(
                 if (latest !== currentAppearance) {
                     currentAppearance = latest;
                 }
-                applyDomFromStore(false);
+                if (shouldPreserveSsrBrand()) {
+                    applyAppearanceOnly();
+                } else {
+                    applyDomFromStore(false);
+                }
                 notify();
             });
             observer.observe(document.documentElement, {
@@ -2209,11 +2244,17 @@ export function initializeCrudPreferences(
         window.addEventListener('storage', (e) => {
             if (e.key === APPEARANCE_KEY) {
                 currentAppearance = readStoredAppearance();
-                applyDomFromStore(false);
+                if (shouldPreserveSsrBrand()) {
+                    applyAppearanceOnly();
+                } else {
+                    applyDomFromStore(false);
+                }
                 notify();
             } else if (e.key === PERSONAL_PREFERENCES_KEY) {
                 currentPersonalOverrides = readStoredPersonalOverrides();
-                applyDomFromStore(false);
+                if (!shouldPreserveSsrBrand()) {
+                    applyDomFromStore(false);
+                }
                 notify();
             } else if (e.key === PREFERENCES_KEY && currentMode === 'user') {
                 currentLocalBrand = readStoredLocalBrand();

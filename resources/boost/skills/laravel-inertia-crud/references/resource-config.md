@@ -26,7 +26,9 @@
 | `bulk_actions_style` | `'inline'\|'floating'` | Bulk toolbar layout (default `'inline'` in `config/crud.php`; `'floating'` = bottom-center bar) |
 | `row_actions_style` | `'inline'\|'dropdown'` | Row actions layout (default `'inline'` in `config/crud.php`; `'dropdown'` = `⋯` menu) |
 | `column_header_menu` | `bool` | Sortable header `Asc`/`Desc`/`Hide` dropdown (default `true`) |
+| `sticky_first_column` | `bool` | Pin first eligible data column on left edge automatically (default `false`) |
 | `sticky_actions` | `bool` | Pin `Actions` column on right edge (default `false`) |
+| `show_actions_max_visible` | `int\|null` | Max inline header action buttons on `ResourceShow` before collapsing extras into a `"More"` dropdown (default `2`; `0` = all in More; `null` = all inline) |
 | `pagination_position` | `'inline'\|'sticky'` | Pagination footer placement: `'inline'` below table (default) or `'sticky'` pinned to viewport bottom |
 | `toggle_style` | `'checkbox'\|'switch'` | Inline table `toggle` column control style (default `'checkbox'` in `config/crud.php`) |
 | `date_field_picker` | `bool` | Render Calendar `<DatePicker />` for `date` fields (default `true`; `false` uses native `<input type="date">`) |
@@ -38,15 +40,16 @@
 | `columns` / `show_fields` / `filters` / `fields` | `array[]` | UI schemas |
 | `import` | `array` | Built-in CSV import config |
 
-## Column Types (16)
+## Column & Show Types (18)
 
-`text`, `number`, `serial`, `boolean`, `toggle` (inline PATCH checkbox or `toggle_style => 'switch'`), `badge`, `status` (inline PATCH dropdown), `copyable`, `currency` (`currency`, `locale`), `link`, `tags`, `truncate` (`max_length`, `<LongText>` popover), `avatar` / `user` (`avatar_key`, `subtitle_key`), `date`, `datetime`, `image`.
+`text`, `number`, `serial`, `boolean`, `toggle` (inline PATCH checkbox or `toggle_style => 'switch'`), `badge`, `status` (inline PATCH dropdown), `copyable`, `currency` (`currency`, `locale`), `link` / `url`, `tags`, `truncate` (`max_length`, `<LongText>` popover), `avatar` / `user` (`avatar_key`, `subtitle_key`), `date`, `datetime`, `image` (single Lightbox preview on Show; auto-upgrades if array), `images` / `gallery` (responsive photo grid + Next/Prev Lightbox on Show; stacked thumbs on Index), `file` / `files` / `attachments` (rich file list + inline image/PDF/video/audio preview & download on Show; compact badge/link on Index), `html-preview` (Show sandboxed iframe preview).
 
-Common column keys: `key`, `label`, `sortable`, `type`, `className`, `default_hidden`, `hideable`, `sticky` (`'left'`|`'right'`|`true`), `true_label`, `false_label`, `toggle_style`, `avatar_key`, `subtitle_key`, `prefix_badge_key`, `prefix_badge_variant`, `display_format` (`Closure`), `export_format` (`Closure`).
+Common column keys: `key`, `label`, `sortable`, `type`, `className`, `default_hidden`, `hideable`, `sticky` (`'left'`|`'right'`|`true`), `true_label`, `false_label`, `toggle_style`, `avatar_key`, `subtitle_key`, `prefix_badge_key`, `prefix_badge_variant`, `display_format` (`Closure`, serialized cast-safely), `export_format` (`Closure`).
+Extra `show_fields` keys: `hide_label`, `grid_columns`, `previewable`, `downloadable`, plus `html-preview` keys (`subject_field`, `sample_data`, `wrapper_html`, `preview_headers`, `preview_height`, `placeholder_prefix`, `show_source`, `sandbox`).
 
-## Field Types (23)
+## Field Types (25)
 
-`text`, `email`, `password` (with Eye reveal toggle; `'revealable' => false` to disable), `number`, `textarea`, `rich-text` (Markdown + toolbar + preview), `select` (`multiple`, lazy `options` Closure, `relationship`), `radio`, `date` (Calendar `<DatePicker />`, `'picker' => false` for native input), `datetime`, `toggle` (right-aligned `<CrudSwitch />` card), `checkbox`, `file`, `image`, `chunked-file`, `slug` (`slug_from`), `tags`, `string-list` (`item_rules`, `add_label`, `max_items`, `input_type`), `color`, `key-value`, `options-builder`, `repeater` (`fields`), `hidden`.
+`text`, `email`, `url`, `password` (with Eye reveal toggle; `'revealable' => false` to disable), `number`, `textarea`, `rich-text` (Markdown + toolbar + preview), `html-preview` (HTML editor + clickable placeholder chips + sandboxed live Desktop/Mobile `<iframe>` preview), `select` (`multiple`, lazy `options` Closure, `relationship`), `radio`, `date` (Calendar `<DatePicker />`, `'picker' => false` for native input), `datetime`, `toggle` (right-aligned `<CrudSwitch />` card), `checkbox`, `file`, `image`, `chunked-file`, `slug` (`slug_from`), `tags`, `string-list` (`item_rules`, `add_label`, `max_items`, `input_type`), `color`, `key-value`, `options-builder`, `repeater` (`fields`), `hidden`.
 
 Layout & UX field keys: `help`, `help_on_create`, `help_on_edit`, `section`, `col_span` (`1`|`2`), `visible_when`, `disabled_when` (`['field' => '...', 'equals'|'not_equals'|'in'|'not_in'|'truthy'|'falsy'|'empty'|'not_empty' => ...]`), `rules`, `rules_update`, `item_rules`, `required` (auto-derived from `rules` when omitted), `optional_on_update`, `default`, `disabled`, `hide_on_create`, `hide_on_edit`, `hidden`, `ignore_on_save`.
 
@@ -68,8 +71,10 @@ Layout & UX field keys: `help`, `help_on_create`, `help_on_edit`, `section`, `co
         'visible'    => fn ($record) => $record->status !== 'approved', // row predicate or 0-arg header predicate (stripped from Inertia meta)
         'options'    => [['label' => 'Approved', 'value' => 'approved']], // optional dropdown / submenu options (validated via Rule::in)
         'fields'     => [['key' => 'note', 'label' => 'Note', 'type' => 'textarea', 'rules' => 'nullable|string']], // optional ActionFormDialog modal
-        'confirm'    => ['title' => 'Approve record?', 'confirm_text' => 'APPROVE', 'warning' => 'Cannot be reversed.'],
-        'handler'    => fn ($target, \Illuminate\Http\Request $request, array $validated) => ...,
+        'confirm'      => ['title' => 'Approve record?', 'confirm_text' => 'APPROVE', 'warning' => 'Cannot be reversed.'],
+        'show_pinned'  => false, // optional: keep inline in ResourceShow header
+        'show_in_more' => false, // optional: always place in ResourceShow "More" dropdown
+        'handler'      => fn ($target, \Illuminate\Http\Request $request, array $validated) => ...,
     ],
 ],
 ```

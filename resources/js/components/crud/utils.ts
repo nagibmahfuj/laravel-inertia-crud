@@ -529,3 +529,233 @@ export function renderMarkdownSafe(markdown: string): string {
 
     return html.join('');
 }
+
+// ── Media & File Normalization Helpers ───────────────────────
+
+export type CrudMediaKind =
+    | 'image'
+    | 'pdf'
+    | 'video'
+    | 'audio'
+    | 'spreadsheet'
+    | 'document'
+    | 'archive'
+    | 'other';
+
+export interface NormalizedMediaItem {
+    url: string;
+    downloadUrl: string;
+    name: string;
+    extension: string;
+    size: number | null;
+    mimeType: string | null;
+    caption: string | null;
+    kind: CrudMediaKind;
+}
+
+const IMAGE_EXTENSIONS = new Set([
+    'jpg',
+    'jpeg',
+    'png',
+    'gif',
+    'webp',
+    'svg',
+    'avif',
+    'bmp',
+    'ico',
+    'heic',
+]);
+const VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'm4v', 'ogv']);
+const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac']);
+const SPREADSHEET_EXTENSIONS = new Set(['csv', 'xls', 'xlsx', 'ods', 'tsv']);
+const DOCUMENT_EXTENSIONS = new Set([
+    'doc',
+    'docx',
+    'txt',
+    'md',
+    'rtf',
+    'odt',
+    'ppt',
+    'pptx',
+]);
+const ARCHIVE_EXTENSIONS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'tgz']);
+
+/**
+ * Format a byte count into a clean human-readable string (e.g. `1.4 MB`).
+ */
+export function formatFileSize(bytes?: number | null): string {
+    if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) {
+        return '';
+    }
+    if (bytes < 1024) return `${Math.round(bytes)} B`;
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    let value = bytes / 1024;
+    let unitIndex = 0;
+    while (value >= 1024 && unitIndex < units.length - 1) {
+        value /= 1024;
+        unitIndex++;
+    }
+    return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`;
+}
+
+function extractFileNameFromPath(raw: string): string {
+    const clean = raw.split('?')[0].split('#')[0];
+    const parts = clean.split('/').filter(Boolean);
+    const last = parts[parts.length - 1] ?? clean;
+    try {
+        return decodeURIComponent(last) || 'file';
+    } catch {
+        return last || 'file';
+    }
+}
+
+function extractExtension(nameOrUrl: string): string {
+    const clean = nameOrUrl.split('?')[0].split('#')[0];
+    const base = clean.split('/').pop() ?? clean;
+    const dotIndex = base.lastIndexOf('.');
+    if (dotIndex <= 0 || dotIndex === base.length - 1) return '';
+    return base.slice(dotIndex + 1).toLowerCase();
+}
+
+/**
+ * Classify a file/media item into a semantic display kind from its MIME type or extension.
+ */
+export function detectMediaKind(
+    nameOrUrl: string,
+    mimeType?: string | null,
+): CrudMediaKind {
+    const mime = (mimeType ?? '').toLowerCase();
+    if (mime.startsWith('image/')) return 'image';
+    if (mime === 'application/pdf') return 'pdf';
+    if (mime.startsWith('video/')) return 'video';
+    if (mime.startsWith('audio/')) return 'audio';
+    if (
+        mime.includes('spreadsheet') ||
+        mime.includes('excel') ||
+        mime === 'text/csv'
+    ) {
+        return 'spreadsheet';
+    }
+    if (mime.includes('zip') || mime.includes('tar') || mime.includes('compressed')) {
+        return 'archive';
+    }
+
+    const ext = extractExtension(nameOrUrl);
+    if (IMAGE_EXTENSIONS.has(ext)) return 'image';
+    if (ext === 'pdf') return 'pdf';
+    if (VIDEO_EXTENSIONS.has(ext)) return 'video';
+    if (AUDIO_EXTENSIONS.has(ext)) return 'audio';
+    if (SPREADSHEET_EXTENSIONS.has(ext)) return 'spreadsheet';
+    if (DOCUMENT_EXTENSIONS.has(ext)) return 'document';
+    if (ARCHIVE_EXTENSIONS.has(ext)) return 'archive';
+
+    return 'other';
+}
+
+/**
+ * Normalize a single string, array of strings, JSON string, or array of structured
+ * `{ url, path, download_url, name, size, mime_type, caption }` entries into a clean media list.
+ */
+export function normalizeMediaItems(raw: unknown): NormalizedMediaItem[] {
+    if (raw === null || raw === undefined || raw === '') {
+        return [];
+    }
+
+    let entries: unknown[];
+    if (Array.isArray(raw)) {
+        entries = raw;
+    } else if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (trimmed === '') return [];
+        if (trimmed.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                entries = Array.isArray(parsed) ? parsed : [trimmed];
+            } catch {
+                entries = [trimmed];
+            }
+        } else {
+            entries = [trimmed];
+        }
+    } else if (typeof raw === 'object') {
+        entries = [raw];
+    } else {
+        return [];
+    }
+
+    const items: NormalizedMediaItem[] = [];
+
+    for (const entry of entries) {
+        if (typeof entry === 'string') {
+            const trimmed = entry.trim();
+            if (!trimmed) continue;
+            const resolved = resolveStorageUrl(trimmed);
+            const safe = sanitizeUrl(resolved) ?? resolved;
+            const name = extractFileNameFromPath(trimmed);
+            const extension = extractExtension(name || trimmed);
+            items.push({
+                url: safe,
+                downloadUrl: safe,
+                name,
+                extension,
+                size: null,
+                mimeType: null,
+                caption: null,
+                kind: detectMediaKind(name || trimmed),
+            });
+            continue;
+        }
+
+        if (entry && typeof entry === 'object') {
+            const obj = entry as Record<string, unknown>;
+            const rawSource =
+                (typeof obj.url === 'string' && obj.url.trim()) ||
+                (typeof obj.path === 'string' && obj.path.trim()) ||
+                '';
+            if (!rawSource) continue;
+
+            const resolved = resolveStorageUrl(rawSource);
+            const safeUrl = sanitizeUrl(resolved) ?? resolved;
+            const rawDownload =
+                typeof obj.download_url === 'string' && obj.download_url.trim()
+                    ? resolveStorageUrl(obj.download_url.trim())
+                    : safeUrl;
+            const safeDownload = sanitizeUrl(rawDownload) ?? safeUrl;
+
+            const name =
+                typeof obj.name === 'string' && obj.name.trim() !== ''
+                    ? obj.name.trim()
+                    : extractFileNameFromPath(rawSource);
+            const mimeType =
+                typeof obj.mime_type === 'string' && obj.mime_type.trim() !== ''
+                    ? obj.mime_type.trim()
+                    : typeof obj.type === 'string' && obj.type.includes('/')
+                      ? obj.type.trim()
+                      : null;
+            const extension = extractExtension(name || rawSource);
+            const sizeVal =
+                typeof obj.size === 'number' && Number.isFinite(obj.size)
+                    ? obj.size
+                    : typeof obj.size === 'string' && obj.size.trim() !== '' && Number.isFinite(Number(obj.size))
+                      ? Number(obj.size)
+                      : null;
+            const caption =
+                typeof obj.caption === 'string' && obj.caption.trim() !== ''
+                    ? obj.caption.trim()
+                    : null;
+
+            items.push({
+                url: safeUrl,
+                downloadUrl: safeDownload,
+                name,
+                extension,
+                size: sizeVal,
+                mimeType,
+                caption,
+                kind: detectMediaKind(name || rawSource, mimeType),
+            });
+        }
+    }
+
+    return items;
+}

@@ -3,6 +3,7 @@
 namespace {{ namespace }};
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use NagibMahfuj\Crud\BaseCrudPolicy;
 
 class UserPolicy extends BaseCrudPolicy
@@ -14,6 +15,8 @@ class UserPolicy extends BaseCrudPolicy
 
     /**
      * Prevent users from deleting their own account.
+     *
+     * @param  Model  $model
      */
     public function delete(Authenticatable $user, $model): bool
     {

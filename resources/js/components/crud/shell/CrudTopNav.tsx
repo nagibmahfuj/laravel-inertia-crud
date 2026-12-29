@@ -11,11 +11,27 @@ import { cn } from '@/lib/utils';
 import { Link, usePage } from '@inertiajs/react';
 import { Check, ChevronDown, Menu } from 'lucide-react';
 
+export type CrudTopNavCollapseBreakpoint = 'lg' | 'xl' | '2xl';
+
 export interface CrudTopNavProps {
     /** Override Inertia shared `topNav` items. */
     items?: TopNavItem[];
+    /** Viewport breakpoint below which horizontal links collapse into the compact Menu dropdown (default: `'xl'`). */
+    collapseBelow?: CrudTopNavCollapseBreakpoint;
     className?: string;
 }
+
+const COMPACT_TRIGGER_CLASSES: Record<CrudTopNavCollapseBreakpoint, string> = {
+    lg: 'lg:hidden',
+    xl: 'xl:hidden',
+    '2xl': '2xl:hidden',
+};
+
+const DESKTOP_NAV_CLASSES: Record<CrudTopNavCollapseBreakpoint, string> = {
+    lg: 'hidden items-center gap-4 lg:flex xl:gap-5',
+    xl: 'hidden items-center gap-4 xl:flex 2xl:gap-5',
+    '2xl': 'hidden items-center gap-4 2xl:flex 2xl:gap-5',
+};
 
 function normalizePath(url: string): string {
     const clean = url.split('?')[0].split('#')[0];
@@ -45,7 +61,11 @@ function isExternalUrl(href: string, explicitExternal?: boolean): boolean {
     }
 }
 
-export function CrudTopNav({ items, className }: CrudTopNavProps) {
+export function CrudTopNav({
+    items,
+    collapseBelow = 'xl',
+    className,
+}: CrudTopNavProps) {
     const sharedItems = useTopNav();
     const { url } = usePage();
     const resolvedItems = items ?? sharedItems;
@@ -60,8 +80,8 @@ export function CrudTopNav({ items, className }: CrudTopNavProps) {
 
     return (
         <>
-            {/* Mobile Dropdown Button (< lg) */}
-            <div className={cn('lg:hidden', className)}>
+            {/* Mobile / Compact Dropdown Button */}
+            <div className={cn(COMPACT_TRIGGER_CLASSES[collapseBelow], className)}>
                 <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
                         <Button
@@ -177,13 +197,10 @@ export function CrudTopNav({ items, className }: CrudTopNavProps) {
                 </DropdownMenu>
             </div>
 
-            {/* Desktop Horizontal Quick Actions (lg+) */}
+            {/* Desktop Horizontal Quick Actions */}
             <nav
                 aria-label="Quick navigation"
-                className={cn(
-                    'hidden items-center gap-4 lg:flex xl:gap-5',
-                    className,
-                )}
+                className={cn(DESKTOP_NAV_CLASSES[collapseBelow], className)}
             >
                 {resolvedItems.map((item) => {
                     const active = isTopNavItemActive(url, item.href);

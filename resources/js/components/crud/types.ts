@@ -20,6 +20,22 @@ export interface ResourceRoutes {
     chunk_upload?: string | null;
 }
 
+export interface CrudFileItem {
+    path?: string | null;
+    url?: string | null;
+    download_url?: string | null;
+    name?: string | null;
+    size?: number | null;
+    mime_type?: string | null;
+    type?: string | null;
+    caption?: string | null;
+}
+
+export interface HtmlPreviewHeader {
+    label: string;
+    value: string;
+}
+
 export interface ColumnConfig {
     key: string;
     label: string;
@@ -34,12 +50,19 @@ export interface ColumnConfig {
         | 'date'
         | 'datetime'
         | 'image'
+        | 'images'
+        | 'gallery'
+        | 'file'
+        | 'chunked-file'
+        | 'files'
+        | 'attachments'
         | 'avatar'
         | 'user'
         | 'serial'
         | 'copyable'
         | 'currency'
         | 'link'
+        | 'url'
         | 'tags'
         | 'truncate';
     className?: string;
@@ -127,6 +150,7 @@ export interface FieldConfig {
     type:
         | 'text'
         | 'email'
+        | 'url'
         | 'password'
         | 'number'
         | 'textarea'
@@ -144,6 +168,7 @@ export interface FieldConfig {
         | 'color'
         | 'key-value'
         | 'rich-text'
+        | 'html-preview'
         | 'options-builder'
         | 'string-list'
         | 'hidden'
@@ -176,6 +201,17 @@ export interface FieldConfig {
     max_retries?: number;
     upload_config?: string;
     existing_file?: ExistingFile | null;
+    // HTML preview config
+    subject_field?: string | null;
+    placeholders?: string[];
+    placeholders_field?: string | null;
+    placeholder_prefix?: string;
+    sample_data?: Record<string, string> | null;
+    wrapper_html?: string | null;
+    preview_headers?: HtmlPreviewHeader[];
+    preview_height?: number;
+    default_view?: 'write' | 'preview' | 'split';
+    sandbox?: string;
     // Repeater config
     fields?: FieldConfig[];
     hide_add_button?: boolean;
@@ -189,6 +225,7 @@ export interface ShowFieldConfig {
     value: any;
     section?: string | null;
     col_span?: 1 | 2;
+    hide_label?: boolean;
     currency?: string | null;
     locale?: string | null;
     true_label?: string | null;
@@ -201,6 +238,21 @@ export interface ShowFieldConfig {
     prefix_badge_key?: string | null;
     prefix_badge_value?: string | null;
     prefix_badge_variant?: string | null;
+    // Media gallery & file list options
+    grid_columns?: number | null;
+    previewable?: boolean;
+    downloadable?: boolean;
+    // HTML preview options
+    subject_field?: string | null;
+    subject_value?: string | null;
+    placeholders?: string[];
+    placeholder_prefix?: string;
+    sample_data?: Record<string, string> | null;
+    wrapper_html?: string | null;
+    preview_headers?: HtmlPreviewHeader[];
+    preview_height?: number;
+    show_source?: boolean;
+    sandbox?: string;
 }
 
 export interface RowPermissions {
@@ -261,6 +313,8 @@ export interface CustomActionConfig {
     modal_description?: string | null;
     submit_label?: string | null;
     modal_columns?: 1 | 2;
+    show_pinned?: boolean;
+    show_in_more?: boolean;
 }
 
 export interface ImportProgressState {
@@ -302,7 +356,9 @@ export interface ResourceMeta {
     bulk_actions_style?: 'inline' | 'floating';
     row_actions_style?: 'inline' | 'dropdown';
     column_header_menu?: boolean;
+    sticky_first_column?: boolean;
     sticky_actions?: boolean;
+    show_actions_max_visible?: number | null;
     pagination_position?: 'inline' | 'sticky';
     toggle_style?: 'checkbox' | 'switch';
     date_field_picker?: boolean;
@@ -406,6 +462,8 @@ export interface ResourceShowProps<T = Record<string, any>> {
         string,
         (value: any, record: T) => React.ReactNode
     >;
+    /** Override max visible inline header actions before collapsing extras into a "More" dropdown (`null` = show all inline, `0` = all in More). */
+    maxVisibleActions?: number | null;
     headerActions?: React.ReactNode;
     children?: React.ReactNode;
 }

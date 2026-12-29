@@ -6,6 +6,9 @@ use NagibMahfuj\Crud\CrudController;
 
 class {{ class }} extends CrudController
 {
+    /**
+     * @return array<string, mixed>
+     */
     protected function resourceConfig(): array
     {
         return [

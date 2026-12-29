@@ -38,7 +38,7 @@ export function PageHeader({
 }: PageHeaderProps) {
     return (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-start gap-3">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
                 {backHref && (
                     <Button
                         type="button"
@@ -52,7 +52,7 @@ export function PageHeader({
                         </Link>
                     </Button>
                 )}
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                         <h1 className="truncate text-2xl font-bold tracking-tight">
                             {title}
@@ -68,7 +68,7 @@ export function PageHeader({
             </div>
 
             {(children || (actions && actions.length > 0)) && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                     {children}
                     {actions?.map((action, i) => {
                         const Icon = action.icon ? iconMap[action.icon] : null;
