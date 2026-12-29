@@ -726,7 +726,9 @@ Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.e
 PHP);
 
     File::put(resource_path('js/layouts/settings/layout.tsx'), "const sidebarNavItems = [];\nexport default function SettingsLayout({ children }: any) { return <div>{children}</div>; }\n");
+    File::ensureDirectoryExists(resource_path('js/components/ui'));
     File::put(resource_path('js/components/app-logo.tsx'), "import AppLogoIcon from '@/components/app-logo-icon';\nexport default function AppLogo() { return <AppLogoIcon />; }\n");
+    File::put(resource_path('js/components/ui/sonner.tsx'), "import { Toaster as Sonner, type ToasterProps } from 'sonner';\nexport function Toaster({ ...props }: ToasterProps) {\n    return <Sonner position=\"bottom-right\" {...props} />;\n}\n");
     File::put(resource_path('js/layouts/auth-layout.tsx'), "import AuthLayoutTemplate from '@/layouts/auth/auth-simple-layout';\nexport default function AuthLayout({ children }: any) { return <AuthLayoutTemplate>{children}</AuthLayoutTemplate>; }\n");
     File::put(resource_path('js/app.tsx'), "import { createInertiaApp } from '@inertiajs/react';\ncreateInertiaApp({ layout: (name) => name.startsWith('settings/') ? [] : null });\n");
 
@@ -749,6 +751,10 @@ PHP);
         ->and(File::get(resource_path('js/layouts/settings/layout.tsx')))->toContain('CrudSettingsLayout')
         ->and(File::get(resource_path('js/components/app-logo.tsx')))->toContain('CrudAppLogo')
         ->and(File::get(resource_path('js/layouts/auth-layout.tsx')))->toContain('CrudAuthLayout')
+        ->and(File::get(resource_path('js/components/ui/sonner.tsx')))
+            ->toContain('useCrudToastConfig')
+            ->toContain('position={toastConfig.position}')
+            ->toContain('duration={toastConfig.duration}')
         ->and(File::get(app_path('Http/Middleware/HandleInertiaRequests.php')))
             ->toContain("'crudSettings'")
             ->toContain('/dashboard/settings/general')

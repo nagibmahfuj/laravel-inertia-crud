@@ -2,6 +2,7 @@ import type { CrudSettingsSharedProp } from '@/hooks/use-crud-settings';
 import {
     configureCrudThemeRegistry,
     initializeCrudPreferences,
+    syncCrudToastConfig,
     syncServerTheme,
     useCrudPreferences,
     type CrudAccentPreset,
@@ -83,6 +84,8 @@ export function CrudShellProvider({
     }>();
     const sharedTheme = page.props.crudTheme;
     const siteName = page.props.crudSettings?.general?.siteName;
+    const toastPosition = page.props.crudSettings?.crudDefaults?.toastPosition;
+    const toastDuration = page.props.crudSettings?.crudDefaults?.toastDuration;
     const initialAppNameRef = useRef<string | null>(null);
 
     const [commandMenuOpen, setCommandMenuOpen] = useState(false);
@@ -138,6 +141,16 @@ export function CrudShellProvider({
             syncServerTheme(sharedTheme);
         }
     }, [sharedTheme]);
+
+    // Keep global <Toaster /> position & duration synced with App Settings -> CRUD & Tables
+    useEffect(() => {
+        if (toastPosition !== undefined || toastDuration !== undefined) {
+            syncCrudToastConfig({
+                position: toastPosition,
+                duration: toastDuration,
+            });
+        }
+    }, [toastPosition, toastDuration]);
 
     const { canCustomize } = useCrudPreferences();
 

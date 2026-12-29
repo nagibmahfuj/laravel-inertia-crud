@@ -2612,6 +2612,114 @@ export async function resetGlobalThemePreferences(): Promise<{
     }
 }
 
+// ── Reactive Toast Settings Store (App Settings -> CRUD & Tables) ──
+
+export type CrudToastPosition =
+    | 'top-center'
+    | 'top-right'
+    | 'top-left'
+    | 'bottom-right'
+    | 'bottom-center'
+    | 'bottom-left';
+
+export interface CrudToastConfig {
+    position: CrudToastPosition;
+    duration: number;
+}
+
+const VALID_TOAST_POSITIONS: readonly CrudToastPosition[] = [
+    'top-center',
+    'top-right',
+    'top-left',
+    'bottom-right',
+    'bottom-center',
+    'bottom-left',
+];
+
+const defaultToastConfig: CrudToastConfig = {
+    position: theme.toast.position,
+    duration: theme.toast.duration,
+};
+
+let currentToastConfig: CrudToastConfig = defaultToastConfig;
+const toastListeners = new Set<() => void>();
+
+function normalizeToastPosition(
+    value?: string | null,
+): CrudToastPosition {
+    if (
+        value &&
+        (VALID_TOAST_POSITIONS as readonly string[]).includes(value)
+    ) {
+        return value as CrudToastPosition;
+    }
+    return defaultToastConfig.position;
+}
+
+function normalizeToastDuration(value?: number | null): number {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        return Math.max(1500, Math.min(15000, Math.round(value)));
+    }
+    return defaultToastConfig.duration;
+}
+
+/**
+ * Sync server-shared `crudSettings.crudDefaults` toast preferences into the
+ * client store so `<Toaster />` (even mounted outside Inertia's `<App />`)
+ * and `toast.*()` calls honor the admin's configured position and duration.
+ */
+export function syncCrudToastConfig(config?: {
+    position?: string | null;
+    duration?: number | null;
+}): CrudToastConfig {
+    if (!config) return currentToastConfig;
+
+    const nextPosition =
+        config.position !== undefined
+            ? normalizeToastPosition(config.position)
+            : currentToastConfig.position;
+    const nextDuration =
+        config.duration !== undefined
+            ? normalizeToastDuration(config.duration)
+            : currentToastConfig.duration;
+
+    if (
+        nextPosition === currentToastConfig.position &&
+        nextDuration === currentToastConfig.duration
+    ) {
+        return currentToastConfig;
+    }
+
+    currentToastConfig = {
+        position: nextPosition,
+        duration: nextDuration,
+    };
+    toastListeners.forEach((fn) => fn());
+
+    return currentToastConfig;
+}
+
+export function getCrudToastConfig(): CrudToastConfig {
+    return currentToastConfig;
+}
+
+function subscribeToastConfig(cb: () => void): () => void {
+    toastListeners.add(cb);
+    return () => toastListeners.delete(cb);
+}
+
+/**
+ * Subscribe to the live Flash Toast position & duration configured in
+ * App Settings → CRUD & Tables (`crudSettings.crudDefaults`).
+ */
+export function useCrudToastConfig(): CrudToastConfig {
+    return useSyncExternalStore(
+        subscribeToastConfig,
+        getCrudToastConfig,
+        () => defaultToastConfig,
+    );
+}
+
 // ── React Hook ───────────────────────────────────────────────
 
 export function useCrudPreferences() {

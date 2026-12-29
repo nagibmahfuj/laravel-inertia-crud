@@ -185,6 +185,7 @@ class StarterBootstrapper
         $this->wireHandleInertiaRequests($examples);
         $this->wireAppLayout($force);
         $this->wireAppTsx();
+        $this->wireSonnerToaster();
         $navMainHasTitle = $this->wireNavMain();
         $this->wireAppSidebar($navMainHasTitle);
         $this->wireConsoleSchedule();
@@ -230,6 +231,7 @@ class StarterBootstrapper
         $this->wireSettingsInertiaProps();
         $this->wireCrudAppLogo($force);
         $this->wireCrudAuthLayout($force);
+        $this->wireSonnerToaster();
     }
 
     // ── Resource Scaffolding Helpers ─────────────────────────
@@ -609,6 +611,7 @@ PHP;
 import { usePage } from '@inertiajs/react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { syncCrudToastConfig } from '@/lib/crud-theme';
 import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
 import type { BreadcrumbItem } from '@/types';
 
@@ -618,27 +621,43 @@ interface AppLayoutProps {
 }
 
 export default function AppLayout({ children, breadcrumbs, ...props }: AppLayoutProps) {
-    const { flash, meta } = usePage().props as any;
+    const { flash, meta, crudSettings } = usePage().props as any;
     const resolvedBreadcrumbs = breadcrumbs ?? meta?.breadcrumbs ?? [];
     const lastFlashRef = useRef<unknown>(null);
+    const toastPosition = crudSettings?.crudDefaults?.toastPosition;
+    const toastDuration = crudSettings?.crudDefaults?.toastDuration;
+
+    useEffect(() => {
+        if (toastPosition !== undefined || toastDuration !== undefined) {
+            syncCrudToastConfig({
+                position: toastPosition,
+                duration: toastDuration,
+            });
+        }
+    }, [toastPosition, toastDuration]);
 
     useEffect(() => {
         if (!flash || flash === lastFlashRef.current) return;
         lastFlashRef.current = flash;
 
+        const toastOptions = syncCrudToastConfig({
+            position: toastPosition,
+            duration: toastDuration,
+        });
+
         if (flash.success) {
-            toast.success(flash.success);
+            toast.success(flash.success, toastOptions);
         }
         if (flash.error) {
-            toast.error(flash.error);
+            toast.error(flash.error, toastOptions);
         }
         if (flash.warning) {
-            toast.warning(flash.warning);
+            toast.warning(flash.warning, toastOptions);
         }
         if (flash.info) {
-            toast.info(flash.info);
+            toast.info(flash.info, toastOptions);
         }
-    }, [flash]);
+    }, [flash, toastPosition, toastDuration]);
 
     return (
         <AppLayoutTemplate breadcrumbs={resolvedBreadcrumbs} {...props}>
@@ -717,6 +736,67 @@ TSX;
         }
 
         $this->results[] = ['Inertia Entry', 'MANUAL', 'Mount <Toaster {...theme.toast} /> and call applyCustomTheme() in resources/js/app.tsx'];
+    }
+
+    /**
+     * Wire `resources/js/components/ui/sonner.tsx` to read live position & duration
+     * from `useCrudToastConfig()` (synced with App Settings -> CRUD & Tables).
+     */
+    protected function wireSonnerToaster(): void
+    {
+        $path = resource_path('js/components/ui/sonner.tsx');
+        if (!$this->files->exists($path)) {
+            return;
+        }
+
+        $content = $this->files->get($path);
+        if (str_contains($content, 'useCrudToastConfig')) {
+            return;
+        }
+
+        if (!str_contains($content, '<Sonner')) {
+            return;
+        }
+
+        $updated = $content;
+        if (!str_contains($updated, '@/lib/crud-theme')) {
+            $updated = "import { useCrudToastConfig } from '@/lib/crud-theme';\n" . $updated;
+        }
+
+        // Inject `const toastConfig = useCrudToastConfig();` inside Toaster component body
+        $updated = preg_replace(
+            '/((?:export\s+)?(?:function\s+Toaster|const\s+Toaster\s*=\s*)\([^)]*\)[^{]*\{\s*\n)/',
+            "$1    const toastConfig = useCrudToastConfig();\n",
+            $updated,
+            1,
+            $hookCount
+        ) ?? $updated;
+
+        if ($hookCount === 0) {
+            return;
+        }
+
+        // Replace hardcoded position="..." if present, or inject position & duration on <Sonner
+        if (preg_match('/position\s*=\s*["\'][^"\']+["\']/', $updated)) {
+            $updated = preg_replace(
+                '/position\s*=\s*["\'][^"\']+["\']/',
+                "position={toastConfig.position}\n            duration={toastConfig.duration}",
+                $updated,
+                1
+            ) ?? $updated;
+        } else {
+            $updated = preg_replace(
+                '/<Sonner\b/',
+                "<Sonner\n            position={toastConfig.position}\n            duration={toastConfig.duration}",
+                $updated,
+                1
+            ) ?? $updated;
+        }
+
+        if ($updated !== $content) {
+            $this->files->put($path, $updated);
+            $this->results[] = ['Toast Component', 'UPDATED', 'Synced resources/js/components/ui/sonner.tsx with App Settings toast position & duration'];
+        }
     }
 
     protected function wireNavMain(): bool
