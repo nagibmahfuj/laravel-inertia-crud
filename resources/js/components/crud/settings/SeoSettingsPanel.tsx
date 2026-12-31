@@ -32,6 +32,7 @@ export interface SeoSettingsValues {
 export interface SeoSettingsPanelProps {
     values: SeoSettingsValues;
     siteName?: string;
+    appUrl?: string;
     settingsBaseUrl?: string;
 }
 
@@ -58,6 +59,7 @@ interface SeoFormData {
 export function SeoSettingsPanel({
     values,
     siteName = 'Application',
+    appUrl = '',
     settingsBaseUrl = '/dashboard/settings',
 }: SeoSettingsPanelProps) {
     const form = useForm<SeoFormData>({
@@ -183,7 +185,11 @@ export function SeoSettingsPanel({
                         maxLength={255}
                         value={form.data.og_url}
                         onChange={(e) => form.setData('og_url', e.target.value)}
-                        placeholder="https://example.com (blank = current page URL)"
+                        placeholder={
+                            appUrl
+                                ? `${appUrl} (blank = current page URL)`
+                                : 'https://example.com (blank = current page URL)'
+                        }
                     />
                     {form.errors.og_url && (
                         <p className="text-destructive text-xs">
@@ -422,7 +428,7 @@ export function SeoSettingsPanel({
                     imageUrl={liveOgImageUrl}
                     imageAlt={form.data.og_image_alt}
                     siteName={form.data.og_site_name || siteName}
-                    url={form.data.og_url}
+                    url={form.data.og_url || appUrl}
                     twitterCard={form.data.twitter_card}
                 />
             </SettingsCard>

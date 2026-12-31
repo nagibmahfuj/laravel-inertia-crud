@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge';
 import {
     Command,
     CommandEmpty,
@@ -53,12 +54,57 @@ export interface GeneralSettingsValues {
     number_locale: string;
 }
 
+export interface GeneralEnvDefaults {
+    site_name: string;
+    site_email: string;
+    timezone: string;
+    number_locale: string;
+}
+
 export interface GeneralSettingsPanelProps {
     values: GeneralSettingsValues;
+    envDefaults?: GeneralEnvDefaults;
     timezones: string[];
     dateFormats: string[];
     timeFormats: string[];
     settingsBaseUrl?: string;
+}
+
+function EnvSourceBadge({
+    current,
+    envValue,
+    envKey,
+}: {
+    current: string;
+    envValue?: string;
+    envKey: string;
+}) {
+    if (envValue === undefined) return null;
+    const isFromEnv = (current ?? '').trim() === envValue.trim();
+
+    if (isFromEnv && envValue.trim() === '') return null;
+
+    return isFromEnv ? (
+        <Badge
+            variant="outline"
+            title={`Inherited from .env (${envKey})`}
+            className="text-muted-foreground rounded-full px-2 py-0 text-[10px] font-normal"
+        >
+            From .env ({envKey})
+        </Badge>
+    ) : (
+        <Badge
+            variant="secondary"
+            title={
+                envValue
+                    ? `.env (${envKey}) default: ${envValue}`
+                    : `Custom value (not set in .env ${envKey})`
+            }
+            className="rounded-full px-2 py-0 text-[10px] font-medium"
+        >
+            Overridden
+        </Badge>
+    );
 }
 
 const CURRENCY_PRESETS: Array<{
@@ -153,6 +199,7 @@ function formatCurrencyPreview(
 
 export function GeneralSettingsPanel({
     values,
+    envDefaults,
     timezones,
     dateFormats,
     timeFormats,
@@ -225,9 +272,17 @@ export function GeneralSettingsPanel({
                 iconClassName="text-blue-500"
             >
                 <div className="space-y-2">
-                    <Label htmlFor="crud-site-name">
-                        Site Name <span className="text-destructive">*</span>
-                    </Label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Label htmlFor="crud-site-name">
+                            Site Name{' '}
+                            <span className="text-destructive">*</span>
+                        </Label>
+                        <EnvSourceBadge
+                            current={form.data.site_name}
+                            envValue={envDefaults?.site_name}
+                            envKey="APP_NAME"
+                        />
+                    </div>
                     <Input
                         id="crud-site-name"
                         value={form.data.site_name}
@@ -290,16 +345,23 @@ export function GeneralSettingsPanel({
             >
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
-                        <Label
-                            htmlFor="crud-site-email"
-                            className="inline-flex items-center gap-1.5"
-                        >
-                            <Mail
-                                className="text-muted-foreground h-3.5 w-3.5"
-                                aria-hidden="true"
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <Label
+                                htmlFor="crud-site-email"
+                                className="inline-flex items-center gap-1.5"
+                            >
+                                <Mail
+                                    className="text-muted-foreground h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                />
+                                Site Email
+                            </Label>
+                            <EnvSourceBadge
+                                current={form.data.site_email}
+                                envValue={envDefaults?.site_email}
+                                envKey="MAIL_FROM_ADDRESS"
                             />
-                            Site Email
-                        </Label>
+                        </div>
                         <Input
                             id="crud-site-email"
                             type="email"
@@ -439,9 +501,17 @@ export function GeneralSettingsPanel({
             >
                 {/* Searchable Full-Width IANA Timezone Combobox */}
                 <div className="space-y-2">
-                    <Label>
-                        Time Zone <span className="text-destructive">*</span>
-                    </Label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Label>
+                            Time Zone{' '}
+                            <span className="text-destructive">*</span>
+                        </Label>
+                        <EnvSourceBadge
+                            current={form.data.timezone}
+                            envValue={envDefaults?.timezone}
+                            envKey="APP_TIMEZONE"
+                        />
+                    </div>
                     <Popover open={tzOpen} onOpenChange={setTzOpen}>
                         <PopoverTrigger asChild>
                             <button

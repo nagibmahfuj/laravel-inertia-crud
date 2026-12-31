@@ -118,6 +118,8 @@ export type {
     CrudDefaultsSettingsPanelProps,
     CrudDefaultsSettingsValues,
     CrudSettingsLayoutProps,
+    EnvMailDefaults,
+    GeneralEnvDefaults,
     GeneralSettingsPanelProps,
     GeneralSettingsValues,
     MailSettingsPanelProps,

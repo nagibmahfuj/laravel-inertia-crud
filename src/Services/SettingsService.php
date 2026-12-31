@@ -179,6 +179,8 @@ class SettingsService
     /** @var array<string, mixed>|null */
     protected ?array $baselineMailConfig = null;
 
+    protected ?string $baselineAppTimezone = null;
+
     public function __construct(
         protected SettingsStore $store,
         protected RoleResolver $roles,
@@ -462,6 +464,8 @@ class SettingsService
             return;
         }
 
+        $this->baselineAppTimezone ??= (string) config('app.timezone', 'UTC');
+
         $tz = $this->timezone();
         config(['app.timezone' => $tz]);
         @date_default_timezone_set($tz);
@@ -650,17 +654,19 @@ class SettingsService
             return;
         }
 
-        $this->captureBaselineMailConfig();
         $mail = $this->group('mail');
 
         if (empty($mail['override_enabled'])) {
-            if ($force) {
+            if ($force && $this->baselineMailConfig !== null) {
                 $this->restoreBaselineMailConfig();
             }
             $this->appliedMailVersion = $version;
 
             return;
         }
+
+        $this->captureBaselineMailConfig();
+        $baseline = $this->currentBaselineMailConfig();
 
         $mailer = (string) $mail['mailer'];
         config(['mail.default' => $mailer]);
@@ -671,40 +677,67 @@ class SettingsService
         if (!empty($mail['from_name'])) {
             config(['mail.from.name' => $mail['from_name']]);
         }
+        if (!empty($mail['reply_to_address'])) {
+            config(['mail.reply_to.address' => $mail['reply_to_address']]);
+        }
 
         if ($mailer === 'smtp') {
-            $enc = $mail['encryption'] === 'none' ? null : $mail['encryption'];
+            $enc              = $mail['encryption'] === 'none' ? null : $mail['encryption'];
+            $baselineSmtp     = (array) ($baseline['smtp'] ?? []);
+            $baselineHost     = $this->cleanEnvString($baselineSmtp['host'] ?? null);
+            $baselineUsername = $this->cleanEnvString($baselineSmtp['username'] ?? null);
+            $baselinePassword = $this->cleanEnvString($baselineSmtp['password'] ?? null);
+            $overridePassword = $this->decryptSecret($mail['password_encrypted'] ?? null);
+
+            // Preserve .env MAIL_PASSWORD when overriding other fields on the same SMTP server,
+            // but never leak .env password to a different host or username.
+            $effectivePassword = $overridePassword;
+            if (
+                $effectivePassword === null
+                && $baselinePassword !== ''
+                && $mail['host'] === $baselineHost
+                && $mail['username'] === $baselineUsername
+            ) {
+                $effectivePassword = $baselinePassword;
+            }
+
             config([
-                'mail.mailers.smtp.host'       => $mail['host'] ?: config('mail.mailers.smtp.host'),
+                'mail.mailers.smtp.host'       => $mail['host'] !== '' ? $mail['host'] : ($baselineHost !== '' ? $baselineHost : null),
                 'mail.mailers.smtp.port'       => (int) ($mail['port'] ?: 587),
                 'mail.mailers.smtp.encryption' => $enc,
                 'mail.mailers.smtp.scheme'     => $enc === 'ssl' ? 'smtps' : ($enc === 'tls' ? 'smtp' : null),
                 'mail.mailers.smtp.username'   => $mail['username'] !== '' ? $mail['username'] : null,
-                'mail.mailers.smtp.password'   => $this->decryptSecret($mail['password_encrypted'] ?? null),
+                'mail.mailers.smtp.password'   => $effectivePassword,
             ]);
         } elseif ($mailer === 'resend') {
             $key = $this->decryptSecret($mail['resend_key_encrypted'] ?? null);
             if ($key !== null && $key !== '') {
                 config(['services.resend.key' => $key]);
+            } elseif (isset($baseline['resend']['key'])) {
+                config(['services.resend.key' => $baseline['resend']['key']]);
             }
         } elseif ($mailer === 'postmark') {
             $token = $this->decryptSecret($mail['postmark_token_encrypted'] ?? null);
             if ($token !== null && $token !== '') {
                 config(['services.postmark.token' => $token, 'services.postmark.key' => $token]);
+            } elseif (isset($baseline['postmark'])) {
+                config(['services.postmark' => $baseline['postmark']]);
             }
         } elseif ($mailer === 'mailgun') {
-            $secret = $this->decryptSecret($mail['mailgun_secret_encrypted'] ?? null);
+            $baselineMg = (array) ($baseline['mailgun'] ?? []);
+            $secret     = $this->decryptSecret($mail['mailgun_secret_encrypted'] ?? null);
             config([
-                'services.mailgun.domain'   => $mail['mailgun_domain'] ?: config('services.mailgun.domain'),
-                'services.mailgun.endpoint' => $mail['mailgun_endpoint'] ?: 'api.mailgun.net',
-                'services.mailgun.secret'   => $secret ?? config('services.mailgun.secret'),
+                'services.mailgun.domain'   => $mail['mailgun_domain'] ?: ($baselineMg['domain'] ?? null),
+                'services.mailgun.endpoint' => $mail['mailgun_endpoint'] ?: ($baselineMg['endpoint'] ?? 'api.mailgun.net'),
+                'services.mailgun.secret'   => $secret ?? ($baselineMg['secret'] ?? null),
             ]);
         } elseif ($mailer === 'ses') {
-            $secret = $this->decryptSecret($mail['ses_secret_encrypted'] ?? null);
+            $baselineSes = (array) ($baseline['ses'] ?? []);
+            $secret      = $this->decryptSecret($mail['ses_secret_encrypted'] ?? null);
             config([
-                'services.ses.key'    => $mail['ses_key'] ?: config('services.ses.key'),
-                'services.ses.secret' => $secret ?? config('services.ses.secret'),
-                'services.ses.region' => $mail['ses_region'] ?: 'us-east-1',
+                'services.ses.key'    => $mail['ses_key'] ?: ($baselineSes['key'] ?? null),
+                'services.ses.secret' => $secret ?? ($baselineSes['secret'] ?? null),
+                'services.ses.region' => $mail['ses_region'] ?: ($baselineSes['region'] ?? 'us-east-1'),
             ]);
         }
 
@@ -742,10 +775,13 @@ class SettingsService
      */
     public function maskedMailForFrontend(): array
     {
-        $mail = $this->group('mail');
+        $mail        = $this->group('mail');
+        $envDefaults = $this->envMailDefaultsForFrontend();
+        $hasStored   = !empty($this->store->getGroup('mail'));
 
         return [
             'override_enabled'    => (bool) $mail['override_enabled'],
+            'has_stored_override' => $hasStored,
             'mailer'              => (string) $mail['mailer'],
             'host'                => (string) $mail['host'],
             'port'                => (int) $mail['port'],
@@ -763,8 +799,30 @@ class SettingsService
             'ses_key'             => (string) $mail['ses_key'],
             'has_ses_secret'      => !empty($mail['ses_secret_encrypted']),
             'ses_region'          => (string) $mail['ses_region'],
-            'env_default_mailer'  => (string) ($this->baselineMailConfig['default'] ?? config('mail.default', 'log')),
-            'env_from_address'    => (string) ($this->baselineMailConfig['from_address'] ?? config('mail.from.address', '')),
+            'env_default_mailer'  => (string) $envDefaults['mailer'],
+            'env_from_address'    => (string) $envDefaults['from_address'],
+            'env_defaults'        => $envDefaults,
+        ];
+    }
+
+    /**
+     * Non-secret `.env` / Laravel config defaults for the `general` settings page.
+     *
+     * @return array<string, string>
+     */
+    public function generalEnvDefaults(): array
+    {
+        $baselineMail = $this->currentBaselineMailConfig();
+        $rawLocale    = str_replace('_', '-', trim((string) config('app.faker_locale', 'en_US')));
+        $numberLocale = preg_match('/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/', $rawLocale)
+            ? $rawLocale
+            : 'en-US';
+
+        return [
+            'site_name'     => (string) config('app.name', 'Laravel'),
+            'site_email'    => $this->cleanEnvString($baselineMail['from_address'] ?? null),
+            'timezone'      => $this->baselineAppTimezone ?? (string) config('app.timezone', 'UTC'),
+            'number_locale' => $numberLocale,
         ];
     }
 
@@ -842,12 +900,32 @@ class SettingsService
         }
 
         $queueDriver = (string) config('queue.default', 'sync');
+        $appEnv      = (string) config('app.env', 'production');
+        $appDebug    = (bool) config('app.debug', false);
+        $debugRisk   = $appEnv === 'production' && $appDebug;
+        $envMail     = $this->envMailDefaultsForFrontend();
 
         return [
             [
                 'label'  => 'PHP & Laravel',
                 'status' => 'ok',
                 'value'  => 'PHP ' . PHP_VERSION . ' • Laravel ' . app()->version(),
+            ],
+            [
+                'label'  => 'Environment & Debug',
+                'status' => $debugRisk ? 'warn' : 'ok',
+                'value'  => $appEnv . ' • Debug ' . ($appDebug ? 'ON' : 'OFF'),
+                'hint'   => $debugRisk ? 'Set APP_DEBUG=false in production.' : null,
+            ],
+            [
+                'label'  => 'Application URL',
+                'status' => 'ok',
+                'value'  => (string) config('app.url', 'Not configured'),
+            ],
+            [
+                'label'  => 'Database Connection',
+                'status' => 'ok',
+                'value'  => (string) config('database.default', 'sqlite'),
             ],
             [
                 'label'  => 'Settings Store',
@@ -875,7 +953,7 @@ class SettingsService
                 'status' => 'ok',
                 'value'  => !empty($mail['override_enabled'])
                     ? 'App Settings (' . strtoupper((string) $mail['mailer']) . ')'
-                    : '.env (' . strtoupper((string) config('mail.default', 'log')) . ')',
+                    : '.env (' . strtoupper((string) $envMail['mailer']) . ')',
             ],
             [
                 'label'  => 'Queue Connection',
@@ -1240,28 +1318,32 @@ class SettingsService
         $legacySystem = (array) config('crud.settings.defaults.system', []);
 
         return match ($group) {
-            'general' => array_merge(
-                [
-                    'site_name'         => (string) config('app.name', 'Laravel'),
-                    'copyright_text'    => '© {year} {company_name}. All rights reserved.',
-                    'site_email'        => (string) config('mail.from.address', ''),
-                    'company_phone'     => '',
-                    'address'           => '',
-                    'city'              => '',
-                    'postal_code'       => '',
-                    'support_url'       => '',
-                    'docs_url'          => '',
-                    'timezone'          => (string) config('app.timezone', 'UTC'),
-                    'date_format'       => 'M d, Y',
-                    'time_format'       => 'h:i A',
-                    'currency_code'     => 'USD',
-                    'currency_symbol'   => '$',
-                    'currency_position' => 'before',
-                    'number_locale'     => 'en-US',
-                ],
-                array_intersect_key($legacySystem, array_flip(['support_url', 'docs_url'])),
-                $cfg,
-            ),
+            'general' => (function () use ($legacySystem, $cfg): array {
+                $envGeneral = $this->generalEnvDefaults();
+
+                return array_merge(
+                    [
+                        'site_name'         => $envGeneral['site_name'],
+                        'copyright_text'    => '© {year} {company_name}. All rights reserved.',
+                        'site_email'        => $envGeneral['site_email'],
+                        'company_phone'     => '',
+                        'address'           => '',
+                        'city'              => '',
+                        'postal_code'       => '',
+                        'support_url'       => '',
+                        'docs_url'          => '',
+                        'timezone'          => $envGeneral['timezone'],
+                        'date_format'       => 'M d, Y',
+                        'time_format'       => 'h:i A',
+                        'currency_code'     => 'USD',
+                        'currency_symbol'   => '$',
+                        'currency_position' => 'before',
+                        'number_locale'     => $envGeneral['number_locale'],
+                    ],
+                    array_intersect_key($legacySystem, array_flip(['support_url', 'docs_url'])),
+                    $cfg,
+                );
+            })(),
 
             'seo' => array_merge(
                 [
@@ -1329,26 +1411,7 @@ class SettingsService
                 'max_errors_sample'  => (int) config('crud.import.max_errors_sample', 50),
             ], $cfg),
 
-            'mail' => array_merge([
-                'override_enabled'         => false,
-                'mailer'                   => 'smtp',
-                'host'                     => '',
-                'port'                     => 587,
-                'encryption'               => 'tls',
-                'username'                 => '',
-                'password_encrypted'       => null,
-                'from_address'             => (string) config('mail.from.address', ''),
-                'from_name'                => (string) config('mail.from.name', config('app.name', 'Laravel')),
-                'reply_to_address'         => '',
-                'resend_key_encrypted'     => null,
-                'postmark_token_encrypted' => null,
-                'mailgun_domain'           => '',
-                'mailgun_endpoint'         => 'api.mailgun.net',
-                'mailgun_secret_encrypted' => null,
-                'ses_key'                  => '',
-                'ses_secret_encrypted'     => null,
-                'ses_region'               => 'us-east-1',
-            ], $cfg),
+            'mail' => array_merge($this->baselineMailDefaults(), $cfg),
 
             'security' => array_merge([
                 'delete_confirm_mode'               => 'simple',
@@ -1688,22 +1751,155 @@ class SettingsService
         }
     }
 
-    protected function captureBaselineMailConfig(): void
+    /**
+     * Snapshot Laravel's current mail & services config.
+     *
+     * @return array<string, mixed>
+     */
+    protected function snapshotCurrentMailConfig(): array
     {
-        if ($this->baselineMailConfig !== null) {
-            return;
-        }
-
-        $this->baselineMailConfig = [
+        return [
             'default'      => config('mail.default'),
             'from_address' => config('mail.from.address'),
             'from_name'    => config('mail.from.name'),
+            'reply_to'     => config('mail.reply_to'),
             'smtp'         => config('mail.mailers.smtp'),
             'resend'       => config('services.resend'),
             'postmark'     => config('services.postmark'),
             'mailgun'      => config('services.mailgun'),
             'ses'          => config('services.ses'),
         ];
+    }
+
+    /**
+     * Return the frozen `.env` mail baseline when an override has been applied,
+     * or a fresh live snapshot when no runtime override is active.
+     *
+     * @return array<string, mixed>
+     */
+    protected function currentBaselineMailConfig(): array
+    {
+        return $this->baselineMailConfig ?? $this->snapshotCurrentMailConfig();
+    }
+
+    /**
+     * Map Laravel's pristine `.env` / `config/mail.php` & `config/services.php` baseline
+     * into the `mail` settings group defaults (never storing plaintext secrets).
+     *
+     * @return array<string, mixed>
+     */
+    protected function baselineMailDefaults(): array
+    {
+        $baseline   = $this->currentBaselineMailConfig();
+        $smtp       = (array) ($baseline['smtp'] ?? []);
+        $mailgun    = (array) ($baseline['mailgun'] ?? []);
+        $ses        = (array) ($baseline['ses'] ?? []);
+        $replyTo    = (array) ($baseline['reply_to'] ?? []);
+        $rawMailer  = strtolower($this->cleanEnvString($baseline['default'] ?? null));
+        $mailer     = in_array($rawMailer, self::MAILERS, true) ? $rawMailer : 'smtp';
+        $rawPort    = $smtp['port'] ?? null;
+        $port       = is_numeric($rawPort) ? max(1, min(65535, (int) $rawPort)) : 587;
+        $fromName   = $this->cleanEnvString($baseline['from_name'] ?? null);
+
+        return [
+            'override_enabled'         => false,
+            'mailer'                   => $mailer,
+            'host'                     => $this->cleanEnvString($smtp['host'] ?? null),
+            'port'                     => $port,
+            'encryption'               => $this->normalizeBaselineEncryption($smtp),
+            'username'                 => $this->cleanEnvString($smtp['username'] ?? null),
+            'password_encrypted'       => null,
+            'from_address'             => $this->cleanEnvString($baseline['from_address'] ?? null),
+            'from_name'                => $fromName !== '' ? $fromName : (string) config('app.name', 'Laravel'),
+            'reply_to_address'         => $this->cleanEnvString($replyTo['address'] ?? null),
+            'resend_key_encrypted'     => null,
+            'postmark_token_encrypted' => null,
+            'mailgun_domain'           => $this->cleanEnvString($mailgun['domain'] ?? null),
+            'mailgun_endpoint'         => $this->cleanEnvString($mailgun['endpoint'] ?? null) ?: 'api.mailgun.net',
+            'mailgun_secret_encrypted' => null,
+            'ses_key'                  => $this->cleanEnvString($ses['key'] ?? null),
+            'ses_secret_encrypted'     => null,
+            'ses_region'               => $this->cleanEnvString($ses['region'] ?? null) ?: 'us-east-1',
+        ];
+    }
+
+    /**
+     * Safe, masked `.env` mail representation sent to authorized admins so the UI can
+     * display active `.env` values by default and indicate which `.env` secrets are set.
+     *
+     * @return array<string, mixed>
+     */
+    protected function envMailDefaultsForFrontend(): array
+    {
+        $baseline = $this->currentBaselineMailConfig();
+        $defaults = $this->baselineMailDefaults();
+        $smtp     = (array) ($baseline['smtp'] ?? []);
+        $resend   = (array) ($baseline['resend'] ?? []);
+        $postmark = (array) ($baseline['postmark'] ?? []);
+        $mailgun  = (array) ($baseline['mailgun'] ?? []);
+        $ses      = (array) ($baseline['ses'] ?? []);
+
+        return [
+            'mailer'             => (string) $defaults['mailer'],
+            'host'               => (string) $defaults['host'],
+            'port'               => (int) $defaults['port'],
+            'encryption'         => (string) $defaults['encryption'],
+            'username'           => (string) $defaults['username'],
+            'has_password'       => $this->cleanEnvString($smtp['password'] ?? null) !== '',
+            'from_address'       => (string) $defaults['from_address'],
+            'from_name'          => (string) $defaults['from_name'],
+            'reply_to_address'   => (string) $defaults['reply_to_address'],
+            'has_resend_key'     => $this->cleanEnvString($resend['key'] ?? null) !== '',
+            'has_postmark_token' => $this->cleanEnvString($postmark['token'] ?? $postmark['key'] ?? null) !== '',
+            'mailgun_domain'     => (string) $defaults['mailgun_domain'],
+            'mailgun_endpoint'   => (string) $defaults['mailgun_endpoint'],
+            'has_mailgun_secret' => $this->cleanEnvString($mailgun['secret'] ?? null) !== '',
+            'ses_key'            => (string) $defaults['ses_key'],
+            'has_ses_secret'     => $this->cleanEnvString($ses['secret'] ?? null) !== '',
+            'ses_region'         => (string) $defaults['ses_region'],
+        ];
+    }
+
+    /**
+     * Normalize Laravel 11 `encryption` and Laravel 12/13 `scheme` (`smtp`/`smtps`) values.
+     *
+     * @param  array<string, mixed>  $smtp
+     */
+    protected function normalizeBaselineEncryption(array $smtp): string
+    {
+        $enc    = strtolower($this->cleanEnvString($smtp['encryption'] ?? null));
+        $scheme = strtolower($this->cleanEnvString($smtp['scheme'] ?? null));
+
+        if (in_array($enc, ['tls', 'ssl'], true)) {
+            return $enc;
+        }
+        if ($scheme === 'smtps') {
+            return 'ssl';
+        }
+        if ($scheme === 'smtp') {
+            return 'tls';
+        }
+
+        return 'none';
+    }
+
+    protected function cleanEnvString(mixed $val): string
+    {
+        if (!is_scalar($val)) {
+            return '';
+        }
+        $clean = trim((string) $val);
+
+        return strtolower($clean) === 'null' ? '' : $clean;
+    }
+
+    protected function captureBaselineMailConfig(): void
+    {
+        if ($this->baselineMailConfig !== null) {
+            return;
+        }
+
+        $this->baselineMailConfig = $this->snapshotCurrentMailConfig();
     }
 
     protected function restoreBaselineMailConfig(): void
@@ -1716,6 +1912,7 @@ class SettingsService
             'mail.default'      => $this->baselineMailConfig['default'],
             'mail.from.address' => $this->baselineMailConfig['from_address'],
             'mail.from.name'    => $this->baselineMailConfig['from_name'],
+            'mail.reply_to'     => $this->baselineMailConfig['reply_to'],
             'mail.mailers.smtp' => $this->baselineMailConfig['smtp'],
             'services.resend'   => $this->baselineMailConfig['resend'],
             'services.postmark' => $this->baselineMailConfig['postmark'],

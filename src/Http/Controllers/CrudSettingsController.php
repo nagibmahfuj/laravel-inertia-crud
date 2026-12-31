@@ -77,6 +77,7 @@ class CrudSettingsController extends Controller
         $data = [
             ...$this->hubProps($request, 'general'),
             'values'       => $this->settings->group('general'),
+            'envDefaults'  => $this->settings->generalEnvDefaults(),
             'timezones'    => DateTimeZone::listIdentifiers(),
             'dateFormats'  => SettingsService::DATE_FORMATS,
             'timeFormats'  => SettingsService::TIME_FORMATS,
@@ -160,6 +161,7 @@ class CrudSettingsController extends Controller
                 'auth_show_logo'        => (bool) $raw['auth_show_logo'],
             ],
             'siteName' => (string) $this->settings->get('general.site_name', config('app.name', 'Laravel')),
+            'appUrl'   => (string) config('app.url', ''),
         ];
 
         return $this->isJsonApi($request)
@@ -259,6 +261,7 @@ class CrudSettingsController extends Controller
                 'og_image_url' => $this->settings->resolveFileUrl($raw['og_image_path'] ?? null),
             ],
             'siteName' => (string) $this->settings->get('general.site_name', config('app.name', 'Laravel')),
+            'appUrl'   => (string) config('app.url', ''),
         ];
 
         return $this->isJsonApi($request)
@@ -373,6 +376,7 @@ class CrudSettingsController extends Controller
             ...$this->hubProps($request, 'uploads'),
             'values'           => $this->settings->group('uploads'),
             'availableDisks'   => $availableDisks,
+            'defaultDisk'      => (string) config('filesystems.default', 'local'),
             'maxChunkCeiling'  => max(1, (int) config('crud.chunk_upload.max_chunk_size_mb', 25)),
             'storageLinked'    => file_exists(public_path('storage')),
             'queueConnection'  => (string) config('queue.default', 'sync'),

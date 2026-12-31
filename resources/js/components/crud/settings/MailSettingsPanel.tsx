@@ -14,6 +14,7 @@ import {
     CheckCircle2,
     Eye,
     EyeOff,
+    Info,
     Loader2,
     Lock,
     Send,
@@ -22,8 +23,29 @@ import {
 import { useState, type FormEvent } from 'react';
 import { SettingsCard, SettingsSaveBar, SettingsSwitchRow } from './SettingsCard';
 
+export interface EnvMailDefaults {
+    mailer: string;
+    host: string;
+    port: number;
+    encryption: string;
+    username: string;
+    has_password: boolean;
+    from_address: string;
+    from_name: string;
+    reply_to_address: string;
+    has_resend_key: boolean;
+    has_postmark_token: boolean;
+    mailgun_domain: string;
+    mailgun_endpoint: string;
+    has_mailgun_secret: boolean;
+    ses_key: string;
+    has_ses_secret: boolean;
+    ses_region: string;
+}
+
 export interface MaskedMailSettingsValues {
     override_enabled: boolean;
+    has_stored_override?: boolean;
     mailer: string;
     host: string;
     port: number;
@@ -43,6 +65,7 @@ export interface MaskedMailSettingsValues {
     ses_region: string;
     env_default_mailer: string;
     env_from_address: string;
+    env_defaults?: EnvMailDefaults;
 }
 
 export interface MailSettingsPanelProps {
@@ -69,9 +92,11 @@ function SecretInput({
     value,
     onChange,
     hasSaved,
+    hasEnvSecret = false,
     cleared,
     onToggleClear,
     placeholder,
+    disabled = false,
     error,
 }: {
     id: string;
@@ -79,12 +104,30 @@ function SecretInput({
     value: string;
     onChange: (val: string) => void;
     hasSaved: boolean;
+    hasEnvSecret?: boolean;
     cleared: boolean;
     onToggleClear: () => void;
     placeholder: string;
+    disabled?: boolean;
     error?: string;
 }) {
     const [revealed, setRevealed] = useState(false);
+
+    const showingEnvOnly = disabled
+        ? hasEnvSecret
+        : hasEnvSecret && !hasSaved && !cleared;
+
+    const resolvedPlaceholder = disabled
+        ? hasEnvSecret
+            ? '•••••••• (configured in .env)'
+            : 'Not configured in .env'
+        : cleared
+          ? 'Will be cleared on save'
+          : hasSaved
+            ? '•••••••• (leave blank to keep saved secret)'
+            : hasEnvSecret
+              ? '•••••••• (inherited from .env — enter a value to override)'
+              : placeholder;
 
     return (
         <div className="space-y-1.5">
@@ -96,7 +139,7 @@ function SecretInput({
                     />
                     {label}
                 </Label>
-                {hasSaved && !cleared && (
+                {!disabled && hasSaved && !cleared && (
                     <div className="flex items-center gap-1.5">
                         <Badge
                             variant="secondary"
@@ -111,17 +154,25 @@ function SecretInput({
                         <button
                             type="button"
                             onClick={onToggleClear}
-                            className="text-destructive hover:underline cursor-pointer text-[11px] font-medium"
+                            className="text-destructive cursor-pointer text-[11px] font-medium hover:underline"
                         >
                             Clear
                         </button>
                     </div>
                 )}
-                {cleared && (
+                {showingEnvOnly && (
+                    <Badge
+                        variant="outline"
+                        className="rounded-full px-2 py-0 text-[10px] font-medium"
+                    >
+                        From .env
+                    </Badge>
+                )}
+                {!disabled && cleared && (
                     <button
                         type="button"
                         onClick={onToggleClear}
-                        className="text-primary hover:underline inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium"
+                        className="text-primary inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium hover:underline"
                     >
                         <X className="h-3 w-3" aria-hidden="true" />
                         Undo clear
@@ -131,27 +182,22 @@ function SecretInput({
             <div className="relative">
                 <Input
                     id={id}
-                    type={revealed ? 'text' : 'password'}
+                    type={revealed && !disabled ? 'text' : 'password'}
                     autoComplete="new-password"
-                    value={value}
-                    disabled={cleared}
+                    value={disabled ? '' : value}
+                    disabled={disabled || cleared}
                     onChange={(e) => onChange(e.target.value)}
-                    placeholder={
-                        cleared
-                            ? 'Will be cleared on save'
-                            : hasSaved
-                              ? '•••••••• (leave blank to keep saved secret)'
-                              : placeholder
-                    }
+                    placeholder={resolvedPlaceholder}
                     className="pr-9"
                 />
                 <button
                     type="button"
+                    disabled={disabled || cleared}
                     aria-label={revealed ? 'Hide secret' : 'Show secret'}
                     onClick={() => setRevealed((r) => !r)}
-                    className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer"
+                    className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer disabled:pointer-events-none disabled:opacity-40"
                 >
-                    {revealed ? (
+                    {revealed && !disabled ? (
                         <EyeOff className="h-4 w-4" aria-hidden="true" />
                     ) : (
                         <Eye className="h-4 w-4" aria-hidden="true" />
@@ -199,6 +245,43 @@ export function MailSettingsPanel({
         recipient: defaultTestEmail,
     });
 
+    const isOverride = form.data.override_enabled;
+    const env = values.env_defaults;
+
+    // When runtime override is disabled, display active `.env` values as read-only preview.
+    const activeMailer = isOverride
+        ? form.data.mailer
+        : (env?.mailer ?? values.env_default_mailer ?? form.data.mailer);
+    const activeHost = isOverride ? form.data.host : (env?.host ?? form.data.host);
+    const activePort = isOverride ? form.data.port : (env?.port ?? form.data.port);
+    const activeEncryption = isOverride
+        ? form.data.encryption
+        : (env?.encryption ?? form.data.encryption);
+    const activeUsername = isOverride
+        ? form.data.username
+        : (env?.username ?? form.data.username);
+    const activeFromName = isOverride
+        ? form.data.from_name
+        : (env?.from_name ?? form.data.from_name);
+    const activeFromAddress = isOverride
+        ? form.data.from_address
+        : (env?.from_address ?? values.env_from_address ?? form.data.from_address);
+    const activeReplyTo = isOverride
+        ? form.data.reply_to_address
+        : (env?.reply_to_address ?? form.data.reply_to_address);
+    const activeMailgunDomain = isOverride
+        ? form.data.mailgun_domain
+        : (env?.mailgun_domain ?? form.data.mailgun_domain);
+    const activeMailgunEndpoint = isOverride
+        ? form.data.mailgun_endpoint
+        : (env?.mailgun_endpoint ?? form.data.mailgun_endpoint);
+    const activeSesKey = isOverride
+        ? form.data.ses_key
+        : (env?.ses_key ?? form.data.ses_key);
+    const activeSesRegion = isOverride
+        ? form.data.ses_region
+        : (env?.ses_region ?? form.data.ses_region);
+
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
         form.post(`${settingsBaseUrl}/mail`, {
@@ -239,17 +322,15 @@ export function MailSettingsPanel({
                 {/* Card 1: Runtime Override Source */}
                 <SettingsCard
                     title="Mail Delivery Source"
-                    description="Credentials are encrypted at rest with Laravel APP_KEY and applied at runtime — your .env file is never modified."
+                    description="Displays your active .env mail configuration by default. Enable runtime override to customize transport or credentials (encrypted with APP_KEY) without modifying .env."
                     icon="Mail"
                     iconClassName="text-blue-500"
                     badge={
-                        form.data.override_enabled
-                            ? `App Settings (${form.data.mailer.toUpperCase()})`
-                            : `.env (${values.env_default_mailer.toUpperCase()})`
+                        isOverride
+                            ? `App Settings (${activeMailer.toUpperCase()})`
+                            : `.env (${activeMailer.toUpperCase()})`
                     }
-                    badgeVariant={
-                        form.data.override_enabled ? 'default' : 'secondary'
-                    }
+                    badgeVariant={isOverride ? 'default' : 'secondary'}
                 >
                     <SettingsSwitchRow
                         id="crud-mail-override"
@@ -267,16 +348,31 @@ export function MailSettingsPanel({
                                 mailer ({values.env_default_mailer}).
                             </>
                         }
-                        checked={form.data.override_enabled}
+                        checked={isOverride}
                         onCheckedChange={(v) =>
                             form.setData('override_enabled', v)
                         }
                     />
 
+                    {!isOverride && (
+                        <div className="border-border bg-muted/40 text-muted-foreground flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs">
+                            <Info
+                                className="text-primary mt-0.5 h-3.5 w-3.5 shrink-0"
+                                aria-hidden="true"
+                            />
+                            <span>
+                                {values.has_stored_override
+                                    ? 'Showing active .env configuration while your saved override is paused. Turn on Enable Runtime Mail Override above to edit or resume it, or click Restore .env Defaults to delete it.'
+                                    : 'Showing live values read from your .env configuration (read-only). Turn on Enable Runtime Mail Override above to customize any field.'}
+                            </span>
+                        </div>
+                    )}
+
                     <div className="space-y-2">
                         <Label htmlFor="crud-mail-driver">Mail Transport</Label>
                         <Select
-                            value={form.data.mailer}
+                            disabled={!isOverride}
+                            value={activeMailer}
                             onValueChange={(v) => form.setData('mailer', v)}
                         >
                             <SelectTrigger
@@ -296,7 +392,7 @@ export function MailSettingsPanel({
                     </div>
 
                     {/* Conditional Driver Fields */}
-                    {form.data.mailer === 'smtp' && (
+                    {activeMailer === 'smtp' && (
                         <div className="border-border space-y-4 border-t pt-4">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                                 <div className="space-y-1.5 sm:col-span-2">
@@ -305,11 +401,14 @@ export function MailSettingsPanel({
                                     </Label>
                                     <Input
                                         id="crud-smtp-host"
-                                        value={form.data.host}
+                                        disabled={!isOverride}
+                                        value={activeHost}
                                         onChange={(e) =>
                                             form.setData('host', e.target.value)
                                         }
-                                        placeholder="smtp.mailgun.org"
+                                        placeholder={
+                                            env?.host || 'smtp.mailgun.org'
+                                        }
                                     />
                                 </div>
                                 <div className="space-y-1.5">
@@ -317,9 +416,10 @@ export function MailSettingsPanel({
                                     <Input
                                         id="crud-smtp-port"
                                         type="number"
+                                        disabled={!isOverride}
                                         min={1}
                                         max={65535}
-                                        value={form.data.port}
+                                        value={activePort}
                                         onChange={(e) =>
                                             form.setData(
                                                 'port',
@@ -336,7 +436,8 @@ export function MailSettingsPanel({
                                         Encryption
                                     </Label>
                                     <Select
-                                        value={form.data.encryption}
+                                        disabled={!isOverride}
+                                        value={activeEncryption}
                                         onValueChange={(v) =>
                                             form.setData('encryption', v)
                                         }
@@ -368,14 +469,17 @@ export function MailSettingsPanel({
                                     <Input
                                         id="crud-smtp-user"
                                         autoComplete="off"
-                                        value={form.data.username}
+                                        disabled={!isOverride}
+                                        value={activeUsername}
                                         onChange={(e) =>
                                             form.setData(
                                                 'username',
                                                 e.target.value,
                                             )
                                         }
-                                        placeholder="SMTP username"
+                                        placeholder={
+                                            env?.username || 'SMTP username'
+                                        }
                                     />
                                 </div>
                             </div>
@@ -386,6 +490,7 @@ export function MailSettingsPanel({
                                 value={form.data.password}
                                 onChange={(v) => form.setData('password', v)}
                                 hasSaved={values.has_password}
+                                hasEnvSecret={Boolean(env?.has_password)}
                                 cleared={form.data.clear_password}
                                 onToggleClear={() =>
                                     form.setData(
@@ -393,13 +498,14 @@ export function MailSettingsPanel({
                                         !form.data.clear_password,
                                     )
                                 }
+                                disabled={!isOverride}
                                 placeholder="Enter SMTP password"
                                 error={form.errors.password}
                             />
                         </div>
                     )}
 
-                    {form.data.mailer === 'resend' && (
+                    {activeMailer === 'resend' && (
                         <div className="border-border border-t pt-4">
                             <SecretInput
                                 id="crud-resend-key"
@@ -407,6 +513,7 @@ export function MailSettingsPanel({
                                 value={form.data.resend_key}
                                 onChange={(v) => form.setData('resend_key', v)}
                                 hasSaved={values.has_resend_key}
+                                hasEnvSecret={Boolean(env?.has_resend_key)}
                                 cleared={form.data.clear_resend_key}
                                 onToggleClear={() =>
                                     form.setData(
@@ -414,13 +521,14 @@ export function MailSettingsPanel({
                                         !form.data.clear_resend_key,
                                     )
                                 }
+                                disabled={!isOverride}
                                 placeholder="re_xxxxxxxxxxxx"
                                 error={form.errors.resend_key}
                             />
                         </div>
                     )}
 
-                    {form.data.mailer === 'postmark' && (
+                    {activeMailer === 'postmark' && (
                         <div className="border-border border-t pt-4">
                             <SecretInput
                                 id="crud-postmark-token"
@@ -430,6 +538,7 @@ export function MailSettingsPanel({
                                     form.setData('postmark_token', v)
                                 }
                                 hasSaved={values.has_postmark_token}
+                                hasEnvSecret={Boolean(env?.has_postmark_token)}
                                 cleared={form.data.clear_postmark_token}
                                 onToggleClear={() =>
                                     form.setData(
@@ -437,13 +546,14 @@ export function MailSettingsPanel({
                                         !form.data.clear_postmark_token,
                                     )
                                 }
+                                disabled={!isOverride}
                                 placeholder="Postmark API token"
                                 error={form.errors.postmark_token}
                             />
                         </div>
                     )}
 
-                    {form.data.mailer === 'mailgun' && (
+                    {activeMailer === 'mailgun' && (
                         <div className="border-border space-y-4 border-t pt-4">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div className="space-y-1.5">
@@ -452,14 +562,18 @@ export function MailSettingsPanel({
                                     </Label>
                                     <Input
                                         id="crud-mg-domain"
-                                        value={form.data.mailgun_domain}
+                                        disabled={!isOverride}
+                                        value={activeMailgunDomain}
                                         onChange={(e) =>
                                             form.setData(
                                                 'mailgun_domain',
                                                 e.target.value,
                                             )
                                         }
-                                        placeholder="mg.example.com"
+                                        placeholder={
+                                            env?.mailgun_domain ||
+                                            'mg.example.com'
+                                        }
                                     />
                                 </div>
                                 <div className="space-y-1.5">
@@ -468,14 +582,18 @@ export function MailSettingsPanel({
                                     </Label>
                                     <Input
                                         id="crud-mg-endpoint"
-                                        value={form.data.mailgun_endpoint}
+                                        disabled={!isOverride}
+                                        value={activeMailgunEndpoint}
                                         onChange={(e) =>
                                             form.setData(
                                                 'mailgun_endpoint',
                                                 e.target.value,
                                             )
                                         }
-                                        placeholder="api.mailgun.net"
+                                        placeholder={
+                                            env?.mailgun_endpoint ||
+                                            'api.mailgun.net'
+                                        }
                                     />
                                 </div>
                             </div>
@@ -487,6 +605,7 @@ export function MailSettingsPanel({
                                     form.setData('mailgun_secret', v)
                                 }
                                 hasSaved={values.has_mailgun_secret}
+                                hasEnvSecret={Boolean(env?.has_mailgun_secret)}
                                 cleared={form.data.clear_mailgun_secret}
                                 onToggleClear={() =>
                                     form.setData(
@@ -494,13 +613,14 @@ export function MailSettingsPanel({
                                         !form.data.clear_mailgun_secret,
                                     )
                                 }
+                                disabled={!isOverride}
                                 placeholder="key-xxxxxxxxxxxx"
                                 error={form.errors.mailgun_secret}
                             />
                         </div>
                     )}
 
-                    {form.data.mailer === 'ses' && (
+                    {activeMailer === 'ses' && (
                         <div className="border-border space-y-4 border-t pt-4">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div className="space-y-1.5">
@@ -509,14 +629,15 @@ export function MailSettingsPanel({
                                     </Label>
                                     <Input
                                         id="crud-ses-key"
-                                        value={form.data.ses_key}
+                                        disabled={!isOverride}
+                                        value={activeSesKey}
                                         onChange={(e) =>
                                             form.setData(
                                                 'ses_key',
                                                 e.target.value,
                                             )
                                         }
-                                        placeholder="AKIA..."
+                                        placeholder={env?.ses_key || 'AKIA...'}
                                     />
                                 </div>
                                 <div className="space-y-1.5">
@@ -525,14 +646,17 @@ export function MailSettingsPanel({
                                     </Label>
                                     <Input
                                         id="crud-ses-region"
-                                        value={form.data.ses_region}
+                                        disabled={!isOverride}
+                                        value={activeSesRegion}
                                         onChange={(e) =>
                                             form.setData(
                                                 'ses_region',
                                                 e.target.value,
                                             )
                                         }
-                                        placeholder="us-east-1"
+                                        placeholder={
+                                            env?.ses_region || 'us-east-1'
+                                        }
                                     />
                                 </div>
                             </div>
@@ -542,6 +666,7 @@ export function MailSettingsPanel({
                                 value={form.data.ses_secret}
                                 onChange={(v) => form.setData('ses_secret', v)}
                                 hasSaved={values.has_ses_secret}
+                                hasEnvSecret={Boolean(env?.has_ses_secret)}
                                 cleared={form.data.clear_ses_secret}
                                 onToggleClear={() =>
                                     form.setData(
@@ -549,6 +674,7 @@ export function MailSettingsPanel({
                                         !form.data.clear_ses_secret,
                                     )
                                 }
+                                disabled={!isOverride}
                                 placeholder="AWS secret key"
                                 error={form.errors.ses_secret}
                             />
@@ -561,17 +687,22 @@ export function MailSettingsPanel({
                     title="Sender Identity"
                     icon="User"
                     iconClassName="text-emerald-500"
+                    badge={isOverride ? 'Overridden' : 'From .env'}
+                    badgeVariant={isOverride ? 'default' : 'secondary'}
                 >
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <Label htmlFor="crud-from-name">From Name</Label>
                             <Input
                                 id="crud-from-name"
-                                value={form.data.from_name}
+                                disabled={!isOverride}
+                                value={activeFromName}
                                 onChange={(e) =>
                                     form.setData('from_name', e.target.value)
                                 }
-                                placeholder="My App Notifications"
+                                placeholder={
+                                    env?.from_name || 'My App Notifications'
+                                }
                             />
                         </div>
                         <div className="space-y-1.5">
@@ -581,11 +712,13 @@ export function MailSettingsPanel({
                             <Input
                                 id="crud-from-address"
                                 type="email"
-                                value={form.data.from_address}
+                                disabled={!isOverride}
+                                value={activeFromAddress}
                                 onChange={(e) =>
                                     form.setData('from_address', e.target.value)
                                 }
                                 placeholder={
+                                    env?.from_address ||
                                     values.env_from_address ||
                                     'no-reply@example.com'
                                 }
@@ -605,11 +738,14 @@ export function MailSettingsPanel({
                         <Input
                             id="crud-reply-to"
                             type="email"
-                            value={form.data.reply_to_address}
+                            disabled={!isOverride}
+                            value={activeReplyTo}
                             onChange={(e) =>
                                 form.setData('reply_to_address', e.target.value)
                             }
-                            placeholder="support@example.com"
+                            placeholder={
+                                env?.reply_to_address || 'support@example.com'
+                            }
                         />
                     </div>
                 </SettingsCard>
@@ -628,7 +764,11 @@ export function MailSettingsPanel({
             {/* Card 3: Built-In Test Email Sender */}
             <SettingsCard
                 title="Send Test Email"
-                description="Save your changes above first, then send a test email to verify transport connectivity and sender headers."
+                description={
+                    isOverride
+                        ? 'Save your changes above first, then send a test email to verify your runtime override transport and sender headers.'
+                        : 'Sends a test email using your active .env mail configuration to verify connectivity.'
+                }
                 icon="Send"
                 iconClassName="text-violet-500"
             >

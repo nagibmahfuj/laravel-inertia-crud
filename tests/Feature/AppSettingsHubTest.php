@@ -360,6 +360,121 @@ it('encrypts mail secrets at rest, masks them from frontend, applies runtime con
         ->assertJsonPath('values.has_password', false);
 });
 
+it('mirrors .env mail & app defaults cleanly without leaking plaintext secrets and isolates SMTP password fallback by host', function () {
+    $admin = $this->createUser('super_admin');
+
+    config()->set('app.name', 'Env App Name');
+    config()->set('app.url', 'https://env-app.test');
+    config()->set('app.timezone', 'Asia/Dhaka');
+    config()->set('app.faker_locale', 'en_GB');
+    config()->set('app.env', 'production');
+    config()->set('app.debug', true);
+    config()->set('filesystems.default', 'public');
+    config()->set('mail.default', 'smtp');
+    config()->set('mail.from.address', 'env-sender@acme.test');
+    config()->set('mail.from.name', 'Env Mailer');
+    config()->set('mail.reply_to.address', 'env-reply@acme.test');
+    config()->set('mail.mailers.smtp', [
+        'transport' => 'smtp',
+        'scheme'    => 'smtps',
+        'host'      => 'smtp.env-host.test',
+        'port'      => 465,
+        'username'  => 'env-user',
+        'password'  => 'env-super-secret-password',
+    ]);
+    config()->set('services.resend.key', 're_env_secret_key');
+    config()->set('services.mailgun.domain', 'mg.env-host.test');
+    config()->set('services.ses.region', 'ap-southeast-1');
+
+    // GET /dashboard/settings/mail shows active .env defaults & masks all secrets
+    $mailResponse = $this->actingAs($admin)
+        ->getJson('/dashboard/settings/mail')
+        ->assertOk()
+        ->assertJsonPath('values.override_enabled', false)
+        ->assertJsonPath('values.has_stored_override', false)
+        ->assertJsonPath('values.mailer', 'smtp')
+        ->assertJsonPath('values.host', 'smtp.env-host.test')
+        ->assertJsonPath('values.port', 465)
+        ->assertJsonPath('values.encryption', 'ssl')
+        ->assertJsonPath('values.username', 'env-user')
+        ->assertJsonPath('values.from_address', 'env-sender@acme.test')
+        ->assertJsonPath('values.from_name', 'Env Mailer')
+        ->assertJsonPath('values.reply_to_address', 'env-reply@acme.test')
+        ->assertJsonPath('values.mailgun_domain', 'mg.env-host.test')
+        ->assertJsonPath('values.ses_region', 'ap-southeast-1')
+        ->assertJsonPath('values.has_password', false)
+        ->assertJsonPath('values.env_defaults.has_password', true)
+        ->assertJsonPath('values.env_defaults.has_resend_key', true);
+
+    expect($mailResponse->getContent())
+        ->not->toContain('env-super-secret-password')
+        ->not->toContain('re_env_secret_key');
+
+    // Overriding sender name on the SAME SMTP host/username preserves .env MAIL_PASSWORD
+    $this->actingAs($admin)
+        ->postJson('/dashboard/settings/mail', [
+            'override_enabled' => true,
+            'mailer'           => 'smtp',
+            'host'             => 'smtp.env-host.test',
+            'port'             => 465,
+            'encryption'       => 'ssl',
+            'username'         => 'env-user',
+            'password'         => '',
+            'from_address'     => 'env-sender@acme.test',
+            'from_name'        => 'Overridden Name',
+        ])
+        ->assertOk();
+
+    expect(config('mail.from.name'))->toBe('Overridden Name')
+        ->and(config('mail.mailers.smtp.password'))->toBe('env-super-secret-password');
+
+    // Switching to a DIFFERENT SMTP host NEVER leaks the .env MAIL_PASSWORD
+    $this->actingAs($admin)
+        ->postJson('/dashboard/settings/mail', [
+            'override_enabled' => true,
+            'mailer'           => 'smtp',
+            'host'             => 'smtp.other-host.test',
+            'port'             => 1025,
+            'encryption'       => 'none',
+            'username'         => '',
+            'password'         => '',
+            'from_address'     => 'env-sender@acme.test',
+            'from_name'        => 'Other Host',
+        ])
+        ->assertOk();
+
+    expect(config('mail.mailers.smtp.host'))->toBe('smtp.other-host.test')
+        ->and(config('mail.mailers.smtp.password'))->toBeNull();
+
+    // General, SEO, Uploads, and System Health surface .env defaults cleanly
+    $this->actingAs($admin)
+        ->getJson('/dashboard/settings/general')
+        ->assertOk()
+        ->assertJsonPath('values.site_name', 'Env App Name')
+        ->assertJsonPath('values.site_email', 'env-sender@acme.test')
+        ->assertJsonPath('values.timezone', 'Asia/Dhaka')
+        ->assertJsonPath('values.number_locale', 'en-GB')
+        ->assertJsonPath('envDefaults.site_name', 'Env App Name')
+        ->assertJsonPath('envDefaults.site_email', 'env-sender@acme.test')
+        ->assertJsonPath('envDefaults.timezone', 'Asia/Dhaka');
+
+    $this->actingAs($admin)
+        ->getJson('/dashboard/settings/seo')
+        ->assertOk()
+        ->assertJsonPath('appUrl', 'https://env-app.test');
+
+    $this->actingAs($admin)
+        ->getJson('/dashboard/settings/uploads')
+        ->assertOk()
+        ->assertJsonPath('defaultDisk', 'public');
+
+    $health = collect(app(SettingsService::class)->systemHealth())->keyBy('label');
+    expect($health['Environment & Debug']['status'])->toBe('warn')
+        ->and($health['Environment & Debug']['value'])->toContain('production')
+        ->and($health['Application URL']['value'])->toBe('https://env-app.test')
+        ->and($health)->toHaveKey('Database Connection');
+});
+
 // ── 5. Announcements, System Health & DatabaseSettingsStore Parity ──
 
 it('supports scheduled announcements, cache clearing, and DatabaseSettingsStore parity', function () {

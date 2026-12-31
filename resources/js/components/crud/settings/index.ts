@@ -23,11 +23,13 @@ export {
 } from './CrudSettingsLayout';
 export {
     GeneralSettingsPanel,
+    type GeneralEnvDefaults,
     type GeneralSettingsPanelProps,
     type GeneralSettingsValues,
 } from './GeneralSettingsPanel';
 export {
     MailSettingsPanel,
+    type EnvMailDefaults,
     type MailSettingsPanelProps,
     type MaskedMailSettingsValues,
 } from './MailSettingsPanel';

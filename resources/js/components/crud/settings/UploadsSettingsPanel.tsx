@@ -28,6 +28,7 @@ export interface UploadsSettingsValues {
 export interface UploadsSettingsPanelProps {
     values: UploadsSettingsValues;
     availableDisks: string[];
+    defaultDisk?: string;
     maxChunkCeiling: number;
     storageLinked: boolean;
     queueConnection: string;
@@ -37,6 +38,7 @@ export interface UploadsSettingsPanelProps {
 export function UploadsSettingsPanel({
     values,
     availableDisks,
+    defaultDisk,
     maxChunkCeiling,
     storageLinked,
     queueConnection,
@@ -76,7 +78,13 @@ export function UploadsSettingsPanel({
     return (
         <form onSubmit={handleSubmit} className="space-y-6">
             {/* Storage & Queue Live Status Row */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div
+                className={
+                    defaultDisk
+                        ? 'grid grid-cols-1 gap-3 sm:grid-cols-3'
+                        : 'grid grid-cols-1 gap-3 sm:grid-cols-2'
+                }
+            >
                 <div className="border-border bg-card flex items-center justify-between gap-3 rounded-xl border p-3.5 shadow-xs">
                     <div className="flex items-center gap-2.5">
                         {storageLinked ? (
@@ -105,6 +113,22 @@ export function UploadsSettingsPanel({
                         {storageLinked ? 'OK' : 'Missing'}
                     </Badge>
                 </div>
+
+                {defaultDisk && (
+                    <div className="border-border bg-card flex items-center justify-between gap-3 rounded-xl border p-3.5 shadow-xs">
+                        <div>
+                            <div className="text-xs font-semibold">
+                                Default Disk (.env)
+                            </div>
+                            <div className="text-muted-foreground text-[11px]">
+                                Active FILESYSTEM_DISK
+                            </div>
+                        </div>
+                        <Badge variant="outline" className="font-mono uppercase">
+                            {defaultDisk}
+                        </Badge>
+                    </div>
+                )}
 
                 <div className="border-border bg-card flex items-center justify-between gap-3 rounded-xl border p-3.5 shadow-xs">
                     <div>
